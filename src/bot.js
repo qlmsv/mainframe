@@ -540,6 +540,13 @@ export function startBot() {
     const link = (await import('./web.js')).makeLoginLink();
     await ctx.reply(link ? `🔑 <a href="${link}">Войти в пульт</a>\nСсылка одноразовая и работает 10 минут.` : 'У пульта нет https-адреса (PUBLIC_URL).', { ...HTML, link_preview_options: { is_disabled: true } });
   });
+  // «✅ Пустить» under a sign-in request from a browser (src/web.js requestLogin).
+  bot.callbackQuery(/^login:(.+)$/, async (ctx) => {
+    if (String(ctx.from?.id) !== String(ownerId())) return ctx.answerCallbackQuery();
+    const ok = (await import('./web.js')).approveLogin(ctx.match[1]);
+    await ctx.answerCallbackQuery({ text: ok ? 'Пустил' : 'Запрос устарел, нажми «Войти» ещё раз' });
+    await ctx.editMessageText(ok ? '✅ Пустил в пульт. Браузер откроется сам.' : '⌛ Запрос устарел.').catch(() => {});
+  });
   bot.command('status', (ctx) => showScreen(ctx, 'home'));
   bot.command('inbox', (ctx) => showScreen(ctx, 'inbox'));
   // Widgets (src/widgets.js and personal modules): /today, /work, /money, /spin, /trade, /ads…

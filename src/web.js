@@ -518,9 +518,11 @@ async function handleSetup(req, res, url) {
   return send(res, 200, (await h(body)) ?? { ok: true });
 }
 
-// Sign-in from a plain browser: a one-time link the bot sends to the owner's Telegram. It sets the
-// same long-lived cookie as the personal token link, and works once, for 10 minutes.
+// Sign-in from a plain browser. The page asks, the bot shows the owner «Пустить этот браузер?» with a
+// button, and the waiting page gets the long-lived cookie on its next poll. Works on any device: no link
+// to open in the right browser. /login in the bot still gives a one-time link (10 minutes) as a fallback.
 const loginCodes = new Map();
+const pendingLogins = new Map();
 let lastLoginSend = 0;
 export function makeLoginLink() {
   const base = config.publicUrl;
@@ -530,16 +532,32 @@ export function makeLoginLink() {
   loginCodes.set(code, Date.now() + 10 * 60_000);
   return `${base.replace(/\/$/, '')}/?login=${code}`;
 }
-async function sendLoginLink() {
-  if (Date.now() - lastLoginSend < 30_000) return { ok: true, again: true };
-  const link = makeLoginLink();
-  if (!link) return { error: 'У пульта нет https-адреса (PUBLIC_URL)' };
-  lastLoginSend = Date.now();
-  const { sendOwner } = await import('./bot.js');
-  await sendOwner(`🔑 <a href="${link}">Войти в пульт</a>\nСсылка одноразовая и работает 10 минут. Если входа не просил, ничего не делай.`, { link_preview_options: { is_disabled: true } });
-  addLog('system', 'Пульт: ссылка для входа отправлена в Telegram');
-  return { ok: true };
+// A short name of the device for the owner's question: «Mac, Chrome».
+function deviceOf(req) {
+  const ua = String(req.headers['user-agent'] || '');
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'устройство';
+  const br = /Telegram/.test(ua) ? 'Telegram' : /YaBrowser/.test(ua) ? 'Яндекс Браузер' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'браузер';
+  return `${os}, ${br}`;
 }
+export function approveLogin(id) {
+  const p = pendingLogins.get(id);
+  if (!p || p.exp < Date.now()) return false;
+  p.approved = true;
+  return true;
+}
+async function requestLogin(req) {
+  for (const [k, p] of pendingLogins) if (p.exp < Date.now()) pendingLogins.delete(k);
+  if (Date.now() - lastLoginSend < 20_000) return { error: 'Запрос уже отправлен, подожди 20 секунд' };
+  lastLoginSend = Date.now();
+  const id = crypto.randomBytes(16).toString('base64url');
+  pendingLogins.set(id, { exp: Date.now() + 10 * 60_000, approved: false });
+  const { sendOwner } = await import('./bot.js');
+  const where = deviceOf(req).replace(/[<>&]/g, '');
+  await sendOwner(`🔑 Вход в пульт: <b>${where}</b>\nПустить этот браузер? Если это не ты, ничего не нажимай.`, { reply_markup: { inline_keyboard: [[{ text: '✅ Пустить', callback_data: `login:${id}` }]] } });
+  addLog('system', `Пульт: запрос на вход (${where})`);
+  return { ok: true, id };
+}
+const tokenCookie = (req) => `mf_token=${config.dashboardToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}`;
 
 export function startWeb() {
   const server = http.createServer(async (req, res) => {
@@ -552,14 +570,24 @@ export function startWeb() {
         loginCodes.delete(lc);
         if (exp && exp > Date.now()) {
           addLog('system', 'Пульт: вход по одноразовой ссылке');
-          return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${config.dashboardToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });
+          return send(res, 302, '', { location: '/', 'set-cookie': tokenCookie(req) });
         }
         return send(res, 302, '', { location: '/app?expired=1' });
       }
-      // The owner asks for a sign-in link: it only ever goes to the owner's own Telegram.
-      if (url.pathname === '/api/login-link' && req.method === 'POST') {
+      // A browser asks to sign in: the question goes only to the owner's own Telegram.
+      if (url.pathname === '/api/login-request' && req.method === 'POST') {
         if (req.headers['x-mf-client'] !== '1') return send(res, 403, { error: 'Нет доступа' });
-        try { return send(res, 200, await sendLoginLink()); } catch (e) { return send(res, 500, { error: `Не отправилось: ${e.message.slice(0, 120)}` }); }
+        try { return send(res, 200, await requestLogin(req)); } catch (e) { return send(res, 500, { error: `Не отправилось: ${e.message.slice(0, 120)}` }); }
+      }
+      // The waiting page asks every 2 seconds; once the owner said yes it gets the cookie, once.
+      if (url.pathname === '/api/login-poll' && req.method === 'GET') {
+        if (req.headers['x-mf-client'] !== '1') return send(res, 403, { error: 'Нет доступа' });
+        const p = pendingLogins.get(String(url.searchParams.get('id') || ''));
+        if (!p || p.exp < Date.now()) return send(res, 200, { expired: true });
+        if (!p.approved) return send(res, 200, { wait: true });
+        pendingLogins.delete(String(url.searchParams.get('id')));
+        addLog('system', 'Пульт: вход разрешён в Telegram');
+        return send(res, 200, { ok: true }, { 'set-cookie': tokenCookie(req) });
       }
       const t = url.searchParams.get('token');
       if (t && safeEq(t, config.dashboardToken)) {

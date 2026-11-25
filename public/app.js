@@ -453,14 +453,25 @@ document.addEventListener('change', (e) => { if (e.target.dataset?.fwdProject) e
 function render() {
   if (S.authFailed) {
     const expired = new URLSearchParams(location.search).has('expired');
-    $('#view').innerHTML = `<div class="empty"><div class="em-face"><mf-spark size="56"></mf-spark></div><div class="em-title">${expired ? 'Ссылка устарела' : 'Войди в пульт'}</div>Пришлю одноразовую ссылку для входа в Telegram. Открой её на этом устройстве.<div style="margin-top:16px"><button class="btn primary" id="loginLink">Прислать ссылку в Telegram</button></div><div class="muted" id="loginMsg" style="margin-top:10px">Или напиши боту /login</div></div>`;
+    if (S.loginWait) return; // the waiting screen stays as it is while the owner decides in Telegram
+    $('#view').innerHTML = `<div class="empty"><div class="em-face"><mf-spark size="56"></mf-spark></div><div class="em-title">${expired ? 'Ссылка устарела' : 'Войди в пульт'}</div>Нажми кнопку, и Некит спросит тебя в Telegram, пустить ли этот браузер.<div style="margin-top:16px"><button class="btn primary" id="loginLink" style="min-height:44px">Войти через Telegram</button></div><div class="muted" id="loginMsg" role="status" aria-live="polite" style="margin-top:10px"></div></div>`;
     $('#loginLink').addEventListener('click', async (e) => {
+      const msg = (t) => { const m = $('#loginMsg'); if (m) m.textContent = t; };
       e.target.disabled = true;
       try {
-        const r = await fetch('/api/login-link', { method: 'POST', headers: { 'x-mf-client': '1' } }).then((x) => x.json());
-        $('#loginMsg').textContent = r.error || 'Ссылка в Telegram, у бота. Открой её, и пульт откроется.';
-      } catch { $('#loginMsg').textContent = 'Не получилось, напиши боту /login'; }
-      setTimeout(() => { e.target.disabled = false; }, 30000);
+        const r = await fetch('/api/login-request', { method: 'POST', headers: { 'x-mf-client': '1' } }).then((x) => x.json());
+        if (!r.id) { msg(r.error || 'Не получилось'); e.target.disabled = false; return; }
+        S.loginWait = true;
+        msg('Открой Telegram и нажми «✅ Пустить». Жду…');
+        const started = Date.now();
+        const tick = async () => {
+          const p = await fetch(`/api/login-poll?id=${encodeURIComponent(r.id)}`, { headers: { 'x-mf-client': '1' } }).then((x) => x.json()).catch(() => ({ wait: true }));
+          if (p.ok) { location.replace('/'); return; }
+          if (p.expired || Date.now() - started > 600000) { S.loginWait = false; msg('Время вышло, нажми ещё раз'); e.target.disabled = false; return; }
+          setTimeout(tick, 2000);
+        };
+        setTimeout(tick, 2000);
+      } catch { msg('Не получилось, попробуй ещё раз'); e.target.disabled = false; }
     });
     return;
   }
