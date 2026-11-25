@@ -607,7 +607,10 @@ export function startBot() {
     }
     const p = (link?.project_id && get('SELECT * FROM projects WHERE id = ?', link.project_id)) || projectFor(ctx);
     if (heard) await ctx.reply(heard, HTML);
-    const runId = startRun({ projectId: p.id, prompt: text, origin: 'bot' });
+    // In the topics group the assistant is told which topic the message is from (it sees only text).
+    const tt = topics.isTopicGroup(ctx.chat?.id) ? topics.getTopic(ctx.chat.id, threadOf(ctx)) : null;
+    const where = ctx.chat && topics.isTopicGroup(ctx.chat.id) ? `[Сообщение из темы «${tt?.title || (threadOf(ctx) === 1 ? 'Главное' : `№${threadOf(ctx)}`)}» группы «Некит», проект «${p.name}»${tt?.role ? `, роль: ${topics.ROLES[tt.role]}` : ''}]\n` : '';
+    const runId = startRun({ projectId: p.id, prompt: where + text, origin: 'bot' });
     await trackRun(runId, chatKey(ctx), ctx.message.message_id, p);
     return null;
   }
