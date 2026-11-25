@@ -554,7 +554,7 @@ export function startWeb() {
           addLog('system', 'Пульт: вход по одноразовой ссылке');
           return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${config.dashboardToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });
         }
-        return send(res, 302, '', { location: '/?expired=1' });
+        return send(res, 302, '', { location: '/app?expired=1' });
       }
       // The owner asks for a sign-in link: it only ever goes to the owner's own Telegram.
       if (url.pathname === '/api/login-link' && req.method === 'POST') {
@@ -621,7 +621,13 @@ export function startWeb() {
       // First-run wizard: only while SETUP_CODE is set and the setup is not finished.
       if (url.pathname === '/setup' || url.pathname.startsWith('/setup/') || url.pathname.startsWith('/api/setup/')) return await handleSetup(req, res, url);
       if (url.pathname === '/' && setup.setupOpen() && !cookies(req).mf_token) return send(res, 302, '', { location: '/setup/' });
-      if (!url.pathname.startsWith('/api/')) return serveStatic(res, url.pathname, req);
+      if (!url.pathname.startsWith('/api/')) {
+        // The owner gets the dashboard at /; everyone else gets the public page about it (public/promo/).
+        // The dashboard itself is also at /app: the sign-in screen and the Telegram Mini App open it there.
+        if ((url.pathname === '/' || url.pathname === '/index.html') && !staticOwner(req)) return serveStatic(res, '/promo/index.html', req);
+        if (url.pathname === '/app' || url.pathname === '/app/') return serveStatic(res, '/index.html', req);
+        return serveStatic(res, url.pathname, req);
+      }
       const who = authorized(req);
       if (!who) return send(res, 401, { error: 'Нет доступа. Открой через бота или по ссылке с токеном.' });
       if (url.pathname === '/api/events') return sse(req, res);
