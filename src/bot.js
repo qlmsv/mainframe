@@ -357,12 +357,20 @@ const QUIET_RE = /^\s*\[\[(?:тихо|quiet)\]\]\s*$/im;
 const BACKGROUND = new Set(['ui', 'cron', 'system', 'marketing']);
 
 // Rich message first (Bot API 10.1+, real tables); the old HTML message if Telegram refuses it.
+// Chats where Telegram refuses message effects (groups, topics): the effect is dropped there up front.
+const noEffects = new Set();
 async function sendAnswer(chatId, md, html, extra = {}) {
+  if (extra.message_effect_id && noEffects.has(String(chatId))) { const { message_effect_id, ...rest } = extra; extra = rest; }
   try {
     // ==marker== renders pale yellow under white text in the dark theme: unreadable, so it becomes bold.
     const clean = String(md).replace(/==([^=\n]+)==/g, '**$1**');
     return await withRetry(() => bot.api.raw.sendRichMessage({ chat_id: chatId, rich_message: { markdown: clean }, ...extra }));
   } catch (e) {
+    // No effects in this chat: the same rich message again without the effect, tables intact.
+    if (extra.message_effect_id && /effect/i.test(e.message)) {
+      noEffects.add(String(chatId));
+      return sendAnswer(chatId, md, html, extra);
+    }
     addLog('error', `Rich-сообщение не ушло, отправляю обычным: ${e.message.slice(0, 150)}`);
     return send(chatId, html, extra);
   }
