@@ -85,7 +85,11 @@ h1,h2,h3,p{margin:0}
 .search{position:relative;display:flex;align-items:center;gap:8px;height:40px;width:250px;padding:0 10px 0 14px;border-radius:999px;background:var(--glass);border:1px solid var(--line);color:var(--ink-3);transition:border-color .2s,background .2s}
 .search input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:13px}
 .search input::placeholder{color:var(--ink-3)}
-.search:focus-within{border-color:rgba(255,255,255,.42);background:var(--glass-2)}
+.search:focus-within{border-color:rgba(255,255,255,.42);background:var(--glass-2);box-shadow:0 0 0 3px rgba(255,255,255,.12)}
+/* The pill itself shows focus: the input inside must not draw the global white-and-black ring. */
+.search input:focus,.search input:focus-visible{outline:0;box-shadow:none}
+/* Text fields: a soft light ring instead of the global one, which looked like a black frame on glass. */
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-shadow:0 0 0 2px rgba(255,255,255,.45)}
 .kbd{font-size:11px;padding:2px 6px;border-radius:6px;background:var(--glass-2);color:var(--ink-3)}
 .sres{position:absolute;left:0;top:calc(100% + 8px);width:340px;padding:6px;border-radius:16px;background:rgba(26,21,18,.9);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--line-2);box-shadow:0 20px 40px rgba(0,0,0,.4);display:none}
 .sres.on{display:block}
@@ -242,7 +246,8 @@ h1,h2,h3,p{margin:0}
 .h-chart{position:relative;flex:1;min-height:120px;margin-top:6px}
 .h-chart svg{position:absolute;inset:0;width:100%;height:100%}
 .h-dot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 5px rgba(255,255,255,.18),0 0 18px rgba(255,255,255,.6);animation:pop .5s .9s var(--ease) both}
-.h-x{display:flex;justify-content:space-between;font-size:10.5px;color:rgba(255,255,255,.6);margin-top:8px}
+.h-x{display:flex;justify-content:space-between;gap:12px;font-size:10.5px;color:rgba(255,255,255,.6);margin-top:8px}
+.h-x span{white-space:nowrap}
 .h-x .now{color:#fff;font-weight:600}
 .h-nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:14px;font-size:11.5px;color:rgba(255,255,255,.66)}
 .h-nav .ibtn{background:rgba(255,255,255,.08)}

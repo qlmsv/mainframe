@@ -414,7 +414,8 @@ function heroHtml() {
   const wv = perDay(worklog(), 14, (w) => w.at);
   const total = wv.vals.reduce((a, b) => a + b, 0);
   const p = pts(wv.vals, 400, 150, 14, 8, 0, Math.max(1, ...wv.vals)), line = smooth(p), last = p[p.length - 1], gid = `hg${++uid}`;
-  const labels = wv.keys.filter((_, i) => i % 2 === 1).map((k, i, a) => (i === a.length - 1 ? 'Сегодня' : dShort(Date.parse(`${k}T12:00`))));
+  // Four dates fit the hero chart at any width (every 2nd day ran together on a 1000px screen).
+  const labels = wv.keys.filter((_, i) => i % 4 === 1).map((k, i, a) => (i === a.length - 1 ? 'Сегодня' : dShort(Date.parse(`${k}T12:00`))));
   const right = `<div class="h-r">
     <div class="h-cl"><span>Сделано ИИ за 14 дней</span><b class="num">${total}</b></div>
     <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#fff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span></div>
