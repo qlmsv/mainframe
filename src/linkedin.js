@@ -9,7 +9,9 @@ import { bus } from './bus.js';
 
 const SCOPES = 'openid profile email w_member_social';
 // On the server the callback comes to the public https address (it must be listed in the LinkedIn app).
-export const redirectUri = () => (config.publicUrl?.startsWith('https://') && !process.env.LINKEDIN_LOCAL_CALLBACK ? `${config.publicUrl}/oauth/linkedin/callback` : `http://localhost:${config.port}/oauth/linkedin/callback`);
+// The callback registered in the LinkedIn app stays on its address when the dashboard moves (LINKEDIN_PUBLIC_URL).
+const linkedinBase = () => process.env.LINKEDIN_PUBLIC_URL || config.publicUrl;
+export const redirectUri = () => (linkedinBase()?.startsWith('https://') && !process.env.LINKEDIN_LOCAL_CALLBACK ? `${linkedinBase()}/oauth/linkedin/callback` : `http://localhost:${config.port}/oauth/linkedin/callback`);
 export const configured = () => Boolean(config.linkedin.clientId && config.linkedin.clientSecret);
 
 export function status() {
