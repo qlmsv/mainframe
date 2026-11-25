@@ -2,7 +2,8 @@
 # Runs the Claude Code CLI on the owner's Mac for projects whose files live there (the server only
 # has an empty folder at the same path). The Agent SDK talks to it over stdin/stdout, which SSH
 # carries as is. The Mac reads its own Claude token from the mainframe .env, so it never
-# appears on a command line. Server-side services the session needs are forwarded with -L.
+# appears on a command line. Server-side services the session needs (Telegram MCP on 8765) reach the
+# Mac through its own tunnel (com.kai.mf-tunnel, -L), so concurrent sessions do not fight over a port.
 # Values come from the server .env (the SDK passes its environment through): MAC_USER, and on
 # a standard install the Mac side lives in ~/.mainframe-mac (scripts/install-mac.sh).
 MAC_USER=${MAC_USER:?MAC_USER не задан в .env}
@@ -33,5 +34,12 @@ for k in $(compgen -e); do
 done
 cmd+=" exec $MAC_CLAUDE"
 for a in "$@"; do cmd+=" $(q "$a")"; done
+# After a network change the Mac's tunnel needs up to a minute to come back: wait for its SSH banner
+# instead of failing the task at once.
+for _ in $(seq 1 36); do
+  b=$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/2222 && head -c 4 <&3' 2>/dev/null) || b=
+  [ "$b" = "SSH-" ] && break
+  sleep 5
+done
 exec ssh -p 2222 -i "$HOME/.ssh/to_mac" -T -o BatchMode=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-  -o ExitOnForwardFailure=no -o LogLevel=ERROR -L 127.0.0.1:8765:127.0.0.1:8765 "$MAC_USER@127.0.0.1" "$cmd"
+  -o ExitOnForwardFailure=no -o LogLevel=ERROR "$MAC_USER@127.0.0.1" "$cmd"

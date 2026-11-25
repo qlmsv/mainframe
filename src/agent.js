@@ -151,13 +151,17 @@ function baseOptions({ cwd, abortController, runId, tools = { mac: true, connect
 
 // ---------- projects that live on the Mac (server mode) ----------
 export const isMacProject = (cwd) => Boolean(config.macRunner) && !config.serverDirs.some((d) => cwd === d || String(cwd || '').startsWith(`${d}/`));
+// The Mac answers only when its SSH banner comes back: after a network change the server can still
+// hold the old tunnel, which takes the connection and then drops or stalls it.
 export function macOnline() {
   return new Promise((resolve) => {
     const sock = net.connect({ host: '127.0.0.1', port: Number(process.env.MAC_SSH_PORT || 2222) });
-    const done = (ok) => { sock.destroy(); resolve(ok); };
-    sock.setTimeout(2500, () => done(false));
-    sock.once('connect', () => done(true));
+    let over = false;
+    const done = (ok) => { if (!over) { over = true; sock.destroy(); resolve(ok); } };
+    sock.setTimeout(5000, () => done(false));
+    sock.once('data', (d) => done(/^SSH-/.test(String(d))));
     sock.once('error', () => done(false));
+    sock.once('close', () => done(false));
   });
 }
 const waitingNoted = new Set();
@@ -585,7 +589,7 @@ async function execute(runId, { fork = false } = {}) {
     setTimeout(() => {
       try { startRun({ projectId: project.id, origin: r.origin, inboxId: r.inbox_id, prompt: `(Связь с Mac прервалась посреди работы. Продолжи эту задачу с того места, где остановился, сделанное не повторяй.)\n\n${r.prompt}` }); } catch (e) { addLog('error', `Повтор после обрыва: ${e.message}`); }
     }, 30000);
-    result += '\nСвязь с Mac прервалась. Задача сама продолжится, когда Mac снова ответит.';
+    result = 'Связь с Mac прервалась (сменилась сеть или Mac уснул). Продолжу сам, как только Mac ответит.';
   }
 
   // Background work cut off after the answer went out (limit, the Mac link, a crash): it goes on
