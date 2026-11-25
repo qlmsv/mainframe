@@ -332,8 +332,7 @@ function resultMessage(r, project) {
   choices.forEach((c, i) => { kb.text(c.slice(0, 40), `ask:${tok({ text: c, projectId: project.id })}`); if (i === 0) kb.primary(); if (i % 2 === 1) kb.row(); });
   if (choices.length % 2 === 1) kb.row();
   for (const c of copies) kb.copyText(`📋 ${c.label.slice(0, 30)}`, c.text.slice(0, 256)).row();
-  if (currentProject().id !== project.id) kb.text('🎯 Продолжать здесь', `sel:${project.id}`);
-  // Only the project switch: a new session and the dashboard are in the menu, not under every answer.
+  // No project switch under answers (owner asked 25.11.2026): switching is in the menu.
   return { text, md, kb };
 }
 
