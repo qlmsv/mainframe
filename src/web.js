@@ -459,7 +459,7 @@ function serveStatic(res, pathname, req = null) {
   if (file.endsWith('.html')) headers['content-security-policy'] = CSP;
   res.writeHead(200, headers);
   // The remote's shell and manifest carry the default name «Некит»: show ASSISTANT_NAME instead.
-  if ((file === path.join(PUBLIC, 'index.html') || file.endsWith('manifest.webmanifest')) && config.assistantName !== 'Некит') {
+  if ((file === path.join(PUBLIC, 'glass', 'index.html') || file.endsWith('manifest.webmanifest')) && config.assistantName !== 'Некит') {
     return res.end(fs.readFileSync(file, 'utf8').replaceAll('Некит', config.assistantName.replace(/[<>"&\\]/g, '')));
   }
   fs.createReadStream(file).pipe(res);
@@ -653,7 +653,8 @@ export function startWeb() {
         // The owner gets the dashboard at /; everyone else gets the public page about it (public/promo/).
         // The dashboard itself is also at /app: the sign-in screen and the Telegram Mini App open it there.
         if ((url.pathname === '/' || url.pathname === '/index.html') && !staticOwner(req)) return serveStatic(res, '/promo/index.html', req);
-        if (url.pathname === '/app' || url.pathname === '/app/') return serveStatic(res, '/index.html', req);
+        // The dashboard is the glass one in public/glass/.
+        if (['/', '/index.html', '/app', '/app/'].includes(url.pathname)) return serveStatic(res, '/glass/index.html', req);
         return serveStatic(res, url.pathname, req);
       }
       const who = authorized(req);

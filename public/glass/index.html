@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3a2f28">
+<link rel="icon" href="data:,">
+<title>Пульт Кая</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glass/style.css">
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+<script type="module" src="/glass/app.js"></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<canvas class="noise" id="noise" aria-hidden="true"></canvas>
+
+<nav class="rail" id="rail" aria-label="Разделы"></nav>
+
+<div class="win" id="win">
+  <div class="scroll" id="scroll">
+    <header class="top" id="top">
+      <div class="search" role="search">
+        <svg class="i" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <label class="vh" for="q">Поиск по сделкам, задачам и ИИ-сотрудникам</label>
+        <input id="q" type="search" placeholder="Поиск по пульту" autocomplete="off" aria-controls="sres" aria-expanded="false">
+        <span class="kbd" aria-hidden="true">⌘K</span>
+        <div class="sres" id="sres" role="listbox" aria-label="Результаты поиска"></div>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Разделы"></nav>
+      <div class="top-r">
+        <button class="ibtn" id="eye" type="button" aria-pressed="false" aria-label="Показать суммы" title="Показать суммы"></button>
+        <button class="ibtn bell" id="bell" type="button" aria-label="Уведомления"></button>
+        <button class="user" id="user" type="button" aria-label="Профиль" data-nav="more">
+          <span class="ava kai" style="--s:34px" aria-hidden="true">К</span>
+          <span class="nm"><b id="ownerName">Кай</b><small>Владелец</small></span>
+        </button>
+      </div>
+    </header>
+    <main id="page" tabindex="-1"></main>
+  </div>
+  <nav class="tabbar" id="tabbar" aria-label="Разделы"></nav>
+  <div id="drawerHost"></div>
+  <div id="loginHost"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+</body>
+</html>
