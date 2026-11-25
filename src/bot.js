@@ -534,6 +534,12 @@ export function startBot() {
   bot.command('app', (ctx) => (config.publicUrl?.startsWith('https://')
     ? ctx.reply('📱 Пульт:', { reply_markup: new InlineKeyboard().webApp('Открыть пульт', config.publicUrl) })
     : ctx.reply('Нет https-адреса для Mini App. Включи туннель (TUNNEL=cloudflared) или задай PUBLIC_URL.')));
+  // A one-time sign-in link for the dashboard in a plain browser (Mac, Safari).
+  bot.command('login', async (ctx) => {
+    if (ctx.chat.type !== 'private' || String(ctx.from?.id) !== String(ownerId())) return;
+    const link = (await import('./web.js')).makeLoginLink();
+    await ctx.reply(link ? `🔑 <a href="${link}">Войти в пульт</a>\nСсылка одноразовая и работает 10 минут.` : 'У пульта нет https-адреса (PUBLIC_URL).', { ...HTML, link_preview_options: { is_disabled: true } });
+  });
   bot.command('status', (ctx) => showScreen(ctx, 'home'));
   bot.command('inbox', (ctx) => showScreen(ctx, 'inbox'));
   // Widgets (src/widgets.js and personal modules): /today, /work, /money, /spin, /trade, /ads…

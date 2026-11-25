@@ -518,11 +518,49 @@ async function handleSetup(req, res, url) {
   return send(res, 200, (await h(body)) ?? { ok: true });
 }
 
+// Sign-in from a plain browser: a one-time link the bot sends to the owner's Telegram. It sets the
+// same long-lived cookie as the personal token link, and works once, for 10 minutes.
+const loginCodes = new Map();
+let lastLoginSend = 0;
+export function makeLoginLink() {
+  const base = config.publicUrl;
+  if (!base?.startsWith('https://')) return null;
+  for (const [c, exp] of loginCodes) if (exp < Date.now()) loginCodes.delete(c);
+  const code = crypto.randomBytes(24).toString('base64url');
+  loginCodes.set(code, Date.now() + 10 * 60_000);
+  return `${base.replace(/\/$/, '')}/?login=${code}`;
+}
+async function sendLoginLink() {
+  if (Date.now() - lastLoginSend < 30_000) return { ok: true, again: true };
+  const link = makeLoginLink();
+  if (!link) return { error: 'У пульта нет https-адреса (PUBLIC_URL)' };
+  lastLoginSend = Date.now();
+  const { sendOwner } = await import('./bot.js');
+  await sendOwner(`🔑 <a href="${link}">Войти в пульт</a>\nСсылка одноразовая и работает 10 минут. Если входа не просил, ничего не делай.`, { link_preview_options: { is_disabled: true } });
+  addLog('system', 'Пульт: ссылка для входа отправлена в Telegram');
+  return { ok: true };
+}
+
 export function startWeb() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     try {
       // ?token=... sets a long-lived cookie, then strips the token from the address bar.
+      const lc = url.searchParams.get('login');
+      if (lc) {
+        const exp = loginCodes.get(lc);
+        loginCodes.delete(lc);
+        if (exp && exp > Date.now()) {
+          addLog('system', 'Пульт: вход по одноразовой ссылке');
+          return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${config.dashboardToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });
+        }
+        return send(res, 302, '', { location: '/?expired=1' });
+      }
+      // The owner asks for a sign-in link: it only ever goes to the owner's own Telegram.
+      if (url.pathname === '/api/login-link' && req.method === 'POST') {
+        if (req.headers['x-mf-client'] !== '1') return send(res, 403, { error: 'Нет доступа' });
+        try { return send(res, 200, await sendLoginLink()); } catch (e) { return send(res, 500, { error: `Не отправилось: ${e.message.slice(0, 120)}` }); }
+      }
       const t = url.searchParams.get('token');
       if (t && safeEq(t, config.dashboardToken)) {
         return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });

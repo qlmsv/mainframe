@@ -452,7 +452,16 @@ document.addEventListener('change', (e) => { if (e.target.dataset?.fwdProject) e
 
 function render() {
   if (S.authFailed) {
-    $('#view').innerHTML = `<div class="empty"><div class="em-face"><mf-spark size="56"></mf-spark></div><div class="em-title">Нет доступа</div>Открой мейнфрейм через бота в Telegram или по ссылке с токеном со страницы «Система» на Mac.</div>`;
+    const expired = new URLSearchParams(location.search).has('expired');
+    $('#view').innerHTML = `<div class="empty"><div class="em-face"><mf-spark size="56"></mf-spark></div><div class="em-title">${expired ? 'Ссылка устарела' : 'Войди в пульт'}</div>Пришлю одноразовую ссылку для входа в Telegram. Открой её на этом устройстве.<div style="margin-top:16px"><button class="btn primary" id="loginLink">Прислать ссылку в Telegram</button></div><div class="muted" id="loginMsg" style="margin-top:10px">Или напиши боту /login</div></div>`;
+    $('#loginLink').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = await fetch('/api/login-link', { method: 'POST', headers: { 'x-mf-client': '1' } }).then((x) => x.json());
+        $('#loginMsg').textContent = r.error || 'Ссылка в Telegram, у бота. Открой её, и пульт откроется.';
+      } catch { $('#loginMsg').textContent = 'Не получилось, напиши боту /login'; }
+      setTimeout(() => { e.target.disabled = false; }, 30000);
+    });
     return;
   }
   renderShell();
