@@ -1129,13 +1129,8 @@ function onEvent(e) {
   }, 400);
 }
 function stream() {
-  // EventSource carries the cookie. Inside Telegram auth is a header, which EventSource cannot send,
-  // so there the same stream is read through fetch.
-  if (!inTG && 'EventSource' in window) {
-    const es = new EventSource('/api/events', { withCredentials:true });
-    es.onmessage = (m) => { try { onEvent(JSON.parse(m.data)); } catch { /* ping */ } };
-    return;
-  }
+  // A streamed fetch, not EventSource: the server wants the x-mf-client header (and inside Telegram
+  // the init data header) on every API call, and EventSource cannot send headers.
   (async () => {
     for (;;) {
       try {
