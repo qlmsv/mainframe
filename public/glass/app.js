@@ -606,7 +606,7 @@ function heroHtml() {
     <div class="h-cl"><span>Сделано ИИ за 14 дней</span><b class="num">${total}</b></div>
     <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#fff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span></div>
     <div class="h-x">${labels.map((x, i) => `<span class="${i === labels.length - 1 ? 'now' : ''}">${x}</span>`).join('')}</div>
-    ${as.length > 1 ? `<div class="h-nav"><span class="num">${S.ui.hero + 1} / ${as.length}</span><button class="ibtn sm" type="button" data-hero="-1" aria-label="Предыдущий вопрос">${I('arrowL', 15)}</button><button class="ibtn sm" type="button" data-hero="1" aria-label="Следующий вопрос">${I('arrowR', 15)}</button></div>` : ''}
+    ${as.length > 1 ? `<div class="h-nav"><span class="h-dots" aria-hidden="true">${as.map((_, i) => `<i class="${i === S.ui.hero ? 'on' : ''}"></i>`).join('')}</span><span class="num h-cnt">${S.ui.hero + 1} / ${as.length}</span><button class="ibtn sm" type="button" data-hero="-1" aria-label="Предыдущий вопрос">${I('arrowL', 15)}</button><button class="ibtn sm" type="button" data-hero="1" aria-label="Следующий вопрос">${I('arrowR', 15)}</button></div>` : ''}
   </div>`;
   if (as.length) {
     S.ui.hero = Math.min(S.ui.hero, as.length - 1);
@@ -2192,7 +2192,7 @@ document.addEventListener('click', async (e) => {
   const ld = t.closest('[data-lead]'); if (ld) return openDrawer({ type:'lead', id: ld.dataset.lead });
   const ldd = t.closest('[data-lead-deal]'); if (ldd) { const l = (D.growth?.leads?.leads || [])[Number(ldd.dataset.leadDeal)]; if (!D.crm) await load(['crm']); return openDrawer({ type:'new', pre:{ name: clean(l?.name || l?.user || ''), contact: l?.user || '', source:'Telegram' } }); }
   const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
-  const hn = t.closest('[data-hero]'); if (hn) { const n = asked().length || 1; S.ui.hero = (S.ui.hero + Number(hn.dataset.hero) + n) % n; return render({ calm:true }); }
+  const hn = t.closest('[data-hero]'); if (hn) return heroPage(Number(hn.dataset.hero));
   const ch = t.closest('[data-choice]'); if (ch) {
     const a = asked().find((x) => String(x.id) === ch.dataset.ask); if (!a) return;
     const choice = a.choices[Number(ch.dataset.choice)];
@@ -2378,6 +2378,44 @@ document.addEventListener('keydown', (e) => {
   }
 });
 // Drag a deal card onto another stage column (desktop); on the phone the drawer's stage buttons do it.
+/* Swipe through «Ждёт твоего решения»: a finger on the phone, two fingers on a trackpad */
+function heroPage(dir) {
+  const n = asked().length; if (n < 2) return;
+  S.ui.hero = (S.ui.hero + dir + n) % n;
+  render({ calm:true });
+  const h = $('#hero'); if (!h) return;
+  h.classList.remove('in-l', 'in-r'); void h.offsetWidth; h.classList.add(dir > 0 ? 'in-r' : 'in-l');
+}
+let sw = null;
+const swReset = (h) => { const l = h?.querySelector('.h-l'); if (l) { l.style.transition = ''; l.style.transform = ''; l.style.opacity = ''; } };
+document.addEventListener('touchstart', (e) => {
+  const h = e.target.closest?.('#hero.h-dec');
+  if (!h || e.touches.length !== 1 || asked().length < 2) return;
+  sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, h, lock: null };
+}, { passive:true });
+document.addEventListener('touchmove', (e) => {
+  if (!sw) return;
+  const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+  // The first clear movement decides: sideways pages the card, up and down scrolls the page.
+  if (sw.lock === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+  if (sw.lock !== 'x') return;
+  const l = sw.h.querySelector('.h-l');
+  if (l) { l.style.transition = 'none'; l.style.transform = `translateX(${dx * 0.6}px)`; l.style.opacity = String(1 - Math.min(0.5, Math.abs(dx) / 400)); }
+}, { passive:true });
+document.addEventListener('touchend', (e) => {
+  if (!sw) return;
+  const s0 = sw; sw = null;
+  const dx = (e.changedTouches[0]?.clientX ?? s0.x) - s0.x;
+  swReset(s0.h);
+  if (s0.lock === 'x' && Math.abs(dx) > 50) heroPage(dx < 0 ? 1 : -1);
+});
+document.addEventListener('touchcancel', () => { if (sw) { swReset(sw.h); sw = null; } });
+let whAcc = 0, whUntil = 0;
+document.addEventListener('wheel', (e) => {
+  if (!e.target.closest?.('#hero.h-dec') || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || Date.now() < whUntil) return;
+  whAcc += e.deltaX;
+  if (Math.abs(whAcc) > 80) { heroPage(whAcc > 0 ? 1 : -1); whAcc = 0; whUntil = Date.now() + 650; }
+}, { passive:true });
 document.addEventListener('dragstart', (e) => { const c = e.target.closest?.('.dc[data-deal]'); if (!c) return; e.dataTransfer.setData('text/plain', c.dataset.deal); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
 document.addEventListener('dragend', (e) => { e.target.closest?.('.dc')?.classList.remove('dragging'); document.querySelectorAll('.col.over').forEach((x) => x.classList.remove('over')); });
 document.addEventListener('dragover', (e) => { const col = e.target.closest?.('.col[data-stage]'); if (!col) return; e.preventDefault(); document.querySelectorAll('.col.over').forEach((x) => x !== col && x.classList.remove('over')); col.classList.add('over'); });

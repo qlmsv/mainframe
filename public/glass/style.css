@@ -1104,3 +1104,14 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .wa-wait p{margin-top:10px}
 .fp-add{border-style:dashed}
 .inb-note .linkbtn{min-height:0;padding:0}
+/* Swiping decisions */
+.hero.h-dec{touch-action:pan-y}
+.hero.in-r .h-l,.hero.in-r .h-pic{animation:hin-r .38s var(--ease) both}
+.hero.in-l .h-l,.hero.in-l .h-pic{animation:hin-l .38s var(--ease) both}
+@keyframes hin-r{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes hin-l{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+.h-dots{display:none;gap:6px;margin-right:auto}
+.h-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3);transition:width .25s var(--ease),background .25s}
+.h-dots i.on{width:18px;border-radius:3px;background:#fff}
+@media (max-width:760px){.h-dots{display:flex}.h-nav .h-cnt{display:none}.h-nav{justify-content:flex-end}}
+@media (prefers-reduced-motion:reduce){.hero.in-r .h-l,.hero.in-l .h-l,.hero.in-r .h-pic,.hero.in-l .h-pic{animation:none}}
