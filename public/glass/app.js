@@ -524,14 +524,14 @@ function renderHome() {
   ].join('');
   return `<h1 class="vh">Главная</h1>
   <section class="tiles hrow-m" style="--n:6" aria-label="Главные цифры">${tiles}</section>
-  <div class="home-a ${D.crm && !openDeals().length ? 'solo' : ''}">
+  <div class="home-a">${heroHtml()}${aiPanel()}${moneyPanel()}</div>
+  <div class="home-c ${D.crm && !openDeals().length ? 'solo' : ''}">
     ${D.crm && !openDeals().length ? '' : `<section class="panel hot" aria-labelledby="hot-h">
       <div class="p-h"><span class="p-ic">${I('flame', 12)}</span><h2 id="hot-h">Горячие сделки</h2><div class="right"><button class="pill-sm" type="button" data-nav="crm">Все ${I('chevR', 12)}</button></div></div>
       <div class="hot-list">${need(['crm'], hotList, skRows(3, 112))}</div>
     </section>`}
-    ${heroHtml()}
+    ${todayStrip()}
   </div>
-  ${todayStrip()}
   <div class="home-b">
     <section class="panel cont" aria-labelledby="cont-h">
       <div class="p-h"><h2 id="cont-h">Что ИИ сделал последним</h2></div>
@@ -583,11 +583,34 @@ function workRow(w) {
 }
 
 // A decision with a picture (a post screenshot) shows it in the hero instead of the chart.
-function askPic(a, right) {
+function askPic(a) {
   loadAskPhotos(a);
   const u = S.photos[a.id]?.urls?.[0];
-  const nav = /<div class="h-nav">[\s\S]*?<\/div>\s*<\/div>$/.exec(right.trim())?.[0].replace(/<\/div>$/, '') || '';
-  return `<div class="h-r h-pic">${u ? `<button class="h-img" type="button" data-askopen="${esc(a.id)}" aria-label="Открыть картинку и подробности"><img src="${u}" alt=""></button>` : S.photos[a.id]?.err ? '<div class="h-empty">Картинка не загрузилась</div>' : '<div class="sk" style="flex:1;border-radius:16px"></div>'}${nav}</div>`;
+  return `<div class="h-r h-pic">${u ? `<button class="h-img" type="button" data-askopen="${esc(a.id)}" aria-label="Открыть картинку и подробности"><img src="${u}" alt=""></button>` : S.photos[a.id]?.err ? '<div class="h-empty">Картинка не загрузилась</div>' : '<div class="sk" style="flex:1;border-radius:16px"></div>'}</div>`;
+}
+// Work of the AI for 14 days: the line that used to fill the decision card, now its own panel.
+function aiPanel() {
+  const body = need(['worklog'], () => {
+    const wv = perDay(worklog(), 14, (w) => w.at), total = wv.vals.reduce((a, b) => a + b, 0);
+    const p = pts(wv.vals, 400, 150, 14, 8, 0, Math.max(1, ...wv.vals)), line = smooth(p), last = p[p.length - 1], gid = `ag${++uid}`;
+    const labels = wv.keys.filter((_, i) => i % 4 === 1).map((k, i, a) => (i === a.length - 1 ? 'Сегодня' : dShort(Date.parse(`${k}T12:00`))));
+    const today = wv.vals[wv.vals.length - 1];
+    return `<div class="cp-num"><b class="num">${total}</b><span>за 14 дней · сегодня <b class="num">${today}</b></span></div>
+      <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Работа ИИ по дням: всего ${total} за 14 дней, сегодня ${today}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3a6ff" stop-opacity=".35"/><stop offset="1" stop-color="#b3a6ff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#c9beff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span></div>
+      <div class="h-x">${labels.map((x, i) => `<span class="${i === labels.length - 1 ? 'now' : ''}">${x}</span>`).join('')}</div>`;
+  }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
+  return `<section class="panel chart-p" aria-labelledby="aip-h"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><h2 id="aip-h">Сделано ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Команда ${I('chevR', 12)}</button></div></div>${body}</section>`;
+}
+// Spending for 14 days by day, and where the money of the month went (shares stay visible, sums hidden).
+function moneyPanel() {
+  const body = need(['finance'], () => {
+    const f = D.finance, sp = perDayMoney(f.items, 14, 'out'), total = sp.vals.reduce((a, b) => a + b, 0);
+    const { list } = catsRub(f);
+    const chart = barChart({ labels: sp.keys.map((k, i) => (i % 4 === 1 || i === 13 ? (i === 13 ? 'сег.' : String(Number(k.slice(8)))) : '')), vals: sp.vals, money:true, now:13, h:118, label:'Расходы по дням за 14 дней' });
+    return `<div class="cp-num"><b>${money(total, 'RUB', { approx:true })}</b><span>за 14 дней</span></div>${chart}
+      ${list.length ? `<div class="cp-cats">${list.slice(0, 3).map((x) => `<span><i style="background:${x.c}"></i>${esc(cap1(x.n))} <b class="num">${pct(x.p)}</b></span>`).join('')}</div>` : ''}`;
+  }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
+  return `<section class="panel chart-p" aria-labelledby="mp-h"><div class="p-h"><span class="p-ic">${I('card', 12)}</span><h2 id="mp-h">Расходы</h2><div class="right"><button class="pill-sm" type="button" data-nav="finance">Финансы ${I('chevR', 12)}</button></div></div>${body}</section>`;
 }
 // Hero: the first open decision; without decisions, the top deal or the latest work.
 function heroHtml() {
@@ -597,17 +620,8 @@ function heroHtml() {
   if (miss.some((k) => S.err[k])) return shell('', '#6c5a4c', `<div class="h-l" style="grid-column:1/-1">${errBox(miss, S.err[miss.find((k) => S.err[k])])}</div>`);
   if (miss.length) return shell('', '#5a4a3e', `<div class="h-l">${skLine('40%', 22)}${skLine('90%', 34)}${skLine('70%', 34)}${skLine('50%', 38)}</div><div class="h-r"><div class="sk" style="flex:1;border-radius:16px"></div></div>`);
   const as = asked();
-  const wv = perDay(worklog(), 14, (w) => w.at);
-  const total = wv.vals.reduce((a, b) => a + b, 0);
-  const p = pts(wv.vals, 400, 150, 14, 8, 0, Math.max(1, ...wv.vals)), line = smooth(p), last = p[p.length - 1], gid = `hg${++uid}`;
-  // Four dates fit the hero chart at any width (every 2nd day ran together on a 1000px screen).
-  const labels = wv.keys.filter((_, i) => i % 4 === 1).map((k, i, a) => (i === a.length - 1 ? 'Сегодня' : dShort(Date.parse(`${k}T12:00`))));
-  const right = `<div class="h-r">
-    <div class="h-cl"><span>Сделано ИИ за 14 дней</span><b class="num">${total}</b></div>
-    <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#fff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span></div>
-    <div class="h-x">${labels.map((x, i) => `<span class="${i === labels.length - 1 ? 'now' : ''}">${x}</span>`).join('')}</div>
-    ${as.length > 1 ? `<div class="h-nav"><span class="h-dots" aria-hidden="true">${as.map((_, i) => `<i class="${i === S.ui.hero ? 'on' : ''}"></i>`).join('')}</span><span class="num h-cnt">${S.ui.hero + 1} / ${as.length}</span><button class="ibtn sm" type="button" data-hero="-1" aria-label="Предыдущий вопрос">${I('arrowL', 15)}</button><button class="ibtn sm" type="button" data-hero="1" aria-label="Следующий вопрос">${I('arrowR', 15)}</button></div>` : ''}
-  </div>`;
+  const right = '';
+  const nav = as.length > 1 ? `<div class="h-nav"><span class="h-dots" aria-hidden="true">${as.map((_, i) => `<i class="${i === S.ui.hero ? 'on' : ''}"></i>`).join('')}</span><span class="num h-cnt">${S.ui.hero + 1} / ${as.length}</span><button class="ibtn sm" type="button" data-hero="-1" aria-label="Предыдущий вопрос">${I('arrowL', 15)}</button><button class="ibtn sm" type="button" data-hero="1" aria-label="Следующий вопрос">${I('arrowR', 15)}</button></div>` : '';
   if (as.length) {
     S.ui.hero = Math.min(S.ui.hero, as.length - 1);
     const a = as[S.ui.hero];
@@ -615,13 +629,13 @@ function heroHtml() {
     const g = p0 ? empG(p0, projIndex(p0)) : 'amber';
     const title = clean(a.title), q = clean(a.question);
     const showQ = q && !title.startsWith(q.slice(0, 60)) && !q.startsWith(title.slice(0, 60));
-    return shell('h-dec', HC[g], `<div class="h-top"><span class="chip">${I('help', 12)}Ждёт твоего решения</span></div>
+    return shell(`h-dec ${a.photos ? 'with-pic' : ''}`, HC[g], `<div class="h-top"><span class="chip">${I('help', 12)}Ждёт твоего решения</span>${nav}</div>
       <div class="h-l">
         <div class="h-chips"><span class="chip gl">${p0 ? esc(empName(p0)) : txt(a.project)}</span><span class="chip gl">${when(a.at)}</span></div>
         <h2 class="h-t"><button class="h-tb" type="button" data-askopen="${esc(a.id)}">${esc(scrub(showQ ? title : q || title))}</button></h2>
         ${showQ ? `<p class="h-q">${esc(scrub(q))}</p>` : ''}
         <div class="h-acts wrap">${(a.choices || []).map((c, i) => `<button class="btn ${i === 0 ? 'pri' : ''}" type="button" data-choice="${i}" data-ask="${esc(a.id)}">${txt(c)}</button>`).join('')}<button class="btn" type="button" data-askopen="${esc(a.id)}">${I('doc', 15)}Подробнее</button></div>
-      </div>${a.photos ? askPic(a, right) : right}`);
+      </div>${a.photos ? askPic(a) : ''}`);
   }
   const top = openDeals().sort((x, y) => (toTs(x.next_at) ?? 9e15) - (toTs(y.next_at) ?? 9e15))[0];
   if (top) {
