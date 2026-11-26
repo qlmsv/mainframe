@@ -1098,3 +1098,9 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .inb-row.fresh .r1 b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff8a7a;margin-right:7px;vertical-align:1px}
 .fp[disabled]{opacity:.55;cursor:not-allowed}
 .drawer .chat{display:flex;flex-direction:column;gap:6px}
+/* WhatsApp pairing */
+.wa-qr{display:grid;place-items:center;padding:14px;margin-bottom:14px;border-radius:18px;background:#fff}
+.wa-qr img{display:block;width:260px;height:260px;max-width:100%;image-rendering:pixelated}
+.wa-wait p{margin-top:10px}
+.fp-add{border-style:dashed}
+.inb-note .linkbtn{min-height:0;padding:0}

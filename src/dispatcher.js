@@ -125,6 +125,31 @@ export async function handleFeedEvent(event) {
   await classify(id);
 }
 
+// Chats from other messengers (Zalo, WhatsApp): each message is one inbox row, quiet like everything
+// since 11.11.2026 (Kai asks himself what to read). A module registers how to answer in its messenger;
+// without a sender the reply is refused with the reason.
+const chatSenders = {};
+export const registerChatSender = (source, fn) => { chatSenders[source] = fn; };
+const QUIET = JSON.stringify({ action: 'note', summary: 'Тихо: входящие только по запросу Кая (11.11.2026)', confidence: 1, auto: true });
+export function handleChatMessage({ source, chatId, name, username = null, text, externalId = null, meta = {} }) {
+  const body = String(text || '').trim();
+  if (!source || !chatId || !body) return null;
+  if (externalId && get('SELECT id FROM inbox WHERE source = ? AND external_id = ?', source, String(externalId))) return null;
+  const cid = `${source}:${chatId}`;
+  const contact = get('SELECT * FROM contacts WHERE chat_id = ?', cid);
+  if (contact?.mode === 'ignore') return null;
+  if (!contact) run('INSERT INTO contacts (chat_id, name, username, updated_at) VALUES (?, ?, ?, ?)', cid, name || '', username || '', now());
+  else if (name && contact.name !== name) run('UPDATE contacts SET name = ?, updated_at = ? WHERE chat_id = ?', name, now(), cid);
+  const res = run(
+    'INSERT INTO inbox (source, chat_id, name, username, text, external_id, meta, status, decision, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    source, cid, name || 'Без имени', username, body.slice(0, 8000), externalId ? String(externalId) : null, JSON.stringify(meta || {}), 'noted', QUIET, contact?.project_id ?? null, now(), now(),
+  );
+  const id = Number(res.lastInsertRowid);
+  bus.change('inbox', id);
+  addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
+  return id;
+}
+
 const sameKey = (t) => String(t || '').toLowerCase().replace(/[0-9a-f]{6,}/g, '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 200);
 export function findRepeat(item) {
   const key = sameKey(item.text);
@@ -335,6 +360,8 @@ export async function replyItem(id, { text, once = true } = {}) {
     if (item.source === 'mail') await mailReply(JSON.parse(item.meta || '{}'), body);
     // In a group the answer goes as a reply to the last message of the card, not into the void.
     else if (item.source === 'group' && item.last_message_id) await tgCall('reply_to_message', { chat_id: Number(item.chat_id), message_id: Number(item.last_message_id), text: body });
+    else if (chatSenders[item.source]) await chatSenders[item.source](item, body);
+    else if (!['telegram', 'group'].includes(item.source)) throw new Error(item.source === 'zalo' ? 'В Zalo ответить можно только в самом приложении: мейнфрейм его только читает' : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
     else await tgSend(item.chat_id, body);
     return { ok: true };
   };
@@ -394,6 +421,11 @@ export async function chatHistory(id, limit = 12) {
   const item = getItem(id);
   if (!item) throw new Error('Нет такого сообщения');
   if (item.source === 'mail') throw new Error('Для писем история пока не показывается');
+  // Zalo and WhatsApp: what the mainframe saw from this chat, with Kai's replies from the pult.
+  if (!['telegram', 'group'].includes(item.source)) {
+    return all('SELECT id, text, draft, status, created_at, updated_at FROM inbox WHERE chat_id = ? ORDER BY id DESC LIMIT ?', item.chat_id, limit).reverse()
+      .flatMap((r) => [{ id: r.id, out: false, date: r.created_at, text: r.text }, ...(r.status === 'replied' && r.draft ? [{ id: `${r.id}r`, out: true, date: r.updated_at, text: r.draft }] : [])]);
+  }
   const data = await tgCall('get_messages_after', { chat_id: Number(item.chat_id), limit });
   const msgs = Array.isArray(data?.messages) ? data.messages : [];
   return msgs.map((m) => ({
