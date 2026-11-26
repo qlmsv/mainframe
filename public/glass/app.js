@@ -2115,6 +2115,17 @@ if (inTG) try { tg.BackButton?.onClick(() => backOrClose()); } catch { /* old cl
 // The calendar draws a week agenda on the phone and a month grid on wider screens.
 window.matchMedia('(max-width:760px)').addEventListener?.('change', () => { if (['crm/calendar', 'marketing/plan'].includes(S.route)) render({ calm:true }); });
 import('/spark.js').catch(() => { /* the cat is optional */ });
+// iOS gives an installed web app a layout height shorter than the screen (fixed layers stop above the
+// bottom), so on an iPhone home-screen app the window takes its height from the real screen size.
+function fitIOSApp() {
+  if (!standalone() || !/iPhone/.test(navigator.userAgent)) return;
+  const port = innerHeight >= innerWidth, a = Math.max(screen.height, screen.width), b = Math.min(screen.height, screen.width);
+  document.documentElement.style.setProperty('--app-h', `${Math.max(innerHeight, port ? a : b)}px`);
+  document.documentElement.classList.add('ios-app');
+}
+fitIOSApp();
+addEventListener('resize', fitIOSApp);
+addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
 buildNav();
 setEye(S.money, false);
 setRoute(location.hash.slice(1) || 'home');

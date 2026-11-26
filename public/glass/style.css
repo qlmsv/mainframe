@@ -989,3 +989,8 @@ a.btn{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.ps-pref i,.ps-pref i::after{transition:none}}
 .ps-devs{margin-top:14px}
 .ps-dh{font-size:11.5px;color:var(--ink-3);margin-bottom:2px}
+
+/* Installed pult on an iPhone: the real screen height (set from JS), not iOS's shorter layout height */
+.ios-app,.ios-app body{height:var(--app-h)}
+.ios-app .bg{bottom:auto;height:calc(var(--app-h) + 180px)}
+.ios-app .win{bottom:auto;height:calc(var(--app-h) - 16px - var(--safe-t) - var(--safe-b))}
