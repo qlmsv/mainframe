@@ -177,8 +177,10 @@ route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
 
 route('GET', '/api/inbox', ({ url }) => {
   const filter = url.searchParams.get('filter') || 'open';
+  // The pult feed asks for everything (quiet items too, they are most of the inbox), up to 300.
+  const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit')) || 100));
   const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded')" : '';
-  return all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT 100`).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
+  return all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
 });
 route('GET', '/api/inbox-rules', async () => (await import('./inbox-rules.js')).listRules());
 route('DELETE', '/api/inbox-rules/:id', async ({ p }) => (await import('./inbox-rules.js')).deleteRule(Number(p.id)));

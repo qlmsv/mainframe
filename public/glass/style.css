@@ -1075,3 +1075,26 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .filters .fp[aria-pressed="true"]{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.85);color:#fff}
 .filters .fp[aria-pressed="true"]::before{content:"✓";font-weight:700;margin-right:2px}
 .filters .fp[aria-pressed="true"] .num{background:rgba(255,255,255,.2);color:#fff}
+
+/* ================= Входящие ================= */
+.inb-btn{display:none;position:relative}
+@media (max-width:760px){.inb-btn{display:grid}}
+.tab,.inb-btn{position:relative}
+.cnt-b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff8a7a;color:#1a1412;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px rgba(40,32,28,.9);pointer-events:none}
+.inb-note{font-size:12px;margin:-4px 2px 10px}
+.inb-panel{padding:6px 8px}
+.inb-list .dayh{padding:12px 8px 4px}
+.inb-row{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}
+.inb-row:hover{background:var(--glass)}
+.inb-row:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.inb-row .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.inb-row .r1{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+.inb-row .r1 b{font-size:13.5px;font-weight:600}
+.inb-row .r1 small{color:var(--ink-3);font-size:12px;flex:none}
+.inb-row .subj{font-size:13px;font-weight:500;color:var(--ink)}
+.inb-row .tx{font-size:13px;line-height:1.45;color:var(--ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.inb-row .r2{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.inb-row.wait{background:rgba(255,210,122,.07)}
+.inb-row.fresh .r1 b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff8a7a;margin-right:7px;vertical-align:1px}
+.fp[disabled]{opacity:.55;cursor:not-allowed}
+.drawer .chat{display:flex;flex-direction:column;gap:6px}

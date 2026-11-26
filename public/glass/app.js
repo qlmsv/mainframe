@@ -288,14 +288,15 @@ const S = {
       crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:true, ai:false } },
       plan:{ view:'month', at:null, layers:{ post:true, ai:true } },
     },
+    inb:{ ch:'all', st:'all', promo:false },
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -984,9 +985,97 @@ function renderPeople() {
     ${tile({ lab:'Рассылки и письма', ic:'doc', icr:true, val: kv(['contacts'], () => num(mails.length)), cap:'отправители писем' })}
   </section>
   <div class="fin-b">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Ждут ответа</h2><div class="sub">Telegram сначала, письма ниже</div></div></div>${inboxHtml}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Ждут ответа</h2><div class="sub">Вся лента сообщений во «Входящих»</div></div><div class="right"><button class="pill-sm" type="button" data-nav="inbox">Входящие ${I('chevR', 12)}</button></div></div>${inboxHtml}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Чаты</h2><div class="sub">Как ИИ ведёт каждый чат</div></div></div><div class="scrollbox">${ctsHtml}</div></section>
   </div>`;
+}
+
+/* ================= Входящие ================= */
+// Everything people sent: Telegram chats and groups, mail, and later Zalo and WhatsApp. Since 11.11
+// the mainframe takes them in quietly (no cards in the bot), so the feed shows all of them, newest first.
+const CH = { telegram:['Telegram', 'send'], group:['Группы', 'users'], mail:['Почта', 'inbox'], zalo:['Zalo', 'chat'], whatsapp:['WhatsApp', 'chat'] };
+const CH_SOON = ['zalo', 'whatsapp'];
+const WAIT_ST = ['new', 'routed', 'error', 'forwarded'];
+const INB_ST = { new:['wait', 'ждёт ответа'], routed:['wait', 'ждёт ответа'], error:['bad', 'ошибка'], forwarded:['wait', 'у ИИ'], done:['ok', 'ИИ сделал'], replied:['ok', 'отвечено'], ignored:['free', 'пропущено'], noted:['', ''] };
+const AUTO_MAIL = /(^|[._+-])(no-?reply|do-?not-?reply|notifications?|notify|mailer|news(letter)?|digest|marketing|promo|info|support|billing|receipts?|updates?|alerts?|hello|team|offers?|deals?)([._+-]|@)|@[^@\s]*\b(news|mail|em|email|e|mkt|marketing|info|notify|notifications?)\.[a-z]/i;
+const metaOf = (i) => { try { return typeof i.meta === 'string' ? JSON.parse(i.meta || '{}') : i.meta || {}; } catch { return {}; } };
+const isPromo = (i) => i.source === 'mail' && AUTO_MAIL.test(String(metaOf(i).email || ''));
+const inbAll = () => (Array.isArray(D.inboxAll) ? D.inboxAll : []).filter((i) => !S.gone.has(`i${i.id}`));
+// New since Kai last opened Входящие (kept per device): the counter on the pill and the phone icon.
+const seenAt = () => Number(LS.get('mf_inbox_seen')) || 0;
+function markInboxSeen() { const top = inbAll()[0]; if (top) LS.set('mf_inbox_seen', String(top.created_at)); inboxBadge(); }
+function inboxNew() { const t = seenAt(); return inbAll().filter((i) => i.created_at > t && !isPromo(i)).length; }
+function inboxBadge() {
+  const n = S.route === 'inbox' ? 0 : inboxNew(), lab = n ? `Входящие, новых ${n}` : 'Входящие';
+  document.querySelectorAll('[data-nav="inbox"]').forEach((b) => {
+    let c = b.querySelector('.cnt-b');
+    if (!n) { c?.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt-b num'; b.appendChild(c); } c.textContent = n > 99 ? '99+' : String(n); }
+    if (!b.closest('#rail')) b.setAttribute('aria-label', lab);
+  });
+}
+function inbText(i) {
+  const m = metaOf(i), subj = m.subject || '';
+  return clean(subj && String(i.text || '').startsWith(subj) ? String(i.text).slice(subj.length) : i.text);
+}
+function inbRow(i) {
+  const [k, lab] = INB_ST[i.status] || ['', ''], m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'];
+  const who = i.source === 'group' ? (m.lastSender ? `${m.lastSender} в «${m.title || i.name}»` : i.name) : i.name;
+  return `<button class="inb-row ${WAIT_ST.includes(i.status) ? 'wait' : ''} ${i.created_at > seenAt() ? 'fresh' : ''}" type="button" data-inb="${esc(i.id)}">
+    <span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:36px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span>
+    <span class="grow"><span class="r1"><b class="clamp1">${txt(who) || 'Без имени'}</b><small class="num">${hm(i.created_at)}</small></span>
+      ${m.subject ? `<span class="subj clamp1">${txt(m.subject)}</span>` : ''}<span class="tx clamp2">${esc(scrub(inbText(i))) || 'Без текста'}</span>
+      <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span></span>
+  </button>`;
+}
+function renderInbox() {
+  const u = S.ui.inb, all = inbAll();
+  const base = all.filter((i) => u.promo || !isPromo(i));
+  const byCh = (c) => base.filter((i) => c === 'all' || i.source === c);
+  const list = byCh(u.ch).filter((i) => u.st === 'all' || (u.st === 'wait' ? WAIT_ST.includes(i.status) : u.st === 'replied' ? i.status === 'replied' : !WAIT_ST.includes(i.status)));
+  const wait = all.filter((i) => WAIT_ST.includes(i.status)).length, today = all.filter((i) => isoDay(i.created_at) === isoDay(Date.now()) && !isPromo(i)).length;
+  const promo = all.filter(isPromo).length;
+  const chip = (id, name, n, soon) => `<button class="fp" type="button" ${soon ? 'disabled aria-disabled="true"' : `data-inbch="${id}" aria-pressed="${u.ch === id}"`}>${id !== 'all' ? I((CH[id] || [0, 'chat'])[1], 13) : ''}${esc(name)}<span class="num">${soon ? 'скоро' : n}</span></button>`;
+  const feed = need(['inboxAll'], () => {
+    if (!list.length) return emptyBox('inbox', u.st === 'wait' ? 'Никто не ждёт ответа' : 'Сообщений нет', u.ch === 'all' ? 'Новые сообщения из Telegram и почты появятся здесь' : 'В этом канале пока пусто');
+    let day = '';
+    return `<div class="inb-list">${list.slice(0, 150).map((i) => { const d = isoDay(i.created_at), h = d !== day ? `<div class="dayh">${cap1(dayWord(i.created_at))}</div>` : ''; day = d; return h + inbRow(i); }).join('')}</div>`;
+  }, skRows(8, 64));
+  return `${ph('Входящие', D.inboxAll ? `${today} за сегодня · ${wait} ${plural(wait, 'ждёт', 'ждут', 'ждут')} ответа · рассылки ${u.promo ? 'показаны' : 'скрыты'}` : 'Почта и мессенджеры в одной ленте')}
+  <div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', base.length)}${['telegram', 'group', 'mail'].map((c) => chip(c, CH[c][0], byCh(c).length)).join('')}${CH_SOON.map((c) => chip(c, CH[c][0], 0, true)).join('')}</div>
+  <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
+    <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
+  <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. Zalo и WhatsApp пока не подключены.</p>
+  <section class="panel inb-panel">${feed}</section>`;
+}
+// One message in full: the chat around it (Telegram), a reply in Kai's name, a draft from the AI.
+function msgDrawer(id) {
+  const i = inbAll().find((x) => String(x.id) === String(id)) || (Array.isArray(D.inbox) ? D.inbox : []).find((x) => String(x.id) === String(id)); if (!i) return '';
+  const m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'], [k, lab] = INB_ST[i.status] || ['', ''];
+  const h = S.past[`inb${i.id}`];
+  const hist = i.source === 'mail' ? '' : !h ? skRows(3, 40) : h.err ? `<p class="muted" style="font-size:12px">${esc(h.err)}</p>` : h.items.length ? `<div class="chat">${h.items.map((x) => `<div class="bub ${x.out ? 'me' : 'ai'}"><div>${esc(scrub(clean(x.text, true)))}</div><small class="muted">${when(x.date)}</small></div>`).join('')}</div>` : '<p class="muted" style="font-size:12px">Других сообщений нет</p>';
+  const draft = S.past[`draft${i.id}`];
+  return `<aside class="drawer g-blue" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero">
+      <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">${txt(i.source === 'group' && m.title ? m.title : i.name) || 'Без имени'}</h2>
+      <p>${m.email ? `${esc(m.email)} · ` : ''}${when(i.created_at)}</p>
+    </div>
+    <div class="dr-body">
+      ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
+      <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
+      ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
+      <section class="dr-s"><h3>Ответить от твоего имени</h3>
+        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
+        <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}</div></form>
+        <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени, у бота есть окно «Отменить».</small></section>
+    </div>
+  </aside>`;
+}
+async function loadMsgHistory(id) {
+  const i = inbAll().find((x) => String(x.id) === String(id)); if (!i || i.source === 'mail' || S.past[`inb${id}`]) return;
+  try { const items = await api(`/api/inbox/${id}/history`); S.past[`inb${id}`] = { items: (Array.isArray(items) ? items : []).slice(-12) }; }
+  catch (e) { if (e instanceof AuthError) return; S.past[`inb${id}`] = { err: e.message }; }
+  if (S.drawer?.type === 'msg') renderDrawer();
 }
 
 /* ================= Маркетинг: Обзор ================= */
@@ -1565,7 +1654,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -1730,18 +1819,22 @@ function openProject(id, focus) { id = Number(id); openDrawer({ type:'proj', id,
 // The four places, in order, plus the pages from the avatar menu («Ещё» on the phone).
 const PLACES = {
   home:{ t:'Главная', ic:'home' },
+  inbox:{ t:'Входящие', ic:'inbox' },
   marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Обзор'], ['marketing/smm', 'СММ'], ['marketing/video', 'Видео'], ['marketing/plan', 'Контент-план']] },
-  crm:{ t:'CRM', ic:'deals', subs:[['crm', 'Воронка'], ['crm/tasks', 'Задачи'], ['crm/calendar', 'Календарь'], ['crm/clients', 'Клиенты'], ['crm/messages', 'Сообщения']] },
+  crm:{ t:'CRM', ic:'deals', subs:[['crm', 'Воронка'], ['crm/tasks', 'Задачи'], ['crm/calendar', 'Календарь'], ['crm/clients', 'Клиенты'], ['crm/messages', 'Чаты']] },
   finance:{ t:'Финансы и трейдинг', short:'Финансы', ic:'finance', subs:[['finance', 'Финансы'], ['finance/trading', 'Трейдинг']] },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
   team:{ t:'Вся команда ИИ', ic:'ai' },
   app:{ t:'Приложение и уведомления', ic:'download' },
 };
-const MAIN = ['home', 'marketing', 'crm', 'finance'];
+const MAIN = ['home', 'inbox', 'marketing', 'crm', 'finance'];
+// The phone bar keeps four places; Входящие sit in the top bar there, with the counter.
+const MAIN_PHONE = ['home', 'marketing', 'crm', 'finance'];
 const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['team', 'Вся команда ИИ', 'ai'], ['app', 'Приложение и уведомления', 'download']];
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
   marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', ...TEAMK] },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
@@ -1751,7 +1844,7 @@ const ROUTES = {
   'crm/tasks':{ t:'Задачи', r:renderTasks, needs:['todos', 'tasks', ...TEAMK] },
   'crm/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', 'content', ...TEAMK] },
   'crm/clients':{ t:'Клиенты', r:renderClients, needs:['crm', 'growth', ...TEAMK] },
-  'crm/messages':{ t:'Сообщения', r:renderPeople, needs:['inbox', 'contacts', ...TEAMK] },
+  'crm/messages':{ t:'Чаты', r:renderPeople, needs:['inbox', 'contacts', ...TEAMK] },
   finance:{ t:'Финансы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
@@ -1760,9 +1853,9 @@ const ROUTES = {
   app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { deals:'crm', clients:'crm/clients', tasks:'crm/tasks', ai:'team', reports:'marketing', people:'crm/messages', growth:'marketing', more:'home' };
+const REDIRECT = { deals:'crm', clients:'crm/clients', tasks:'crm/tasks', ai:'team', reports:'marketing', people:'inbox', messages:'inbox', growth:'marketing', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
-const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw))$/;
+const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest))$/;
 function focusSel(el) {
   if (!el || el === document.body || el.id === 'page') return null;
   const a = [...el.attributes].filter((x) => FOCUS_ATTR.test(x.name));
@@ -1812,6 +1905,7 @@ function topbar() {
   bell.title = bell.getAttribute('aria-label');
   if (D.state?.owner) $('#ownerName').textContent = D.state.owner;
   // The installed app's icon shows how many decisions wait.
+  inboxBadge();
   if (D.home && navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 function routeOf(h) {
@@ -1822,7 +1916,7 @@ function routeOf(h) {
 // Which nav buttons light up: the place pill and rail icon, the phone tab (or «Ещё»), the menu item.
 function markNav() {
   const s = S.route, pl = placeOf(s);
-  document.querySelectorAll('#rail [data-nav], #tabs [data-nav], #tabbar [data-nav], #menu [data-nav]').forEach((b) => {
+  document.querySelectorAll('#rail [data-nav], #tabs [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
     const n = b.dataset.nav, on = b.closest('#menu') || ['memory', 'system', 'team', 'app'].includes(n) ? n === s : n === pl;
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
@@ -1859,7 +1953,7 @@ function onEvent(e) {
     // Only what the open section (and an open drawer) shows is refetched.
     const DR = { deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], todo:['todos'], day:['agenda', 'crm', 'todos', 'content', 'tasks'], item:['agenda', 'tasks'] };
     const dr = DR[S.drawer?.type] || [];
-    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k)); evKeys.clear();
+    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll'); evKeys.clear();
     const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null;
     // The video page lists the Видеомонтажёр's runs: a run event refreshes them in place.
     const vid = evRun && S.route === 'marketing/video' ? videoProj()?.id : null; evRun = false;
@@ -1977,8 +2071,9 @@ function buildNav() {
   const rb = (k, t, ic) => `<button class="rbtn" type="button" data-nav="${k}" aria-label="${t}">${I(ic, 18)}<span class="tip" aria-hidden="true">${t}</span></button>`;
   $('#rail').innerHTML = `<span class="logo" aria-hidden="true">К</span>${MAIN.map((k) => rb(k, PLACES[k].t, PLACES[k].ic)).join('')}<span class="sep"></span>${MENU.map(([k, t, ic]) => rb(k, t, ic)).join('')}`;
   $('#tabs').innerHTML = MAIN.map((k) => `<button class="tab" type="button" data-nav="${k}">${PLACES[k].short ? `<span class="lg">${PLACES[k].t}</span><span class="sh">${PLACES[k].short}</span>` : PLACES[k].t}</button>`).join('');
-  $('#tabbar').innerHTML = `${MAIN.map((k) => `<button class="tb" type="button" data-nav="${k}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].short || PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="false" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
+  $('#tabbar').innerHTML = `${MAIN_PHONE.map((k) => `<button class="tb" type="button" data-nav="${k}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].short || PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="false" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
   $('#bell').innerHTML = I('bell', 17);
+  $('#inbBtn').innerHTML = I('inbox', 18);
   const u = $('#user');
   u.removeAttribute('data-nav'); u.dataset.menu = 'top';
   u.setAttribute('aria-haspopup', 'true'); u.setAttribute('aria-expanded', 'false'); u.setAttribute('aria-controls', 'menu');
@@ -2044,6 +2139,17 @@ document.addEventListener('click', async (e) => {
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
   const rq = t.closest('[data-recall-q]'); if (rq) { const q = $('#q').value.trim(); $('#sres').classList.remove('on'); go('memory'); if (q) runRecall(q); return; }
+  const ib = t.closest('[data-inb]'); if (ib) { openDrawer({ type:'msg', id: ib.dataset.inb }); return loadMsgHistory(ib.dataset.inb); }
+  const ibc = t.closest('[data-inbch]'); if (ibc) { S.ui.inb.ch = ibc.dataset.inbch; return render({ calm:true }); }
+  const ibs = t.closest('[data-inbst]'); if (ibs) { S.ui.inb.st = ibs.dataset.inbst; return render({ calm:true }); }
+  if (t.closest('[data-inbpromo]')) { S.ui.inb.promo = !S.ui.inb.promo; return render({ calm:true }); }
+  const sg = t.closest('[data-suggest]'); if (sg) {
+    const id = sg.dataset.suggest; S.past[`draft${id}`] = { busy:true }; renderDrawer();
+    try { const r = await api(`/api/inbox/${id}/suggest`, { method:'POST', body:{} }); S.past[`draft${id}`] = { text: String(r?.text || r?.draft || r?.reply || '') }; }
+    catch (e) { S.past[`draft${id}`] = {}; if (!(e instanceof AuthError)) toast(e.message, true); }
+    const ta = $(`#rpm${CSS.escape(id)}`); if (ta) ta.value = S.past[`draft${id}`].text || ta.value;
+    return renderDrawer();
+  }
   const ld = t.closest('[data-lead]'); if (ld) return openDrawer({ type:'lead', id: ld.dataset.lead });
   const ldd = t.closest('[data-lead-deal]'); if (ldd) { const l = (D.growth?.leads?.leads || [])[Number(ldd.dataset.leadDeal)]; if (!D.crm) await load(['crm']); return openDrawer({ type:'new', pre:{ name: clean(l?.name || l?.user || ''), contact: l?.user || '', source:'Telegram' } }); }
   const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
@@ -2180,7 +2286,7 @@ document.addEventListener('submit', async (e) => {
       await act(() => api(`/api/projects/${id}/message`, { method:'POST', body:{ prompt } }), 'Отправил', [], () => { clear(); loadTimeline(Number(id)); });
     } else if (kind === 'reply') {
       const text = str(fd.text); if (!text) return;
-      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', [], () => { S.gone.add(`i${id}`); render({ calm:true }); });
+      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else S.gone.add(`i${id}`); render({ calm:true }); });
     } else if (kind === 'note') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/crm/${id}/note`, { method:'POST', body:{ text } }), 'Заметка сохранена', ['crm'], clear);
@@ -2272,5 +2378,8 @@ buildNav();
 setEye(S.money, false);
 setRoute(location.hash.slice(1) || 'home');
 stream();
+// The Входящие counter works on every page: the feed loads once at start, then with live events.
+// On the first visit everything counts as already seen, so the counter starts at zero.
+load(['inboxAll']).then(() => { if (!LS.get('mf_inbox_seen')) markInboxSeen(); inboxBadge(); });
 // The service worker makes the pult installable and carries push notifications (not inside Telegram).
 swReady().catch(() => { /* no service workers here */ });
