@@ -980,7 +980,7 @@ function inboxCard(i) {
   const body = clean(subject && String(i.text || '').startsWith(subject) ? String(i.text).slice(subject.length) : i.text, true);
   return `<article class="dq" style="margin-bottom:8px"><div class="r1"><span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:26px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span><b class="clamp1">${txt(i.name || i.chat_id)}</b><span>${isMail(i) ? 'письмо · ' : ''}${when(i.created_at)}</span></div>
     ${subject ? `<b style="font-size:12.5px">${txt(subject)}</b>` : ''}<p class="clamp2" style="-webkit-line-clamp:4">${esc(scrub(body)) || 'Без текста'}</p>
-    <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rp${esc(i.id)}">Ответ</label><textarea class="inp" id="rp${esc(i.id)}" name="text" data-keep="rp-${esc(i.id)}${hideDraft ? '-h' : ''}" placeholder="${hideDraft ? 'Черновик с суммой скрыт, включи глаз, чтобы его увидеть' : isMail(i) ? 'Ответ письмом, в той же цепочке' : 'Ответ от твоего имени'}" style="min-height:64px">${hideDraft ? '' : esc(draft)}</textarea>
+    <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rp${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rp${esc(i.id)}" name="text" data-keep="rp-${esc(i.id)}${hideDraft ? '-h' : ''}" placeholder="${hideDraft ? 'Черновик с суммой скрыт, включи глаз, чтобы его увидеть' : isMail(i) ? 'Ответ письмом, в той же цепочке' : 'Ответ от твоего имени'}" style="min-height:64px">${hideDraft ? '' : esc(draft)}</textarea>
     <div class="r2"><button class="btn pri sm" type="submit">${I('send', 14)}Ответить</button><button class="btn sm" type="button" data-ignore="${esc(i.id)}">${I('x', 14)}Пропустить</button></div></form></article>`;
 }
 function renderPeople() {
@@ -1115,7 +1115,7 @@ function msgDrawer(id) {
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
       ${i.source === 'zalo' ? `<section class="dr-s"><h3>Ответить</h3><p class="muted" style="font-size:12.5px">В Zalo отвечай в самом приложении: пульт Zalo только читает.</p></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
-        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
+        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}</div></form>
         <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : ''}.</small></section>`}
     </div>
@@ -1808,7 +1808,7 @@ function askDrawer(id) {
       <section class="dr-s"><h3>Твой ответ</h3><div class="h-acts wrap">${(a.choices || []).map((c, i) => `<button class="btn ${i === 0 ? 'pri' : ''}" type="button" data-choice="${i}" data-ask="${esc(a.id)}">${txt(c)}</button>`).join('')}</div>
         ${p ? `<button class="linkbtn" type="button" data-proj="${esc(p.id)}" style="margin-top:12px">${I('history', 13)} Вся переписка: ${esc(empName(p))}</button>` : ''}</section>
     </div>
-    <form class="dr-send" data-form="ask" data-id="${esc(a.id)}"><label class="vh" for="askmsg">Свой ответ</label><textarea class="inp" id="askmsg" name="prompt" data-keep="ask-${esc(a.id)}" required maxlength="8000" rows="2" placeholder="Или напиши своими словами, что поправить"></textarea><button class="btn pri" type="submit" aria-label="Отправить ответ">${I('send', 16)}</button></form>
+    <form class="dr-send" data-form="ask" data-id="${esc(a.id)}"><label class="vh" for="askmsg">Свой ответ</label><textarea class="inp" enterkeyhint="send" id="askmsg" name="prompt" data-keep="ask-${esc(a.id)}" required maxlength="8000" rows="2" placeholder="Или напиши своими словами, что поправить"></textarea><button class="btn pri" type="submit" aria-label="Отправить ответ">${I('send', 16)}</button></form>
   </aside>`;
 }
 function projDrawer(id) {
@@ -1829,7 +1829,7 @@ function projDrawer(id) {
       ${run ? `<div class="acts">${btn('Остановить', 'stop', `data-stop="${esc(run.id)}"`)}</div>` : ''}
     </div>
     <div class="dr-body chat" id="chatBody">${hist}</div>
-    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Задача для ${esc(empName(p))}</label><textarea class="inp" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="2" placeholder="Что сделать? Например: собери итоги недели"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 16)}</button></form>
+    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Задача для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="2" placeholder="Что сделать? Например: собери итоги недели"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 16)}</button></form>
   </aside>`;
 }
 const RUN_ST = { done:['ok', 'готово'], error:['bad', 'ошибка'], running:['ok', 'работает'], queued:['wait', 'в очереди'], stopped:['free', 'остановлено'] };
@@ -2373,6 +2373,15 @@ document.addEventListener('submit', async (e) => {
   });
 });
 document.addEventListener('keydown', (e) => {
+  // Chat boxes send on Enter; Shift+Enter is a new line. Not while an input method is composing a word.
+  if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing && e.keyCode !== 229 && e.target.matches?.('textarea')) {
+    const f = e.target.closest('form[data-form]');
+    if (f && ['msg', 'ask', 'reply'].includes(f.dataset.form)) {
+      e.preventDefault();
+      if (e.target.value.trim()) f.requestSubmit();
+      return;
+    }
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#q').focus(); }
   if (e.key === 'Escape') { if (S.menu) { closeMenu(true); return; } backOrClose(); $('#sres').classList.remove('on'); }
   // Arrow keys move through the open menu.
