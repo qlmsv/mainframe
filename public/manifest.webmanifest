@@ -1,13 +1,25 @@
 {
-  "name": "Некит",
-  "short_name": "Некит",
-  "start_url": "/",
+  "id": "/app",
+  "name": "Пульт Кая",
+  "short_name": "Пульт",
+  "description": "Дела, CRM, маркетинг, финансы и ИИ-сотрудники в одном окне",
+  "lang": "ru",
+  "start_url": "/app#home",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#111214",
-  "theme_color": "#111214",
+  "background_color": "#2a211c",
+  "theme_color": "#3a2f28",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Главная", "url": "/app#home", "icons": [{ "src": "/icon-96.png", "sizes": "96x96" }] },
+    { "name": "CRM", "url": "/app#crm", "icons": [{ "src": "/icon-96.png", "sizes": "96x96" }] },
+    { "name": "Календарь", "url": "/app#crm/calendar", "icons": [{ "src": "/icon-96.png", "sizes": "96x96" }] },
+    { "name": "Сделать ролик", "url": "/app#marketing/video", "icons": [{ "src": "/icon-96.png", "sizes": "96x96" }] }
   ]
 }

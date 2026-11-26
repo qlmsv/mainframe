@@ -36,6 +36,7 @@ import * as setup from './setup.js';
 import * as modes from './modes.js';
 import * as mailbox from './mailbox.js';
 import * as google from './google.js';
+import * as push from './push.js';
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
@@ -353,6 +354,12 @@ route('DELETE', '/api/finance/:id', ({ p }) => deleteExpense(Number(p.id)));
 
 // Day view and notes (Apple apps through macos-apps-mcp).
 route('GET', '/api/agenda', () => agenda());
+// Web push for the installed pult: the device subscribes, picks what rings, and can send itself a test.
+route('GET', '/api/push/status', ({ url }) => push.status(url.searchParams.get('endpoint') || ''));
+route('POST', '/api/push/subscribe', ({ body }) => push.subscribe({ sub: body.sub, prefs: body.prefs, device: body.device }));
+route('POST', '/api/push/unsubscribe', ({ body }) => push.unsubscribe(String(body.endpoint || '')));
+route('POST', '/api/push/remove', ({ body }) => push.remove(String(body.id || '')));
+route('POST', '/api/push/test', async () => ({ ok: true, sent: await push.test() }));
 route('GET', '/api/reminders', () => upcomingReminders());
 route('POST', '/api/reminders', ({ body }) => {
   if (!String(body.title || '').trim()) throw new Error('Пустое напоминание');

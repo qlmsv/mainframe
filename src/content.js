@@ -506,7 +506,11 @@ export function startContent() {
         const r = await publishNow(p.id);
         const post = get('SELECT network FROM content_posts WHERE id = ?', p.id);
         await notifyOwner(`📣 Вышел пост в ${NETWORKS[post.network]}${r.url ? `: <a href="${esc(r.url)}">открыть</a>` : ''}`, { disable_notification: true });
-      } catch (e) { await notifyOwner(`⚠️ Пост #${p.id} не вышел: ${esc(e.message.slice(0, 200))}`); }
+        import('./push.js').then((m) => m.pushOwner('post', { title: `Вышел пост в ${NETWORKS[post.network]}`, url: '/app#marketing/smm', tag: `post${p.id}` })).catch(() => {});
+      } catch (e) {
+        await notifyOwner(`⚠️ Пост #${p.id} не вышел: ${esc(e.message.slice(0, 200))}`);
+        import('./push.js').then((m) => m.pushOwner('post', { title: 'Пост не вышел', body: e.message, url: '/app#marketing/smm', tag: `post${p.id}` })).catch(() => {});
+      }
     }
     const d = new Date();
     // With a morning digest task, today's posts come inside it (todayPosts), not as their own card.

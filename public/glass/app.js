@@ -87,6 +87,7 @@ const ICONS = {
   chart:'<path d="M3.5 18.5 9 12l4 3.5 7.5-9"/><path d="M15 6.5h5.5V12"/>',
   link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   film:'<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
+  download:'<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
   dots:'<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
   bulb:'<path d="M9 17.5h6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3.5z"/>',
 };
@@ -1047,6 +1048,116 @@ function renderSystem() {
   </div>`;
 }
 
+/* ================= Приложение и уведомления ================= */
+// The pult installs as an app on the PC and the phone and rings with web push. What is possible
+// depends on the browser: Chrome and Edge offer an install prompt, Safari installs from its menu,
+// and an iPhone shows notifications only for a pult added to the Home Screen.
+const PWA = { prompt:null, st:null, err:'', busy:false };
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isSafari = () => /^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function deviceName() {
+  const u = navigator.userAgent;
+  const d = /iPhone/.test(u) ? 'iPhone' : isIOS() ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Компьютер';
+  return `${d}${standalone() ? ', приложение' : ', браузер'}`;
+}
+let swReg = null;
+async function swReady() {
+  if (!('serviceWorker' in navigator) || inTG) return null;
+  if (!swReg) swReg = await navigator.serviceWorker.register('/sw.js', { scope:'/' });
+  return swReg;
+}
+const b64u = (s) => Uint8Array.from(atob(`${s}${'='.repeat((4 - s.length % 4) % 4)}`.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function pushSub() { try { const r = await swReady(); return r ? await r.pushManager.getSubscription() : null; } catch { return null; } }
+async function pushStatus() {
+  if (inTG || !pushOk()) return;
+  try {
+    const sub = await pushSub();
+    PWA.st = { ...(await api(`/api/push/status?endpoint=${encodeURIComponent(sub?.endpoint || '')}`)), local: Boolean(sub) };
+    PWA.err = '';
+  } catch (e) { if (!(e instanceof AuthError)) PWA.err = e.message; }
+  if (S.route === 'app') render({ calm:true });
+}
+// Called straight from the click: Safari allows the permission prompt only inside a user gesture.
+async function pushOn() {
+  if (PWA.busy) return;
+  if (Notification.permission === 'denied') { toast('Уведомления запрещены в настройках браузера для этого сайта', true); return; }
+  PWA.busy = true; render({ calm:true });
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Без разрешения уведомления не придут', true); return; }
+    const key = PWA.st?.key || (await api('/api/push/status')).key;
+    const reg = await swReady();
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: b64u(key) });
+    await api('/api/push/subscribe', { method:'POST', body:{ sub: sub.toJSON(), device: deviceName(), prefs: PWA.st?.prefs } });
+    toast('Уведомления включены');
+  } catch (e) { if (!(e instanceof AuthError)) toast(e.message && /[а-яё]/i.test(e.message) ? e.message : 'Не получилось включить уведомления', true); }
+  finally { PWA.busy = false; await pushStatus(); }
+}
+async function pushOff() {
+  const sub = await pushSub();
+  await act(async () => { if (sub) { await api('/api/push/unsubscribe', { method:'POST', body:{ endpoint: sub.endpoint } }); await sub.unsubscribe().catch(() => {}); } }, 'Уведомления на этом устройстве выключены');
+  await pushStatus();
+}
+async function pushPref(k) {
+  const sub = await pushSub(); if (!sub || !PWA.st) return;
+  const prefs = { ...PWA.st.prefs, [k]: !PWA.st.prefs[k] };
+  PWA.st.prefs = prefs; render({ calm:true });
+  await act(() => api('/api/push/subscribe', { method:'POST', body:{ sub: sub.toJSON(), device: deviceName(), prefs } }), prefs[k] ? 'Включено' : 'Выключено');
+}
+async function installApp() {
+  const p = PWA.prompt; if (!p) return;
+  PWA.prompt = null;
+  try { p.prompt(); const r = await p.userChoice; if (r?.outcome !== 'accepted') toast('Установку можно сделать позже'); } catch { toast('Не получилось открыть установку', true); }
+  render({ calm:true });
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); PWA.prompt = e; if (S.route === 'app') render({ calm:true }); });
+window.addEventListener('appinstalled', () => { PWA.prompt = null; toast('Пульт установлен'); if (S.route === 'app') render({ calm:true }); });
+// A tap on a notification while the pult is open moves this window to the right place.
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.nav) { window.focus(); go(e.data.nav); } });
+
+const step = (n, html) => `<li class="ps-step"><span class="ps-n num">${n}</span><span>${html}</span></li>`;
+const okLine = (ic, b, s) => `<div class="ps-ok"><span class="p-ic">${I(ic, 14)}</span><span><b>${b}</b><small>${s}</small></span></div>`;
+function installBlock() {
+  if (inTG) return `<p class="ps-p">Внутри Telegram пульт не ставится. Открой его в Chrome, Edge или Safari по адресу <b>pult.everydayagent.app</b>, там будет кнопка установки.</p>${btn('Скопировать адрес', 'link', 'data-act="copy-url"', true)}`;
+  if (standalone()) return okLine('check', 'Пульт установлен на это устройство', 'Открывай его с иконки, как обычную программу');
+  if (PWA.prompt) return `<p class="ps-p">Пульт откроется в своём окне со своей иконкой, без вкладок браузера. На компьютере он будет в Dock или в меню Пуск, на телефоне на главном экране.</p>${btn('Установить пульт', 'download', 'data-act="install"', true)}`;
+  if (isIOS()) return `<ol class="ps-steps">${step(1, `Нажми «Поделиться» ${I('up', 14)} в Safari`)}${step(2, 'Выбери «На экран Домой» и нажми «Добавить»')}${step(3, 'Открой пульт с иконки и войди через Telegram. Это отдельное окно, поэтому вход нужен ещё раз')}</ol>`;
+  if (isSafari()) return `<ol class="ps-steps">${step(1, 'В Safari открой меню «Файл»')}${step(2, 'Выбери «Добавить в Dock»')}${step(3, 'Открой пульт из Dock и войди через Telegram')}</ol>`;
+  return `<ol class="ps-steps">${step(1, `В адресной строке справа нажми значок установки ${I('download', 14)}`)}${step(2, 'Или открой меню браузера ⋮ и выбери «Установить пульт» («Приложения» в Edge)')}${step(3, 'Пульт откроется в своём окне, вход сохранится')}</ol>`;
+}
+function pushBlock() {
+  if (inTG) return '<p class="ps-p">В Telegram уведомления от Некита уже приходят. Пуш-уведомления пульта работают в установленном приложении.</p>';
+  if (!pushOk()) {
+    if (isIOS() && !standalone()) return '<p class="ps-p">На iPhone уведомления приходят только в установленный пульт. Поставь его на экран Домой по шагам слева, открой с иконки и включи уведомления там.</p>';
+    return '<p class="ps-p">Этот браузер не умеет пуш-уведомления. Подойдут Chrome, Edge или Safari.</p>';
+  }
+  if (PWA.err) return errBox([], PWA.err).replace(/<button[\s\S]*<\/button>/, btn('Повторить', 'refresh', 'data-act="push-reload"', false, true));
+  if (!PWA.st) return skRows(3, 40);
+  if (Notification.permission === 'denied') return '<p class="ps-p">Уведомления для этого сайта запрещены в настройках браузера. Разреши их там (значок замка рядом с адресом), потом вернись сюда.</p>';
+  const on = PWA.st.on && PWA.st.local;
+  if (!on) return `<p class="ps-p">Пульт будет присылать то, что важно прямо сейчас: вопросы от ИИ, итоги задач, срочные сообщения и заявки. Нажатие на уведомление открывает нужный раздел.</p>${btn(PWA.busy ? 'Включаю…' : 'Включить уведомления', 'bell', `data-act="push-on" ${PWA.busy ? 'disabled' : ''}`, true)}${devList()}`;
+  const kinds = Object.entries(PWA.st.kinds || {});
+  return `<div class="ps-prefs" role="group" aria-label="Что присылать">${kinds.map(([k, t]) => `<button class="ps-pref" type="button" role="switch" aria-checked="${Boolean(PWA.st.prefs[k])}" data-pref="${esc(k)}"><span>${esc(t)}</span><i aria-hidden="true"></i></button>`).join('')}</div>
+    <div class="ps-acts">${btn('Прислать проверочное', 'send', 'data-act="push-test"', true, true)}${btn('Выключить здесь', 'x', 'data-act="push-off"', false, true)}</div>
+    ${devList()}
+    <small class="ps-foot">Если ты пишешь Некиту в Telegram, его ответ приходит туда, а не сюда.</small>`;
+}
+// Every device that gets notifications, so an old phone or browser can be removed from here.
+function devList() {
+  const list = PWA.st?.list || [];
+  if (!list.length) return '';
+  return `<div class="ps-devs"><div class="ps-dh">Устройства с уведомлениями</div>${list.map((d) => `<div class="lrow"><span class="p-ic" style="width:28px;height:28px">${I(/iPhone|Android|iPad/.test(d.device) ? 'phone' : 'grid', 13)}</span><span class="grow"><b>${txt(d.device)}${d.me ? ' · это устройство' : ''}</b><small>с ${dayWord(d.at)}</small></span>${d.me ? '' : `<button class="btn sm" type="button" data-push-rm="${esc(d.id)}">Убрать</button>`}</div>`).join('')}</div>`;
+}
+function renderApp() {
+  return `${ph('Приложение и уведомления', 'Пульт ставится на компьютер и телефон как отдельная программа и сам сообщает о важном')}
+  <div class="ps-grid">
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('download', 12)}</span><div><h2>Установить пульт</h2><div class="sub">${inTG ? 'Открыт внутри Telegram' : standalone() ? 'Уже стоит' : 'На это устройство'}</div></div></div>${installBlock()}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('bell', 12)}</span><div><h2>Уведомления</h2><div class="sub">${PWA.st?.on && PWA.st?.local ? 'Включены на этом устройстве' : 'Пуш на этот экран'}</div></div></div>${pushBlock()}</section>
+  </div>`;
+}
+
 /* ================= Финансы: Трейдинг ================= */
 // Every dollar amount goes through money(); percentages and counts stay visible.
 const DIR = { up:['ok', 'рост'], down:['bad', 'падение'], flat:['free', 'на месте'] };
@@ -1525,9 +1636,10 @@ const PLACES = {
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
   team:{ t:'Вся команда ИИ', ic:'ai' },
+  app:{ t:'Приложение и уведомления', ic:'download' },
 };
 const MAIN = ['home', 'marketing', 'crm', 'finance'];
-const MENU = [['memory', 'Память', 'brain'], ['crm/messages', 'Люди и сообщения', 'users'], ['system', 'Система', 'settings'], ['team', 'Вся команда ИИ', 'ai']];
+const MENU = [['memory', 'Память', 'brain'], ['crm/messages', 'Люди и сообщения', 'users'], ['system', 'Система', 'settings'], ['team', 'Вся команда ИИ', 'ai'], ['app', 'Приложение и уведомления', 'download']];
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
@@ -1545,11 +1657,12 @@ const ROUTES = {
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
   system:{ t:'Система', r:renderSystem, needs:['state', 'log'] },
   team:{ t:'Вся команда ИИ', r:renderAI, needs:['projects', 'home', 'worklog', 'state'] },
+  app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };
 // Old addresses from the first version keep working.
 const REDIRECT = { deals:'crm', clients:'crm/clients', tasks:'crm/tasks', ai:'team', reports:'marketing', people:'crm/messages', growth:'marketing', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
-const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu))$/;
+const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm))$/;
 function focusSel(el) {
   if (!el || el === document.body || el.id === 'page') return null;
   const a = [...el.attributes].filter((x) => FOCUS_ATTR.test(x.name));
@@ -1598,6 +1711,8 @@ function topbar() {
   bell.setAttribute('aria-label', n ? `${n} ${plural(n, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Новых вопросов нет');
   bell.title = bell.getAttribute('aria-label');
   if (D.state?.owner) $('#ownerName').textContent = D.state.owner;
+  // The installed app's icon shows how many decisions wait.
+  if (D.home && navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 function routeOf(h) {
   h = String(h || '').replace(/^#/, '');
@@ -1608,11 +1723,11 @@ function routeOf(h) {
 function markNav() {
   const s = S.route, pl = placeOf(s);
   document.querySelectorAll('#rail [data-nav], #tabs [data-nav], #tabbar [data-nav], #menu [data-nav]').forEach((b) => {
-    const n = b.dataset.nav, on = b.closest('#menu') || ['memory', 'system', 'team'].includes(n) ? n === s : n === pl;
+    const n = b.dataset.nav, on = b.closest('#menu') || ['memory', 'system', 'team', 'app'].includes(n) ? n === s : n === pl;
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   const more = $('#tabbar [data-menu]');
-  if (more) { if (['memory', 'system', 'team'].includes(s)) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current'); }
+  if (more) { if (['memory', 'system', 'team', 'app'].includes(s)) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current'); }
 }
 function setRoute(h, focus) {
   const s = routeOf(h);
@@ -1741,7 +1856,7 @@ function buildNav() {
   const u = $('#user');
   u.removeAttribute('data-nav'); u.dataset.menu = 'top';
   u.setAttribute('aria-haspopup', 'true'); u.setAttribute('aria-expanded', 'false'); u.setAttribute('aria-controls', 'menu');
-  u.setAttribute('aria-label', 'Меню: память, люди, система, команда');
+  u.setAttribute('aria-label', 'Меню: память, люди, система, команда, приложение');
   const m = document.createElement('nav');
   m.id = 'menu'; m.className = 'menu'; m.setAttribute('aria-label', 'Ещё'); m.hidden = true;
   m.innerHTML = MENU.map(([k, t, ic]) => `<button type="button" data-nav="${k}">${I(ic, 17)}<span>${t}</span></button>`).join('');
@@ -1861,7 +1976,15 @@ document.addEventListener('click', async (e) => {
     if (k === 'recall-again' && S.recall) return runRecall(S.recall.q);
     if (k === 'stop-all') { if (await ask('Остановить все сессии и поставить автоматику на паузу?')) await once('[data-act="stop-all"]', () => act(() => api('/api/stop-all', { method:'POST' }), 'Всё остановлено', ['state', 'home', 'projects'])); return; }
     if (k === 'resume') return once('[data-act="resume"]', () => act(() => api('/api/resume', { method:'POST' }), 'Автоматика включена', ['state']));
+    if (k === 'install') return installApp();
+    if (k === 'push-on') return pushOn();
+    if (k === 'push-off') return pushOff();
+    if (k === 'push-reload') { PWA.err = ''; render({ calm:true }); return pushStatus(); }
+    if (k === 'push-test') return once('[data-act="push-test"]', () => act(() => api('/api/push/test', { method:'POST' }), 'Отправил, уведомление придёт через пару секунд'));
+    if (k === 'copy-url') { try { await navigator.clipboard.writeText('https://pult.everydayagent.app'); toast('Адрес скопирован'); } catch { toast('pult.everydayagent.app'); } return; }
   }
+  const pf = t.closest('[data-pref]'); if (pf) return pushPref(pf.dataset.pref);
+  const prm = t.closest('[data-push-rm]'); if (prm) { const id = prm.dataset.pushRm; await once(`[data-push-rm="${CSS.escape(id)}"]`, () => act(() => api('/api/push/remove', { method:'POST', body:{ id } }), 'Устройство убрано')); return pushStatus(); }
   const mt = t.closest('[data-mtype]'); if (mt) { S.ui.mtype = mt.dataset.mtype; return render({ calm:true }); }
   const nt = t.closest('[data-note]'); if (nt) return openDrawer({ type:'note', id: nt.dataset.note });
   const rc = t.closest('[data-recall]'); if (rc) return openRecall(rc.dataset.recall);
@@ -1996,3 +2119,5 @@ buildNav();
 setEye(S.money, false);
 setRoute(location.hash.slice(1) || 'home');
 stream();
+// The service worker makes the pult installable and carries push notifications (not inside Telegram).
+swReady().catch(() => { /* no service workers here */ });
