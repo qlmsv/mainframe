@@ -1040,7 +1040,7 @@ export function startBot() {
     // The chat the run talks in (a topic of the group), else the topic of its project, else the private chat.
     const dest = (r && live.get(r.id)?.chatId) || (r ? runDest(r, { id: r.project_id }) : ownerId());
     // Outside a Telegram conversation the installed pult rings too (Kai may not be looking at the chat).
-    if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, tag: `u${r?.id || ''}` })).catch(() => {});
+    if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, url: r ? `/app#team?proj=${r.project_id}` : '/app#home', tag: `u${r?.id || ''}` })).catch(() => {});
     await sendPhotos(dest, md);
     return sendAnswer(dest, `🔔 ${text}`, `🔔 ${body(text)}`, kb.inline_keyboard.length ? { reply_markup: kb } : {});
   } });

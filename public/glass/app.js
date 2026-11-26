@@ -292,11 +292,11 @@ const S = {
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300', wa:'/api/whatsapp/status', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300', wa:'/api/whatsapp/status', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -1704,7 +1704,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -1949,9 +1949,10 @@ function render({ calm = false } = {}) {
   topbar();
 }
 function topbar() {
-  const n = asked().length, bell = $('#bell');
-  bell.classList.toggle('has', n > 0);
-  bell.setAttribute('aria-label', n ? `${n} ${plural(n, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Новых вопросов нет');
+  const n = asked().length, f = notifNew(), bell = $('#bell');
+  bell.classList.toggle('has', n + f > 0);
+  const why = [n ? `${n} ${plural(n, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : '', f ? `новых ${f}` : ''].filter(Boolean).join(', ');
+  bell.setAttribute('aria-label', why ? `Уведомления: ${why}` : 'Уведомления');
   bell.title = bell.getAttribute('aria-label');
   if (D.state?.owner) $('#ownerName').textContent = D.state.owner;
   // The installed app's icon shows how many decisions wait.
@@ -1974,7 +1975,9 @@ function markNav() {
   if (more) { if (['memory', 'system', 'team', 'app'].includes(s)) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current'); }
 }
 function setRoute(h, focus) {
-  const s = routeOf(h);
+  const [base, qs] = String(h || '').split('?');
+  const want = new URLSearchParams(qs || '');
+  const s = routeOf(base);
   // An old or unknown address is rewritten in place, so Back does not bounce through it.
   if (location.hash.slice(1) !== s && (h || location.hash)) history.replaceState(null, '', `#${s}`);
   const changed = s !== S.route;
@@ -1989,6 +1992,70 @@ function setRoute(h, focus) {
   document.title = `${PLACES[placeOf(s)].subs && ROUTES[s].t !== pl.t ? `${ROUTES[s].t} · ` : ''}${pl.t} · Пульт Кая`;
   if (focus) page.focus({ preventScroll:true });
   load(ROUTES[s].needs).then(() => { if (S.route === s) { render({ calm:true }); ROUTES[s].after?.(); } });
+  if ([...want.keys()].length) deepOpen(want).catch(() => {});
+}
+// What a notification is about opens on top of its section; if it is gone, the section stays and says so.
+async function deepOpen(q) {
+  const id = (k) => q.get(k);
+  if (q.has('notif')) return openNotif();
+  if (q.has('msg')) {
+    await load(['inboxAll']);
+    if (inbAll().some((x) => String(x.id) === id('msg'))) { openDrawer({ type:'msg', id:id('msg') }); return loadMsgHistory(id('msg')); }
+    return toast('Этого сообщения уже нет во «Входящих»');
+  }
+  if (q.has('ask')) {
+    await load(['home', 'projects']);
+    const a = asked().find((x) => String(x.id) === id('ask'));
+    if (a) { openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
+    if (!q.has('proj')) return toast('На этот вопрос уже ответили');
+  }
+  if (q.has('proj')) {
+    await load(['projects', 'state']);
+    if ((D.projects || []).some((x) => x.id === Number(id('proj')))) return openProject(id('proj'));
+    return toast('Этого сотрудника больше нет');
+  }
+  if (q.has('deal')) {
+    await load(['crm']);
+    if (clients().some((x) => String(x.id) === id('deal'))) return openDrawer({ type:'deal', id:id('deal') });
+    return toast('Этой сделки уже нет в CRM');
+  }
+}
+
+/* ================= Notifications (the bell) ================= */
+// Everything the pult rang about in the last 7 days, plus every decision still waiting.
+const notifs = () => D.notif?.items || [];
+const notifSeen = () => Number(LS.get('mf_notif_seen')) || 0;
+const notifNew = () => notifs().filter((n) => n.at > notifSeen() && n.kind !== 'ask').length;
+const NF_IC = { ask:'help', done:'check', urgent:'bell', inbox:'inbox', lead:'flame', post:'megaphone' };
+const NF_LAB = { ask:'Ждёт решения', done:'Готово', urgent:'Срочно', inbox:'Сообщение', lead:'Заявка', post:'Публикация' };
+async function openNotif() {
+  openDrawer({ type:'notif', seen: notifSeen() });
+  await load(['notif', 'home']);
+  if (S.drawer?.type === 'notif') renderDrawer();
+  const top = notifs()[0]; if (top) LS.set('mf_notif_seen', String(top.at));
+  topbar();
+}
+function nfAsk(a) {
+  const t = clean(a.title), q0 = clean(a.question), q = (q0 && q0 !== t ? `${t ? `${t}. ` : ''}${q0}` : t || q0) || 'Открой, чтобы посмотреть вопрос';
+  return `<button class="nf" type="button" data-askopen="${esc(a.id)}"><span class="nf-ic k-ask">${I('help', 15)}</span><span class="nf-t"><b>${txt(a.project || 'ИИ')}</b><small>${esc(q.slice(0, 160))}</small></span><span class="nf-w">${when(a.finished_at)}</span></button>`;
+}
+function nfRow(n, seen) {
+  const to = String(n.url || '').split('#')[1] || 'home';
+  return `<button class="nf ${n.at > seen ? 'new' : ''}" type="button" data-nfgo="${esc(to)}"><span class="nf-ic k-${esc(n.kind)}">${I(NF_IC[n.kind] || 'bell', 15)}</span><span class="nf-t"><b>${esc(n.title)}</b>${n.body ? `<small>${esc(n.body)}</small>` : ''}</span><span class="nf-w">${n.at > seen ? '<i class="nf-dot" aria-label="новое"></i>' : ''}${when(n.at)}</span></button>`;
+}
+function notifDrawer(d) {
+  const as = asked(), seen = d.seen ?? notifSeen();
+  // A question still waiting is listed once, at the top.
+  const list = notifs().filter((n) => !(n.kind === 'ask' && as.some((a) => String(n.url || '').includes(`ask=${a.id}&`))));
+  const loading = !D.notif;
+  return `<aside class="drawer g-indigo" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="chip">${I('bell', 12)}Уведомления</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">${as.length ? `Ждут твоего решения: ${as.length}` : 'Всё, о чём сообщал пульт'}</h2><p>Вопросы ИИ, заявки, сообщения и итоги задач за 7 дней. Нажми, чтобы открыть</p></div>
+    <div class="dr-body">
+      ${as.length ? `<section class="dr-s"><h3>Ждёт твоего решения</h3><div class="nf-l">${as.map(nfAsk).join('')}</div></section>` : ''}
+      <section class="dr-s"><h3>Недавние</h3>${loading ? skRows(3, 56) : list.length ? `<div class="nf-l">${list.map((n) => nfRow(n, seen)).join('')}</div>` : '<p class="muted" style="font-size:13px">Пока ничего. Сюда попадает всё, о чём пульт присылает уведомления</p>'}</section>
+    </div>
+  </aside>`;
 }
 const go = (s) => { if (location.hash.slice(1) === s) setRoute(s, true); else location.hash = s; };
 
@@ -2001,9 +2068,9 @@ function onEvent(e) {
   clearTimeout(evTimer);
   evTimer = setTimeout(async () => {
     // Only what the open section (and an open drawer) shows is refetched.
-    const DR = { wa:['wa'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], todo:['todos'], day:['agenda', 'crm', 'todos', 'content', 'tasks'], item:['agenda', 'tasks'] };
+    const DR = { notif:['notif', 'home'], wa:['wa'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], todo:['todos'], day:['agenda', 'crm', 'todos', 'content', 'tasks'], item:['agenda', 'tasks'] };
     const dr = DR[S.drawer?.type] || [];
-    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll'); evKeys.clear();
+    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll' || k === 'notif'); evKeys.clear();
     const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null;
     // The video page lists the Видеомонтажёр's runs: a run event refreshes them in place.
     const vid = evRun && S.route === 'marketing/video' ? videoProj()?.id : null; evRun = false;
@@ -2184,7 +2251,9 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-back]')) return backOrClose();
   if (t.closest('#eye')) { setEye(!S.money); toast(S.money ? 'Суммы показаны' : 'Суммы скрыты'); return; }
   // The bell and the «Ждёт тебя» tile open the first decision in full.
-  if (t.closest('#bell, [data-askfirst]')) { e.preventDefault(); const a = asked()[0]; if (a) { openDrawer({ type:'ask', id:a.id }); loadAskPhotos(a); } else toast('Новых вопросов нет'); return; }
+  if (t.closest('#bell')) { e.preventDefault(); openNotif(); return; }
+  const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
+  if (t.closest('[data-askfirst]')) { e.preventDefault(); const a = asked()[0]; if (a) { openDrawer({ type:'ask', id:a.id }); loadAskPhotos(a); } else toast('Новых вопросов нет'); return; }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
@@ -2481,5 +2550,6 @@ stream();
 // The Входящие counter works on every page: the feed loads once at start, then with live events.
 // On the first visit everything counts as already seen, so the counter starts at zero.
 load(['inboxAll']).then(() => { if (!LS.get('mf_inbox_seen')) markInboxSeen(); inboxBadge(); });
+load(['notif']).then(() => { if (!LS.get('mf_notif_seen')) { const top = notifs()[0]; LS.set('mf_notif_seen', String(top?.at || Date.now())); } topbar(); });
 // The service worker makes the pult installable and carries push notifications (not inside Telegram).
 swReady().catch(() => { /* no service workers here */ });

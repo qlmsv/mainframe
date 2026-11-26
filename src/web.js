@@ -359,6 +359,7 @@ route('DELETE', '/api/finance/:id', ({ p }) => deleteExpense(Number(p.id)));
 // Day view and notes (Apple apps through macos-apps-mcp).
 route('GET', '/api/agenda', () => agenda());
 // Web push for the installed pult: the device subscribes, picks what rings, and can send itself a test.
+route('GET', '/api/push/feed', () => ({ items: push.feed() }));
 route('GET', '/api/push/status', ({ url }) => push.status(url.searchParams.get('endpoint') || ''));
 route('POST', '/api/push/subscribe', ({ body }) => push.subscribe({ sub: body.sub, prefs: body.prefs, device: body.device }));
 route('POST', '/api/push/unsubscribe', ({ body }) => push.unsubscribe(String(body.endpoint || '')));

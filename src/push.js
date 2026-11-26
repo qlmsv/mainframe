@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import webpush from 'web-push';
 import { ROOT, config } from './config.js';
 import { get, kvGet, kvSet, addLog } from './db.js';
+import { bus } from './bus.js';
 import { onRunFinished } from './agent.js';
 import { onInboxUpdate } from './dispatcher.js';
 
@@ -76,7 +77,19 @@ function waiting() {
 // Plain text for a notification: no [[markers]], markdown, tags or long runs of spaces.
 const plain = (s, n) => String(s || '').replace(/\[\[[^\]]*\]\]/g, '').replace(/<[^>]+>/g, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+// The bell in the pult: the last 60 notifications of 7 days, whether or not a device got them.
+const FEED = 'push_feed';
+export const feed = () => kvGet(FEED, []).filter((n) => n.at > Date.now() - 7 * 86400000);
+function remember(n) {
+  // The same thing again (a new answer of the same employee) replaces its older line.
+  const list = feed().filter((x) => !(n.tag && x.tag === n.tag));
+  list.unshift(n);
+  kvSet(FEED, list.slice(0, 60));
+  bus.change('notif');
+}
+
 export async function pushOwner(kind, { title, body = '', url = '/app#home', tag } = {}) {
+  if (tag !== 'test') remember({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, title: plain(title, 80), body: plain(body, 240), url, tag: tag || null, at: Date.now() });
   const list = subs().filter((s) => prefsOf(s.prefs)[kind]);
   if (!list.length) return 0;
   keys();
@@ -109,9 +122,10 @@ onRunFinished(async (r, project) => {
   const lines = result.split('\n').map((l) => plain(l, 240)).filter(Boolean);
   const task = TASK_RE.exec(r.prompt || '')?.[1];
   const who = task ? `По расписанию: ${task}` : project.name;
-  const url = `/app#home`;
+  // A tap opens the decision itself, or the employee with this answer.
+  const url = `/app#team?proj=${project.id}`;
   if (r.status === 'error') return pushOwner('done', { title: `${who}: не получилось`, body: lines[0] || 'Ошибка', url, tag: `p${project.id}` });
-  if (/\[\[кнопки:/i.test(result)) return pushOwner('ask', { title: `${who} ждёт решения`, body: lines[lines.length - 1] || lines[0] || '', url, tag: `ask${project.id}` });
+  if (/\[\[кнопки:/i.test(result)) return pushOwner('ask', { title: `${who} ждёт решения`, body: lines[lines.length - 1] || lines[0] || '', url: `/app#home?ask=${r.id}&proj=${project.id}`, tag: `ask${project.id}` });
   return pushOwner('done', { title: `${who}: готово`, body: lines[0] || '', url, tag: `p${project.id}` });
 });
 
@@ -120,5 +134,5 @@ onInboxUpdate(async (item, reason) => {
   if (!['routed', 'batch', 'auto_forwarded', 'auto_replied', 'run_done'].includes(reason)) return;
   if (item.urgency === 'подождёт') return;
   const where = item.source === 'mail' ? 'Почта' : 'Сообщение';
-  return pushOwner('inbox', { title: `${where}: ${plain(item.name, 50) || 'новое'}`, body: item.text || '', url: '/app#crm/messages', tag: `in${item.id}` });
+  return pushOwner('inbox', { title: `${where}: ${plain(item.name, 50) || 'новое'}`, body: item.text || '', url: `/app#inbox?msg=${item.id}`, tag: `in${item.id}` });
 });
