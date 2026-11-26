@@ -1,4 +1,5 @@
-import { Bot, InlineKeyboard, API_CONSTANTS } from 'grammy';
+import { Bot, InlineKeyboard, InputFile, API_CONSTANTS } from 'grammy';
+import { photosOf, PHOTO_LINE } from './photos.js';
 import * as widgets from './widgets.js';
 import { LiveSticker, ensureStickerSet } from './stickers.js';
 import { config } from './config.js';
@@ -346,6 +347,7 @@ function extractButtons(text) {
     const c = line.trim().match(/^\[\[(?:копировать|copy):\s*(.+?)\s*\|\s*(.+)\]\]$/i);
     if (c) { copies.push({ label: c[1], text: c[2] }); return false; }
     if (/^\[\[(?:тихо|quiet)\]\]$/i.test(line.trim())) return false;
+    if (PHOTO_LINE.test(line)) return false;
     if (/^\[\[(?:реакция|react):.*\]\]$/i.test(line.trim())) return false;
     return true;
   });
@@ -359,6 +361,12 @@ const BACKGROUND = new Set(['ui', 'cron', 'system', 'marketing']);
 // Rich message first (Bot API 10.1+, real tables); the old HTML message if Telegram refuses it.
 // Chats where Telegram refuses message effects (groups, topics): the effect is dropped there up front.
 const noEffects = new Set();
+// Pictures the answer points at ([[фото: path]]) go first, so the question under them reads with them.
+async function sendPhotos(chatId, text) {
+  for (const p of photosOf(text)) {
+    await withRetry(() => bot.api.sendPhoto(chatId, new InputFile(p))).catch((e) => addLog('error', `Бот: фото не ушло: ${e.message.slice(0, 120)}`));
+  }
+}
 async function sendAnswer(chatId, md, html, extra = {}) {
   if (extra.message_effect_id && noEffects.has(String(chatId))) { const { message_effect_id, ...rest } = extra; extra = rest; }
   try {
@@ -943,6 +951,7 @@ export function startBot() {
     if (ack && (await react(chat, t.userMsgId, ack[1].trim()) || await react(chat, t.userMsgId, '👍'))) return;
     if (t) react(chat, t.userMsgId, '✍');
     const { text, md, kb } = resultMessage(r, project);
+    await sendPhotos(chat, r.result);
     const msg = await sendAnswer(chat, md, text, kb.inline_keyboard.length ? { reply_markup: kb } : {});
     remember(msg, { projectId: project.id });
   });
@@ -1009,6 +1018,7 @@ export function startBot() {
       if (memLine) md += `\n\n${memLine.slice(0, 400)}`;
     }
     const long = r.finished_at - r.started_at > 60000;
+    await sendPhotos(chat, r.result);
     const msg = await sendAnswer(chat, md, text, { ...(kb.inline_keyboard.length ? { reply_markup: kb } : {}), ...(r.status === 'done' && long ? { message_effect_id: EFFECT_DONE } : {}) });
     remember(msg, { projectId: project.id });
     // Reports of background work (agents, subtasks) that came after the answer: their own message.
@@ -1031,6 +1041,7 @@ export function startBot() {
     const dest = (r && live.get(r.id)?.chatId) || (r ? runDest(r, { id: r.project_id }) : ownerId());
     // Outside a Telegram conversation the installed pult rings too (Kai may not be looking at the chat).
     if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, tag: `u${r?.id || ''}` })).catch(() => {});
+    await sendPhotos(dest, md);
     return sendAnswer(dest, `🔔 ${text}`, `🔔 ${body(text)}`, kb.inline_keyboard.length ? { reply_markup: kb } : {});
   } });
 

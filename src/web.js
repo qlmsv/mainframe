@@ -37,6 +37,7 @@ import * as modes from './modes.js';
 import * as mailbox from './mailbox.js';
 import * as google from './google.js';
 import * as push from './push.js';
+import { photosOf, stripPhotos, TYPE as PHOTO_TYPE } from './photos.js';
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
@@ -325,9 +326,10 @@ route('GET', '/api/home', async () => {
     WHERE r.status = 'done' AND r.finished_at > ? AND r.result LIKE '%[[кнопки:%' ORDER BY r.id DESC LIMIT 20`, Date.now() - 86400000)
     .filter((r) => !get("SELECT id FROM runs WHERE project_id = ? AND id > ? AND origin IN ('bot', 'ui') LIMIT 1", r.project_id, r.id))
     .map((r) => {
-      const body = String(r.result || '').split('\n').filter((l) => l.trim() && !/^\[\[/.test(l.trim()));
+      const body = stripPhotos(String(r.result || '')).split('\n').filter((l) => l.trim() && !/^\[\[/.test(l.trim()));
       const choices = (/\[\[кнопки:\s*(.+?)\]\]/.exec(r.result || '')?.[1] || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 4);
-      return { id: r.id, project: r.project, project_id: r.project_id, at: r.finished_at, title: (body[0] || '').replace(/[*_#`=]/g, '').slice(0, 140), question: (body[body.length - 1] || '').replace(/[*_#`=]/g, '').slice(0, 160), choices };
+      const full = stripPhotos(String(r.result || '')).split('\n').filter((l) => !/^\s*\[\[/.test(l)).join('\n').trim().slice(0, 6000);
+      return { id: r.id, project: r.project, project_id: r.project_id, at: r.finished_at, title: (body[0] || '').replace(/[*_#`=]/g, '').slice(0, 140), question: (body[body.length - 1] || '').replace(/[*_#`=]/g, '').slice(0, 160), choices, text: full, photos: photosOf(r.result).length };
     });
   // Just finished (20 minutes): the home screen shows them as done or failed for a while.
   const recent = all(`SELECT r.id, r.status, r.prompt, r.started_at, r.finished_at, p.name project, p.id project_id FROM runs r JOIN projects p ON p.id = r.project_id
@@ -667,6 +669,13 @@ export function startWeb() {
       const who = authorized(req);
       if (!who) return send(res, 401, { error: 'Нет доступа. Открой через бота или по ссылке с токеном.' });
       if (url.pathname === '/api/events') return sse(req, res);
+      const ph = /^\/api\/runs\/(\d+)\/photo\/(\d+)$/.exec(url.pathname);
+      if (ph && req.method === 'GET') {
+        const file = photosOf(get('SELECT result FROM runs WHERE id = ?', Number(ph[1]))?.result)[Number(ph[2])];
+        if (!file) return send(res, 404, { error: 'Нет картинки' });
+        res.writeHead(200, { 'content-type': PHOTO_TYPE[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
+        return fs.createReadStream(file).pipe(res);
+      }
       const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
       if (!r) return send(res, 404, { error: 'Нет такого метода' });
       const m = url.pathname.match(r.re);
