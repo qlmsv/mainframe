@@ -32,6 +32,8 @@ for k in $(compgen -e); do
     CLAUDE_*|ANTHROPIC_*|MCP_*|DISABLE_*|MAX_THINKING_TOKENS) cmd+=" export $k=$(q "${!k}");" ;;
   esac
 done
+# Background agents are cut after 10 minutes without it (audit 27.11.2026): never empty on the Mac.
+cmd+=" export CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS=${CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS:-14400000};"
 cmd+=" exec $MAC_CLAUDE"
 for a in "$@"; do cmd+=" $(q "$a")"; done
 # After a network change the Mac's tunnel needs up to a minute to come back: wait for its SSH banner

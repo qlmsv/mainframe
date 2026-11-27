@@ -5,7 +5,7 @@ import { LiveSticker, ensureStickerSet } from './stickers.js';
 import { config } from './config.js';
 import { all, get, run, now, kvGet, kvSet, addLog } from './db.js';
 import { bus } from './bus.js';
-import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, addEvent, requestNewSession } from './agent.js';
+import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, addEvent, requestNewSession, activeInfo } from './agent.js';
 import { onInboxUpdate, forwardItem, replyItem, ignoreItem, getItem } from './dispatcher.js';
 import { fireTask, updateTask } from './scheduler.js';
 import { alertsDigest } from './alerts.js';
@@ -942,6 +942,30 @@ export function startBot() {
     // The result of the work the first answer promised: sent as a plain answer, no «Фоновая работа» header.
     if (one) await sendAnswer(chat, one, answer(one)).catch((e) => addLog('error', `Бот: отчёт фоновой работы: ${e.message.slice(0, 120)}`));
   };
+
+  // Long work: «⏳ ещё работаю» with the latest step every 20 minutes after the first 15, for the owner's
+  // own tasks (bot and pult). Kai, 27.11.2026: «его приходится дёргать».
+  const pinged = new Map();
+  setInterval(async () => {
+    try {
+      if (!ownerId()) return;
+      for (const a of activeInfo()) {
+        const r = get('SELECT r.*, p.name project FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', a.id);
+        if (!r || !['bot', 'ui', 'system'].includes(r.origin) || r.inbox_id || /\[\[тихо\]\]|^\[Задача по расписанию/.test(r.prompt || '')) continue;
+        const age = Date.now() - (r.started_at || Date.now());
+        if (age < 15 * 60000 || Date.now() - (pinged.get(a.id) || 0) < 20 * 60000) continue;
+        pinged.set(a.id, Date.now());
+        const ev = all("SELECT kind, content FROM run_events WHERE run_id = ? AND kind IN ('text', 'tool') ORDER BY id DESC LIMIT 6", a.id);
+        const text = ev.find((e) => e.kind === 'text')?.content || '';
+        const tool = ev.find((e) => e.kind === 'tool')?.content || '';
+        let step = text.split('\n').map((l) => l.replace(/[*_`#>]/g, '').trim()).filter(Boolean).pop() || '';
+        if (!step && tool) { try { const t = JSON.parse(tool); step = `${t.name}${t.input ? `: ${String(t.input).slice(0, 80)}` : ''}`; } catch { /* odd event */ } }
+        const mins = Math.round(age / 60000);
+        await sendOwner(`⏳ <b>${esc(r.project)}</b> ещё работает над задачей, ${mins} мин.${step ? `\nСейчас: ${esc(cut(step, 200))}` : ''}`).catch(() => {});
+      }
+      for (const id of pinged.keys()) if (!activeInfo().some((a) => a.id === id)) pinged.delete(id);
+    } catch (e) { addLog('error', `Бот: статус долгой работы: ${e.message.slice(0, 120)}`); }
+  }, 60000).unref?.();
 
   onRunAnswered(async (r, project) => {
     if (r.origin !== 'bot' || r.inbox_id || !ownerId()) return;

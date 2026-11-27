@@ -34,7 +34,10 @@ const EARLY_AFTER_MS = config.earlyAnswerMs;
 // take this action» and told the owner it was stopped (25.11.2026, agents cut at 605, 609, 633 s).
 // Background agents report only at the end, so the watch is set to 4 hours. CLAUDE_* reaches the
 // Mac too (scripts/mac-claude.sh).
-if (!process.env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS) process.env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS = String(4 * 3600 * 1000);
+const STALL_MS = String(Number(process.env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS) > 600000 ? Number(process.env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS) : 4 * 3600 * 1000);
+process.env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS = STALL_MS;
+// Long work in progress: a status line to the owner every 20 minutes (bot.js), so nobody has to ask.
+export const activeInfo = () => [...active.entries()].map(([id, a]) => ({ id, ...a }));
 export const isPaused = () => kvGet('paused', false);
 export const activeRuns = () => [...active.keys()];
 
@@ -145,7 +148,7 @@ function baseOptions({ cwd, abortController, runId, tools = { mac: true, connect
   // claude.ai connectors (Notion, Trello, Gmail...) take seconds to connect: off unless named.
   // Another model provider (MODEL_PROVIDER): its address and key go into the session's environment.
   const env = sessionEnv(tools.connectors ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' });
-  if (env) options.env = env;
+  options.env = { ...(env || process.env), CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: STALL_MS };
   return options;
 }
 
