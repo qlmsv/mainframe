@@ -426,7 +426,7 @@ async function execute(runId, { fork = false } = {}) {
   // A resumed (or forked) session keeps the model its last run used: switching loses the cache.
   const resume = Boolean(project.session_id);
   const lastModel = resume ? get('SELECT model FROM runs WHERE project_id = ? AND session_id = ? AND model IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 1', project.id, project.session_id, runId)?.model : null;
-  const pick = chooseModel({ prompt: r.prompt, origin: r.origin, resume, lastModel });
+  const pick = chooseModel({ prompt: r.prompt, origin: r.origin, resume, lastModel, project: project.name });
   // The last exchange of this chat: a short «да» is read together with what it answers.
   const prev = get("SELECT prompt, result FROM runs WHERE project_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1", project.id, runId);
   const guard = { consent: consentOf({ prompt: r.prompt, origin: r.origin, prevResult: prev?.result || '' }), testsPassed: false, warnings: [], origin: r.origin, sysOk: sysConsent({ prompt: r.prompt, origin: r.origin }) };

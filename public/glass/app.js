@@ -264,12 +264,13 @@ function ring(p, label, show) {
 }
 const hbars = (vals) => { const mx = Math.max(1, ...vals); return `<div class="hbars" aria-hidden="true">${vals.map((v, i) => `<i style="height:${Math.max(10, v / mx * 100)}%;--d:${i * 45}ms"></i>`).join('')}</div>`; };
 // Bar chart in the mockup's style. money: true hides the y axis values like any sum.
-function barChart({ labels, vals, vals2, money: isMoney, now, h = 220, label }) {
+function barChart({ labels, vals, vals2, money: isMoney, now, h = 220, label, tips }) {
+  const tipOf = (i) => `${tips?.[i] || labels[i] || ''}: ${isMoney ? money(vals[i], 'RUB', { approx:true }) : num(vals[i])}${vals2 ? `, расходы ${isMoney ? money(vals2[i], 'RUB', { approx:true }) : num(vals2[i])}` : ''}`.replace(/<[^>]+>/g, '');
   const mx = Math.max(1, ...vals, ...(vals2 || []));
   const step = isMoney ? mx / 3 : Math.max(1, Math.ceil(mx / 3));
   const ticks = [3, 2, 1, 0].map((k) => k * step);
   const top = ticks[0] || 1;
-  return `<div class="chart" style="height:${h}px" role="img" aria-label="${esc(label || '')}"><div class="yax">${ticks.map((v) => `<span class="num">${isMoney ? axMoney(v) : Math.round(v)}</span>`).join('')}</div><div class="plot"><div class="gridl">${'<i></i>'.repeat(4)}</div><div class="cols">${labels.map((m, i) => `<div class="bc"><div class="bw"><div class="bar ${vals2 ? 'inc' : ''}" style="height:${vals[i] / top * 100}%;--d:${i * 40}ms"></div>${vals2 ? `<div class="bar exp" style="height:${vals2[i] / top * 100}%;--d:${i * 40 + 30}ms"></div>` : ''}</div><span class="xl ${i === now ? 'now' : ''}">${esc(m)}</span></div>`).join('')}</div></div></div>`;
+  return `<div class="chart" style="height:${h}px" role="img" aria-label="${esc(label || '')}"><div class="yax">${ticks.map((v) => `<span class="num">${isMoney ? axMoney(v) : Math.round(v)}</span>`).join('')}</div><div class="plot"><div class="gridl">${'<i></i>'.repeat(4)}</div><div class="cols">${labels.map((m, i) => `<div class="bc" data-tip="${esc(tipOf(i))}"><div class="bw"><div class="bar ${vals2 ? 'inc' : ''}" style="height:${vals[i] / top * 100}%;--d:${i * 40}ms"></div>${vals2 ? `<div class="bar exp" style="height:${vals2[i] / top * 100}%;--d:${i * 40 + 30}ms"></div>` : ''}</div><span class="xl ${i === now ? 'now' : ''}">${esc(m)}</span></div>`).join('')}</div></div></div>`;
 }
 function perDay(items, days, getTs) {
   const keys = [...Array(days)].map((_, i) => isoDay(Date.now() - (days - 1 - i) * 864e5));
@@ -638,7 +639,7 @@ function aiPanel() {
     const labels = wv.keys.filter((_, i) => i % 4 === 1).map((k, i, a) => (i === a.length - 1 ? 'Сегодня' : dShort(Date.parse(`${k}T12:00`))));
     const today = wv.vals[wv.vals.length - 1];
     return `<div class="cp-num"><b class="num">${total}</b><span>за 14 дней · сегодня <b class="num">${today}</b></span></div>
-      <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Работа ИИ по дням: всего ${total} за 14 дней, сегодня ${today}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3a6ff" stop-opacity=".35"/><stop offset="1" stop-color="#b3a6ff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#c9beff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span></div>
+      <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Работа ИИ по дням: всего ${total} за 14 дней, сегодня ${today}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3a6ff" stop-opacity=".35"/><stop offset="1" stop-color="#b3a6ff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#c9beff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span><div class="h-hit">${wv.keys.map((k, i) => `<i data-tip="${esc(`${dShort(Date.parse(`${k}T12:00`))}: ${wv.vals[i]} ${plural(wv.vals[i], 'дело', 'дела', 'дел')}`)}"></i>`).join('')}</div></div>
       <div class="h-x">${labels.map((x, i) => `<span class="${i === labels.length - 1 ? 'now' : ''}">${x}</span>`).join('')}</div>`;
   }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
   return `<section class="panel chart-p" aria-labelledby="aip-h"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><h2 id="aip-h">Сделано ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Команда ${I('chevR', 12)}</button></div></div>${body}</section>`;
@@ -648,7 +649,7 @@ function moneyPanel() {
   const body = need(['finance'], () => {
     const f = D.finance, sp = perDayMoney(f.items, 14, 'out'), total = sp.vals.reduce((a, b) => a + b, 0);
     const { list } = catsRub(f);
-    const chart = barChart({ labels: sp.keys.map((k, i) => (i % 4 === 1 || i === 13 ? (i === 13 ? 'сег.' : String(Number(k.slice(8)))) : '')), vals: sp.vals, money:true, now:13, h:118, label:'Расходы по дням за 14 дней' });
+    const chart = barChart({ labels: sp.keys.map((k, i) => (i % 4 === 1 || i === 13 ? (i === 13 ? 'сег.' : String(Number(k.slice(8)))) : '')), tips: sp.keys.map((k) => dShort(Date.parse(`${k}T12:00`))), vals: sp.vals, money:true, now:13, h:118, label:'Расходы по дням за 14 дней' });
     return `<div class="cp-num"><b>${money(total, 'RUB', { approx:true })}</b><span>за 14 дней</span></div>${chart}
       ${list.length ? `<div class="cp-cats">${list.slice(0, 3).map((x) => `<span><i style="background:${x.c}"></i>${esc(cap1(x.n))} <b class="num">${pct(x.p)}</b></span>`).join('')}</div>` : ''}`;
   }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
@@ -806,21 +807,15 @@ function renderClients() {
     </article>`;
   }).join('') || emptyBox('clients', 'Здесь пусто', 'В этом фильтре клиентов нет')}</div>
   <section class="panel gap" style="padding:6px 8px;overflow-x:auto"><table class="tbl"><thead><tr><th>Клиент</th><th class="hm">Контакт</th><th>Этап</th><th class="r">Сумма</th><th class="hm">Заметок</th></tr></thead><tbody>${list.map((c) => { const s = stageOf(c.stage); return `<tr data-deal="${esc(c.id)}" tabindex="0"><td><b>${txt(c.name)}</b><small>${txt(c.company)}</small></td><td class="hm">${txt(c.contact)}</td><td><span class="st" style="color:${s.c};background:color-mix(in oklab,${s.c} 16%,transparent)">${esc(s.name)}</span></td><td class="r">${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'не указано'}</td><td class="hm num">${(c.notes || []).length}</td></tr>`; }).join('')}</tbody></table></section>`
-    : `<div class="banner"><span class="xi">${I('clients', 18)}</span><span><b>Клиентов пока нет</b><small>Клиент появится, как только ты добавишь сделку. Заявки на курс ниже.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`), skRows(2, 120));
-  const funnel = leadsFunnel(), leadList = leadsList();
+    : `<div class="banner"><span class="xi">${I('clients', 18)}</span><span><b>Клиентов пока нет</b><small>Клиент появится, как только придёт заявка или ты добавишь сделку.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`), skRows(2, 120));
   return `${phPlace(D.crm ? `Клиенты: ${all.length} в CRM, ${counts.work} в работе, ${counts.won} оплатили` : 'Клиенты и заявки', btn('Новая сделка', 'plus', 'data-act="new-deal"', true))}
   <section class="tiles" style="--n:3">
     ${tile({ lab:'Клиенты в CRM', ic:'clients', icr:true, val: kv(['crm'], () => num(all.length)), cap: kc(['crm'], () => `${counts.work} в работе, ${counts.won} оплатили`) })}
-    ${tile({ lab:'Заявки из бота', ic:'inbox', icr:true, val: kv(['growth'], () => num(people.length)), cap: kc(['growth'], () => (L?.tests ? `тестовые не считаем: ${L.tests}` : 'заявки на курс')) })}
-    ${tile({ lab:'Оплатили курс', ic:'cap', icr:true, val: kv(['growth'], () => num(paid)), cap: kc(['growth'], () => (people.length ? `${Math.round(paid / people.length * 100)}% из заявок` : 'пока без оплат')) })}
+    ${tile({ lab:'Новые заявки', ic:'inbox', icr:true, val: kv(['crm'], () => num(all.filter((c) => ['new', 'booking'].includes(c.stage)).length)), cap: kc(['crm'], () => 'ждут первого шага') })}
+    ${tile({ lab:'Оплатили', ic:'check', icr:true, val: kv(['crm'], () => num(counts.won)), cap: kc(['crm'], () => (all.length ? `${Math.round(counts.won / all.length * 100)}% из клиентов` : 'пока без оплат')) })}
   </section>
   ${all.length ? `<div class="filters" role="group" aria-label="Фильтр клиентов">${f('all', 'Все')}${f('work', 'В работе')}${f('won', 'Оплатили')}${f('lost', 'Не сложилось')}</div>` : ''}
-  ${grid}
-  <div class="sec-h" style="margin-top:18px"><h2>Заявки из бота</h2><div class="right muted" style="font-size:12px">${L?.at ? `обновлено ${when(L.at)}` : ''}</div></div>
-  <div class="fin-b">
-    <section class="panel"><div class="p-h"><div><h2>Воронка курса</h2><div class="sub">Сайт, бот, урок и оплата</div></div></div>${funnel}</section>
-    <section class="panel"><div class="p-h"><div><h2>Люди из бота</h2><div class="sub">Нажми на человека: написать или сделать сделкой</div></div></div>${leadList}</section>
-  </div>`;
+  ${grid}`;
 }
 
 /* ================= Задачи ================= */
@@ -971,7 +966,7 @@ function renderAI() {
 // AI work per day for 14 days, from the work log.
 function aiWorkChart(h = 236) {
   const wv = perDay(worklog(), 14, (w) => w.at);
-  return need(['worklog'], () => barChart({ labels: wv.keys.map((k, i) => (i % 2 ? '' : String(Number(k.slice(8))))), vals: wv.vals, now:13, h, label:'Работа ИИ по дням' }), `<div class="sk" style="height:${h}px"></div>`);
+  return need(['worklog'], () => barChart({ labels: wv.keys.map((k, i) => (i % 2 ? '' : String(Number(k.slice(8))))), tips: wv.keys.map((k) => dShort(Date.parse(`${k}T12:00`))), vals: wv.vals, now:13, h, label:'Работа ИИ по дням' }), `<div class="sk" style="height:${h}px"></div>`);
 }
 // Spending by month (hidden axis) and the category donut, for Финансы.
 function spendCharts() {
@@ -1311,7 +1306,7 @@ function crmFlowState() {
     newD: at('new'), book: at('booking'), noans: at('noanswer'), talk: at('talk', 'offer', 'thinking'), inv: at('invoice'), won: at('won', 'paid'), lost: at(...NEG), moved,
   };
 }
-const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cIg', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cBook'], ['cBook', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
+const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cIg', 'cSales'], ['cMail', 'cSales'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cBook'], ['cBook', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
 function crmFlowHot(f) {
   const hot = [];
   if (f.recent(f.tg)) hot.push(['cTg', 'cSales']);
@@ -1319,7 +1314,7 @@ function crmFlowHot(f) {
   if (f.recent(f.mail)) hot.push(['cMail', 'cSales']);
   if (f.recent(f.ig)) hot.push(['cIg', 'cSales']);
   if (f.sales) hot.push(['cSales', 'cGate']);
-  if (f.eva) hot.push(['cBot', 'cEva'], ['cEva', 'cGate']);
+  if (f.eva) hot.push(['cEva', 'cGate']);
   if (f.sec) hot.push(['cSec', 'cGate']);
   if (f.fresh) hot.push(['cSite', 'cNew']);
   if (f.moved('booking')) hot.push(['cNew', 'cBook']);
@@ -1344,7 +1339,7 @@ function crmFlowHtml() {
         + flowNode('cChats', 'chat', '#3e9d5a', 'WhatsApp и Zalo', 'сегодня', { cnt: f.chats.length, nav:'inbox' })
         + flowNode('cIg', 'camera', '#c0517a', 'Instagram', 'директ сегодня', { cnt: f.ig.length, nav:'inbox' })
         + flowNode('cMail', 'inbox', '#6a5a4e', 'Почта', 'письма людей сегодня', { cnt: f.mail.length, nav:'inbox' })
-        + flowNode('cBot', 'cap', '#7a63c9', 'Бот курса', 'новых сегодня', { cnt: f.courseToday.length, nav:'crm/clients' })),
+),
       flowCol('Разбирает ИИ', flowNode('cSales', 'inbox', '#c98a3a', 'Продажник', 'тихо складывает во «Входящие»', { run: f.sales, proj: pj('Входящие') })
         + flowNode('cEva', 'chat', '#c9638a', 'Ева', 'отвечает в боте курса', { run: f.eva, proj: pj('Ева') })
         + flowNode('cSec', 'calendar', '#4f7bbf', 'Секретарь', sched(/главных дела/i, 'дела и напоминания'), { run: f.sec, proj: pj('Задачи') })),
@@ -1404,13 +1399,13 @@ function renderMktOverview() {
   const rep = D.social?.report, nets = (rep?.networks || []).filter((n) => n.followers != null);
   const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост не посчитан' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
   const summary = need(['social'], () => (rep ? `<p style="font-size:13px;line-height:1.55;color:var(--ink-2)">${txt(rep.summary)}</p>${(rep.advice || []).length ? `<ul class="tl" style="margin-top:14px;padding-left:18px">${rep.advice.map((a) => `<li>${txt(typeof a === 'string' ? a : a.text || a.title)}</li>`).join('')}</ul>` : ''}` : emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром')));
-  return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки на курс и работа ИИ` : 'Соцсети, заявки на курс и работа ИИ')}
+  return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки и работа ИИ` : 'Соцсети, заявки и работа ИИ')}
   ${need(['projects', 'home'], flowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
   <section class="tiles" style="--n:${Math.max(3, Math.min(5, nets.length || 4))}" aria-label="Подписчики по сетям">${netTiles}</section>
   <div class="fin-a">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Итоги недели</h2><div class="sub">${rep?.generated_at ? `собрано ${when(rep.generated_at)}` : 'Сводка по соцсетям'}</div></div></div>${summary}</section>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('cap', 12)}</span><div><h2>Заявки на курс</h2><div class="sub">Бот курса</div></div></div>${need(['growth'], () => { const L = D.growth?.leads || {}, n = (L.leads || []).length, paid = (L.funnel || []).find((x) => x.stage === 'paid')?.count || 0, stuck = (L.leads || []).filter((l) => l.stalled).length;
-      return `<div class="lead-sum"><div><b class="num">${n}</b><small>${plural(n, 'заявка', 'заявки', 'заявок')}</small></div><div><b class="num">${Number(paid) || 0}</b><small>оплатили</small></div><div><b class="num">${stuck}</b><small>застряли</small></div></div><button class="btn gap" type="button" data-nav="crm/clients">${I('clients', 15)}Воронка и люди в CRM</button>`; }, skRows(2, 60))}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Заявки</h2><div class="sub">Сайт, Instagram, WhatsApp</div></div></div>${need(['crm'], () => { const L = clients().filter((c) => /^(сайт|instagram|whatsapp)/i.test(c.source || '')), wk = L.filter((c) => (toTs(c.created_at) || 0) > Date.now() - 7 * 864e5).length, work = L.filter((c) => !CLOSED.includes(c.stage)).length, won = L.filter((c) => ['won', 'paid'].includes(c.stage)).length;
+      return `<div class="lead-sum"><div><b class="num">${wk}</b><small>за неделю</small></div><div><b class="num">${work}</b><small>в работе</small></div><div><b class="num">${won}</b><small>оплатили</small></div></div><button class="btn gap" type="button" data-nav="crm">${I('clients', 15)}Воронка в CRM</button>`; }, skRows(2, 60))}</section>
   </div>
   <section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>Работа ИИ</h2><div class="sub">Записи журнала по дням, 14 дней</div></div></div>${aiWorkChart(200)}</section>`;
 }
@@ -1904,7 +1899,25 @@ function renderVideo() {
 // Telegram's own confirm inside the Mini App (some clients ignore window.confirm there).
 function ask(text) {
   if (inTG && tg.showConfirm) return new Promise((r) => tg.showConfirm(text, (ok) => r(Boolean(ok))));
-  return Promise.resolve(window.confirm(text));
+  // The pult's own dialog (Enter = yes, Esc = no); the button says what happens.
+  const verb = /удал/i.test(text) ? 'Удалить' : /отвяз/i.test(text) ? 'Отвязать' : /останов/i.test(text) ? 'Остановить' : /выключ/i.test(text) ? 'Выключить' : 'Да';
+  const danger = verb !== 'Да';
+  return new Promise((res) => {
+    const prev = document.activeElement;
+    const host = document.createElement('div');
+    host.className = 'cfm';
+    host.innerHTML = `<div class="cfm-s"></div><div class="cfm-box" role="alertdialog" aria-modal="true" aria-labelledby="cfm-t"><p id="cfm-t">${esc(text)}</p><div class="cfm-a"><button class="btn" type="button" data-cfm="0">Отмена</button><button class="btn pri ${danger ? 'danger' : ''}" type="button" data-cfm="1">${verb}</button></div></div>`;
+    const key = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); }
+      else if (e.key === 'Tab') { const b = [...host.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); }
+    };
+    function done(v) { document.removeEventListener('keydown', key, true); host.remove(); prev?.focus?.({ preventScroll:true }); res(v); }
+    host.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-cfm]'); if (b) done(b.dataset.cfm === '1'); else if (e.target.classList.contains('cfm-s')) done(false); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(host);
+    host.querySelector(danger ? '[data-cfm="0"]' : '[data-cfm="1"]').focus();
+  });
 }
 async function runRecall(q) {
   const mine = { q, busy:true, items:[] };
@@ -1956,11 +1969,13 @@ let lastFocus = null;
 function openDrawer(d) {
   if (!S.drawer) { const el = document.activeElement; lastFocus = { el, sel: focusSel(el) }; }
   S.drawer = d; renderDrawer(true);
+  document.body.classList.add('drawer-open');
   if (inTG) try { tg.BackButton?.show(); } catch { /* old client */ }
 }
 function closeDrawer() {
   if (!S.drawer) return;
   S.drawer = null; $('#drawerHost').innerHTML = '';
+  document.body.classList.remove('drawer-open');
   if (inTG) try { tg.BackButton?.hide(); } catch { /* old client */ }
   const f = lastFocus; lastFocus = null;
   const el = f?.el?.isConnected ? f.el : f?.sel ? document.querySelector(f.sel) : null;
@@ -2795,6 +2810,39 @@ window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || '
   c.style.background = `url(${c.toDataURL()})`; c.width = 1; c.height = 1;
 })();
 
+/* ================= Некит on every screen ================= */
+// Kai 27.11.2026: «пусть Некит всегда будет доступен на любом экране». The button opens his chat over any page.
+function nekitFab() {
+  const b = $('#nkFab'); if (!b) return;
+  b.innerHTML = `<span class="nk-ava" aria-hidden="true"><mf-spark size="30"></mf-spark></span><span class="nk-l">Некит</span>`;
+  b.addEventListener('click', async () => {
+    if (!D.projects) await load(['projects', 'state']);
+    const nk = nekit();
+    if (!nk) return toast('Некит пока недоступен', true);
+    openProject(nk.id, '#pmsg');
+  });
+}
+// The floating tooltip for charts: hover on a computer, a tap on a phone.
+const ftip = document.createElement('div');
+ftip.className = 'ftip'; ftip.setAttribute('role', 'tooltip');
+document.body.appendChild(ftip);
+let ftipT = null;
+function showTip(el) {
+  ftip.textContent = el.dataset.tip;
+  ftip.classList.add('on');
+  const r = el.getBoundingClientRect(), w = ftip.offsetWidth, h = ftip.offsetHeight;
+  ftip.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+  ftip.style.top = `${Math.max(8, r.top - h - 8)}px`;
+}
+document.addEventListener('pointerover', (e) => { const t = e.target.closest?.('[data-tip]'); if (t && e.pointerType === 'mouse') showTip(t); });
+document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && e.target.closest?.('[data-tip]') && !e.relatedTarget?.closest?.('[data-tip]')) ftip.classList.remove('on'); });
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target.closest?.('[data-tip]');
+  if (!t || e.pointerType === 'mouse') { if (e.pointerType !== 'mouse') ftip.classList.remove('on'); return; }
+  showTip(t); clearTimeout(ftipT); ftipT = setTimeout(() => ftip.classList.remove('on'), 2500);
+});
+addEventListener('scroll', () => ftip.classList.remove('on'), true);
+
 /* ================= Start ================= */
 // Telegram's Back button (and Android's back) closes an open drawer instead of the Mini App.
 if (inTG) try { tg.BackButton?.onClick(() => backOrClose()); } catch { /* old client */ }
@@ -2813,6 +2861,7 @@ fitIOSApp();
 addEventListener('resize', fitIOSApp);
 addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
 buildNav();
+nekitFab();
 setEye(S.money, false);
 setRoute(location.hash.slice(1) || 'home');
 stream();

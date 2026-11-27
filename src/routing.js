@@ -13,9 +13,14 @@ const WORK_RE = /(сдела|напиш|исправ|почин|найд|про�
 // resume: the session already has history. Switching models there loses the prompt cache and costs
 // more than it saves (measured 12.11.2026: Sonnet after Opus $1.33 for a short answer, Opus with a warm
 // cache $0.10–0.40). So a running session keeps the model it had; the fast one is for new sessions only.
-export function chooseModel({ prompt, origin, resume = false, lastModel = null }) {
+// Simple employees (Kai 27.11.2026: «простое на Sonnet»): summaries, todos, money, ads, and the scheduled
+// tasks of Соцсети. FAST_PROJECTS lists them; the hard work stays on Opus.
+const FAST_PROJECTS = String(process.env.FAST_PROJECTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const simpleWork = (project, origin) => FAST_PROJECTS.includes(String(project || '').toLowerCase()) || (String(project || '').toLowerCase() === 'соцсети' && origin === 'cron');
+export function chooseModel({ prompt, origin, resume = false, lastModel = null, project = '' }) {
   const opus = mainModel(config.workModel || undefined);
   const fast = fastModel(config.fastModel);
+  if (fast && fast !== opus && simpleWork(project, origin)) return { model: fast, why: 'простая работа, Sonnet' };
   // The last model counts only if the current provider has it (after a provider switch it does not).
   const keep = lastModel && [opus, fast].includes(lastModel) ? lastModel : null;
   if (resume) return { model: keep || opus, why: keep ? 'та же модель, что в этой сессии (кэш)' : 'сессия продолжается, основная модель' };

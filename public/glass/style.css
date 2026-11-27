@@ -1251,3 +1251,33 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .fl-tree .tm-cols{grid-template-columns:minmax(0,1fr)}
   .fl-tree .tm-col{gap:8px}
 }
+
+/* ---------- Некит on every screen ---------- */
+.nk-fab{position:fixed;right:22px;bottom:22px;z-index:40;display:flex;align-items:center;gap:8px;height:52px;padding:0 18px 0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(140deg,rgba(201,138,30,.92),rgba(98,64,15,.92));color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(12px);transition:transform .25s var(--ease),box-shadow .25s}
+.nk-fab:hover,.nk-fab:focus-visible{transform:translateY(-2px);box-shadow:0 14px 36px rgba(0,0,0,.45)}
+.nk-ava{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:rgba(0,0,0,.18)}
+.nk-ava mf-spark{width:100%;height:100%}
+@media (max-width:760px){
+  .nk-fab{right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:52px;padding:0;justify-content:center}
+  .nk-fab .nk-l{display:none}
+  .nk-ava{width:44px;height:44px}
+}
+.drawer-open .nk-fab{display:none}
+
+/* ---------- Chart tooltips ---------- */
+.ftip{position:fixed;z-index:120;pointer-events:none;padding:6px 10px;border-radius:9px;background:rgba(16,12,10,.94);color:#fff;font-size:12px;font-weight:500;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.35);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.ftip.on{opacity:1;transform:none}
+.chart .bc:hover .bar{filter:brightness(1.25)}
+.h-chart{position:relative}
+.h-hit{position:absolute;inset:0;display:flex}
+.h-hit i{flex:1}
+.h-hit i:hover{background:linear-gradient(to bottom,transparent,rgba(255,255,255,.06))}
+
+/* ---------- Confirm dialog ---------- */
+.cfm{position:fixed;inset:0;z-index:130;display:grid;place-items:center;padding:16px}
+.cfm-s{position:absolute;inset:0;background:rgba(10,8,6,.55);backdrop-filter:blur(4px)}
+.cfm-box{position:relative;width:min(400px,100%);padding:22px 20px 18px;border-radius:22px;background:rgba(48,38,31,.97);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.5);animation:cfmIn .2s var(--ease)}
+.cfm-box p{font-size:15px;line-height:1.45;color:#fff;margin:0 0 18px}
+.cfm-a{display:flex;justify-content:flex-end;gap:8px}
+.cfm .btn.pri.danger{background:#e0675a;border-color:#e0675a;color:#fff}
+@keyframes cfmIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
