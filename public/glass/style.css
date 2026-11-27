@@ -1175,7 +1175,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .fl-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#9ff0c8;animation:fl-ping 1.6s infinite}
 .fl-dot.w{background:#ffd27a;animation:none}.fl-dot.off{background:rgba(255,255,255,.35);animation:none}
 .fl-board{position:relative;padding:16px 14px 20px;border-radius:22px;background:rgba(20,15,12,.28);border:1px solid var(--line)}
-.fl-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:40px}
+.fl-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:40px}
 .fl-col h3{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:0 0 10px 4px}
 .fl-st{display:flex;flex-direction:column;justify-content:center;gap:10px;height:calc(100% - 25px)}
 .fl-n{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:10px 11px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--ink);text-align:left;cursor:pointer;font:inherit;transition:transform .3s var(--ease),background .3s,border-color .3s}
@@ -1212,7 +1212,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @keyframes fl-flow{to{stroke-dashoffset:-14}}
 @keyframes fl-blink{50%{opacity:.25}}
 @media (max-width:1060px){
-  .fl-cols{grid-template-columns:1fr;gap:28px}
+  .fl-cols{grid-template-columns:minmax(0,1fr);gap:28px}
   .fl-st{height:auto}
   .fl-col+.fl-col{position:relative}
   .fl-col+.fl-col::before{content:"";position:absolute;left:50%;top:-22px;width:9px;height:9px;border-right:2px solid rgba(255,255,255,.35);border-bottom:2px solid rgba(255,255,255,.35);transform:translateX(-50%) rotate(45deg)}
