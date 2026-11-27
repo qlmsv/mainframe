@@ -122,8 +122,19 @@ export async function handleFeedEvent(event) {
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);
   addLog('inbox', `${event.name || chatId}: ${texts.join(' ').slice(0, 150)}`);
+  for (const h of feedHooks) {
+    try {
+      const why = await h({ chatId, username: event.username || null, name: event.name || '', texts, inboxId: id });
+      if (why) { update(id, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: String(why), confidence: 1, auto: true }) }); return; }
+    } catch (e) { addLog('error', `Входящие, модуль: ${e.message.slice(0, 160)}`); }
+  }
   await classify(id);
 }
+
+// Modules that take a private message themselves (a module's chat with a lead): a hook returns a short
+// reason when it handled the message; the inbox row stays, quietly noted with that reason.
+const feedHooks = [];
+export const registerFeedHook = (fn) => { feedHooks.push(fn); };
 
 // Chats from other messengers (Zalo, WhatsApp): each message is one inbox row, quiet like everything
 // since 11.11.2026 (Kai asks himself what to read). A module registers how to answer in its messenger;

@@ -366,7 +366,7 @@ async function once(sel, fn) {
 
 /* ================= Data shortcuts ================= */
 const D = new Proxy({}, { get: (_, k) => S.data[k] });
-const STAGE_C = { new:'#86aaff', noanswer:'#ffc98a', talk:'#f6b955', call:'#f6b955', offer:'#ad92ff', invoice:'#58d6c9', won:'#86db8f', paid:'#86db8f', lost:'#ff8d8d', unfit:'#c9a7a0', wrongnum:'#e39a9a', dup:'#a9a29c' };
+const STAGE_C = { new:'#86aaff', booking:'#7fd6ff', noanswer:'#ffc98a', thinking:'#d6b8ff', expensive:'#e8a87c', talk:'#f6b955', call:'#f6b955', offer:'#ad92ff', invoice:'#58d6c9', won:'#86db8f', paid:'#86db8f', lost:'#ff8d8d', unfit:'#c9a7a0', wrongnum:'#e39a9a', dup:'#a9a29c' };
 const PAL = ['#86aaff', '#f6b955', '#ad92ff', '#58d6c9', '#86db8f', '#ff8d8d', '#ff9fd6', '#d8cfc8'];
 const G = ['amber', 'indigo', 'crimson', 'emerald', 'teal', 'magenta', 'blue', 'purple'];
 const HC = { amber:'#c98a1e', indigo:'#4b40d2', crimson:'#c0323f', emerald:'#3e8c1f', teal:'#138a85', magenta:'#b4287f', blue:'#2b5fd0', purple:'#6c31d2' };
@@ -378,7 +378,7 @@ function stages() {
 }
 const stageOf = (id) => stages().find((s) => s.id === id) || { id, name: clean(id) || 'без этапа', c:'#d8cfc8' };
 // Closed without a payment (Kai 27.11.2026): a refusal, a lead that does not fit, a wrong number, a duplicate.
-const NEG = ['lost', 'unfit', 'wrongnum', 'dup'];
+const NEG = ['lost', 'expensive', 'unfit', 'wrongnum', 'dup'];
 const CLOSED = ['won', 'paid', ...NEG];
 const clients = () => D.crm?.clients || [];
 const openDeals = () => clients().filter((c) => !CLOSED.includes(c.stage));
@@ -1265,10 +1265,10 @@ function crmFlowState() {
     course, courseToday: course.filter((l) => (l.createdAt || 0) >= t0),
     asks: asked().filter((a) => (TEAM.crm || []).some((e) => projMatch(a.project, e.name))),
     due: openDeals().filter((c) => c.next_at && (toTs(c.next_at) || 0) < endDay).sort((x, y) => toTs(x.next_at) - toTs(y.next_at)),
-    newD: at('new'), noans: at('noanswer'), talk: at('talk', 'offer'), inv: at('invoice'), won: at('won', 'paid'), lost: at(...NEG), moved,
+    newD: at('new'), book: at('booking'), noans: at('noanswer'), talk: at('talk', 'offer', 'thinking'), inv: at('invoice'), won: at('won', 'paid'), lost: at(...NEG), moved,
   };
 }
-const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
+const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cBook'], ['cBook', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
 function crmFlowHot(f) {
   const hot = [];
   if (f.recent(f.tg)) hot.push(['cTg', 'cSales']);
@@ -1278,7 +1278,8 @@ function crmFlowHot(f) {
   if (f.eva) hot.push(['cBot', 'cEva'], ['cEva', 'cGate']);
   if (f.sec) hot.push(['cSec', 'cGate']);
   if (f.fresh) hot.push(['cSite', 'cNew']);
-  if (f.moved('talk', 'offer')) hot.push(['cNew', 'cTalk']);
+  if (f.moved('booking')) hot.push(['cNew', 'cBook']);
+  if (f.moved('talk', 'offer', 'thinking')) hot.push(['cBook', 'cTalk']);
   if (f.moved('invoice')) hot.push(['cTalk', 'cInv']);
   if (f.moved('won', 'paid')) hot.push(['cInv', 'cWon']);
   if (f.moved(...NEG)) hot.push(['cTalk', 'cLost']);
@@ -1292,7 +1293,7 @@ function crmFlowHtml() {
   return flowPanel({
     key:'crm', title:'Как идут продажи', sub:'Откуда приходят люди, кто их разбирает и как сделка доходит до оплаты', edges: CRM_EDGES, hot: crmFlowHot(f),
     bar: flowBar(now, role, f.asks, f.due.length ? `пора написать: ${f.due.length}, первым ${clean(d0.name)}` : 'никому писать не пора'),
-    legend:'пунктир: заявка с сайта сама попадает в CRM',
+    legend:'пунктир: заявка с сайта сама попадает в CRM, ИИ сам договаривается о созвоне',
     cols: [
       flowCol('Откуда', flowNode('cSite', 'globe', '#3f9e86', 'Форма на сайте', 'заявок сегодня', { cnt: f.siteToday.length, nav:'crm/clients' })
         + flowNode('cTg', 'send', '#2f8fd0', 'Telegram', 'личные сегодня', { cnt: f.tg.length, nav:'inbox' })
@@ -1305,6 +1306,7 @@ function crmFlowHtml() {
       flowCol('Твой шаг', flowGate('cGate', f.asks, f.due.length ? `${clean(d0.name)}: ${clean(d0.next_step) || 'написать'}` : 'клиентам пишешь ты, ИИ только готовит текст', { wait: f.due.length, title: f.due.length ? `Пора написать: ${f.due.length}` : 'Твой шаг', deal: d0?.id, nav:'crm/clients' })
         + flowNode('cNoAns', 'phone', '#c98a3a', 'Не ответили', f.noans[0] ? `попробовать ещё: ${clean(f.noans[0].name)}` : 'все ответили', { cnt: f.noans.length, deal: f.noans[0]?.id, nav:'crm', wait: f.noans.length > 0 })),
       flowCol('Воронка', flowNode('cNew', 'inbox', '#86aaff', 'Новые заявки', f.newD[0] ? `последняя: ${clean(f.newD[0].name)}` : 'пусто', { cnt: f.newD.length, deal: f.newD[0]?.id, nav:'crm' })
+        + flowNode('cBook', 'chat', '#4fa8d6', 'Договариваемся', f.book[0] ? `ИИ пишет: ${clean(f.book[0].name)}` : 'ИИ сам пишет заявкам о времени', { cnt: f.book.length, deal: f.book[0]?.id, nav:'crm', run: f.book.some((c) => Date.now() - (toTs(c.updated_at) || 0) < 10 * 60000) ? { prompt:'договаривается о времени созвона', progress:{ text:`договаривается с ${clean(f.book[0].name)}` } } : null })
         + flowNode('cTalk', 'phone', '#f6b955', 'Созвон и предложение', f.talk.length ? sumOf(f.talk) : 'пусто', { cnt: f.talk.length, nav:'crm', html:true })
         + flowNode('cInv', 'doc', '#ad92ff', 'Счёт выставлен', f.inv.length ? sumOf(f.inv) : 'пусто', { cnt: f.inv.length, nav:'crm', html:true })),
       flowCol('Итог', flowNode('cWon', 'check', '#3e8c1f', 'Оплачено', sumOf(f.won), { cnt: f.won.length, nav:'crm', html:true })

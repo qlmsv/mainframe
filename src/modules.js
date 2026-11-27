@@ -12,6 +12,7 @@
 //   routingWords: ['слово']                         words that load the Mac and browser tools
 //   parseMail(fromEmail, subject, body, at)          a bank mail → expense, before the generic parser
 //   dayLine()                                        one short line for the card of the day
+//   buttons:     { prefix: async (a, b, ctx) => toast }   bot buttons with data «prefix:a:b»
 //
 // ctx: { config, sendOwner(html, extra) }.
 import fs from 'node:fs';
@@ -50,6 +51,12 @@ const safe = (name, fn) => { try { return fn(); } catch (e) { addLog('error', `�
 
 export function registerRoutes(route) {
   for (const m of modules) if (m.routes) safe(m.name, () => m.routes(route, ctx));
+}
+
+// A bot button whose data starts with a module's prefix («bk:ok:12») goes to that module.
+export function buttonHandler(kind) {
+  for (const m of modules) if (m.buttons?.[kind]) return m.buttons[kind];
+  return null;
 }
 
 export function startModules() {

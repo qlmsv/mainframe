@@ -752,7 +752,10 @@ export function startBot() {
     const [kind, a, b] = ctx.callbackQuery.data.split(':');
     let toast;
     try {
-      if (kind === 'wg') {
+      const modButton = (await import('./modules.js')).buttonHandler(kind);
+      if (modButton) {
+        toast = await modButton(a, b, ctx);
+      } else if (kind === 'wg') {
         toast = await widgets.cardButton(ctx.chat.id, ctx.callbackQuery.message.message_id, ctx.callbackQuery.data);
       } else if (kind === 'wo') {
         await openWidget(ctx.chat.id, a);
