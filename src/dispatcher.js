@@ -122,12 +122,7 @@ export async function handleFeedEvent(event) {
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);
   addLog('inbox', `${event.name || chatId}: ${texts.join(' ').slice(0, 150)}`);
-  for (const h of feedHooks) {
-    try {
-      const why = await h({ chatId, username: event.username || null, name: event.name || '', texts, inboxId: id });
-      if (why) { update(id, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: String(why), confidence: 1, auto: true }) }); return; }
-    } catch (e) { addLog('error', `Входящие, модуль: ${e.message.slice(0, 160)}`); }
-  }
+  if (await runFeedHooks({ source: 'telegram', chatId, username: event.username || null, name: event.name || '', texts, inboxId: id })) return;
   await classify(id);
 }
 
@@ -135,6 +130,15 @@ export async function handleFeedEvent(event) {
 // reason when it handled the message; the inbox row stays, quietly noted with that reason.
 const feedHooks = [];
 export const registerFeedHook = (fn) => { feedHooks.push(fn); };
+async function runFeedHooks(msg) {
+  for (const h of feedHooks) {
+    try {
+      const why = await h(msg);
+      if (why) { update(msg.inboxId, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: String(why), confidence: 1, auto: true }) }); return true; }
+    } catch (e) { addLog('error', `Входящие, модуль: ${e.message.slice(0, 160)}`); }
+  }
+  return false;
+}
 
 // Chats from other messengers (Zalo, WhatsApp): each message is one inbox row, quiet like everything
 // since 11.11.2026 (Kai asks himself what to read). A module registers how to answer in its messenger;
@@ -157,7 +161,8 @@ export function handleChatMessage({ source, chatId, name, username = null, text,
   );
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);
-  addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
+  runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id }).catch(() => {});
+  addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source === 'instagram' ? 'Instagram' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
   return id;
 }
 
@@ -372,7 +377,7 @@ export async function replyItem(id, { text, once = true } = {}) {
     // In a group the answer goes as a reply to the last message of the card, not into the void.
     else if (item.source === 'group' && item.last_message_id) await tgCall('reply_to_message', { chat_id: Number(item.chat_id), message_id: Number(item.last_message_id), text: body });
     else if (chatSenders[item.source]) await chatSenders[item.source](item, body);
-    else if (!['telegram', 'group'].includes(item.source)) throw new Error(item.source === 'zalo' ? 'В Zalo ответить можно только в самом приложении: мейнфрейм его только читает' : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
+    else if (!['telegram', 'group'].includes(item.source)) throw new Error(item.source === 'zalo' ? 'В Zalo ответить можно только в самом приложении: мейнфрейм его только читает' : item.source === 'instagram' ? 'В Instagram отвечай в самом директе: пульт его только читает' : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
     else await tgSend(item.chat_id, body);
     return { ok: true };
   };

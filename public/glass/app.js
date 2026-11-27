@@ -292,7 +292,7 @@ const S = {
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300', wa:'/api/whatsapp/status', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300', wa:'/api/whatsapp/status', web:'/api/webchats/status', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home'];
 // Live events → the data they make stale.
@@ -1051,7 +1051,7 @@ function renderPeople() {
 /* ================= Входящие ================= */
 // Everything people sent: Telegram chats and groups, mail, and later Zalo and WhatsApp. Since 11.11
 // the mainframe takes them in quietly (no cards in the bot), so the feed shows all of them, newest first.
-const CH = { telegram:['Telegram', 'send'], group:['Группы', 'users'], mail:['Почта', 'inbox'], zalo:['Zalo', 'chat'], whatsapp:['WhatsApp', 'chat'] };
+const CH = { telegram:['Telegram', 'send'], group:['Группы', 'users'], mail:['Почта', 'inbox'], zalo:['Zalo', 'chat'], whatsapp:['WhatsApp', 'chat'], instagram:['Instagram', 'camera'] };
 const CH_SOON = [];
 const WAIT_ST = ['new', 'routed', 'error', 'forwarded'];
 const INB_ST = { new:['wait', 'ждёт ответа'], routed:['wait', 'ждёт ответа'], error:['bad', 'ошибка'], forwarded:['wait', 'у ИИ'], done:['ok', 'ИИ сделал'], replied:['ok', 'отвечено'], ignored:['free', 'пропущено'], noted:['', ''] };
@@ -1085,7 +1085,10 @@ function inbRow(i) {
       <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span></span>
   </button>`;
 }
-const waOn = () => D.wa?.state === 'open' || (D.wa?.linked && D.wa?.state === 'connecting');
+const fresh15 = (x) => Boolean(x?.at && Date.now() - x.at < 15 * 60000);
+const waWeb = () => fresh15(D.web?.whatsapp);
+const igOn = () => fresh15(D.web?.instagram);
+const waOn = () => D.wa?.state === 'open' || (D.wa?.linked && D.wa?.state === 'connecting') || waWeb();
 // Where Zalo is read from: an open Zalo Web tab or the Mac app. Nothing is opened by itself.
 function zaloLine() {
   const z = D.zalo;
@@ -1106,10 +1109,10 @@ function renderInbox() {
     return `<div class="inb-list">${list.slice(0, 150).map((i) => { const d = isoDay(i.created_at), h = d !== day ? `<div class="dayh">${cap1(dayWord(i.created_at))}</div>` : ''; day = d; return h + inbRow(i); }).join('')}</div>`;
   }, skRows(8, 64));
   return `${ph('Входящие', D.inboxAll ? `${today} за сегодня · ${wait} ${plural(wait, 'ждёт', 'ждут', 'ждут')} ответа · рассылки ${u.promo ? 'показаны' : 'скрыты'}` : 'Почта и мессенджеры в одной ленте')}
-  <div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', base.length)}${['telegram', 'group', 'mail', 'zalo'].map((c) => chip(c, CH[c][0], byCh(c).length)).join('')}${waOn() ? chip('whatsapp', 'WhatsApp', byCh('whatsapp').length) : `<button class="fp fp-add" type="button" data-wa>${I('plus', 13)}Подключить WhatsApp</button>`}</div>
+  <div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', base.length)}${['telegram', 'group', 'mail', 'zalo', 'instagram'].map((c) => chip(c, CH[c][0], byCh(c).length)).join('')}${waOn() ? chip('whatsapp', 'WhatsApp', byCh('whatsapp').length) : `<button class="fp fp-add" type="button" data-wa>${I('plus', 13)}Подключить WhatsApp</button>`}</div>
   <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
     <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
-  <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. ${zaloLine()} ${waOn() ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
+  <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
   <section class="panel inb-panel">${feed}</section>`;
 }
 // WhatsApp pairing: the mainframe becomes a linked device of Kai's WhatsApp, like WhatsApp Web.
@@ -1300,7 +1303,7 @@ function crmFlowState() {
   const course = (D.growth?.leads?.leads || []);
   return {
     runs, sales: runOf('Входящие'), eva: runOf('Ева'), sec: runOf('Задачи'),
-    tg: src('telegram'), chats: src('whatsapp', 'zalo'), mail: src('mail'), recent,
+    tg: src('telegram'), chats: src('whatsapp', 'zalo'), ig: src('instagram'), mail: src('mail'), recent,
     site, siteToday: site.filter((c) => (toTs(c.created_at) || 0) >= t0), fresh: site.some((c) => Date.now() - (toTs(c.created_at) || 0) < 15 * 60000),
     course, courseToday: course.filter((l) => (l.createdAt || 0) >= t0),
     asks: asked().filter((a) => (TEAM.crm || []).some((e) => projMatch(a.project, e.name))),
@@ -1308,12 +1311,13 @@ function crmFlowState() {
     newD: at('new'), book: at('booking'), noans: at('noanswer'), talk: at('talk', 'offer', 'thinking'), inv: at('invoice'), won: at('won', 'paid'), lost: at(...NEG), moved,
   };
 }
-const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cBook'], ['cBook', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
+const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cIg', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cBook'], ['cBook', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
 function crmFlowHot(f) {
   const hot = [];
   if (f.recent(f.tg)) hot.push(['cTg', 'cSales']);
   if (f.recent(f.chats)) hot.push(['cChats', 'cSales']);
   if (f.recent(f.mail)) hot.push(['cMail', 'cSales']);
+  if (f.recent(f.ig)) hot.push(['cIg', 'cSales']);
   if (f.sales) hot.push(['cSales', 'cGate']);
   if (f.eva) hot.push(['cBot', 'cEva'], ['cEva', 'cGate']);
   if (f.sec) hot.push(['cSec', 'cGate']);
@@ -1338,6 +1342,7 @@ function crmFlowHtml() {
       flowCol('Откуда', flowNode('cSite', 'globe', '#3f9e86', 'Форма на сайте', 'заявок сегодня', { cnt: f.siteToday.length, nav:'crm/clients' })
         + flowNode('cTg', 'send', '#2f8fd0', 'Telegram', 'личные сегодня', { cnt: f.tg.length, nav:'inbox' })
         + flowNode('cChats', 'chat', '#3e9d5a', 'WhatsApp и Zalo', 'сегодня', { cnt: f.chats.length, nav:'inbox' })
+        + flowNode('cIg', 'camera', '#c0517a', 'Instagram', 'директ сегодня', { cnt: f.ig.length, nav:'inbox' })
         + flowNode('cMail', 'inbox', '#6a5a4e', 'Почта', 'письма людей сегодня', { cnt: f.mail.length, nav:'inbox' })
         + flowNode('cBot', 'cap', '#7a63c9', 'Бот курса', 'новых сегодня', { cnt: f.courseToday.length, nav:'crm/clients' })),
       flowCol('Разбирает ИИ', flowNode('cSales', 'inbox', '#c98a3a', 'Продажник', 'тихо складывает во «Входящие»', { run: f.sales, proj: pj('Входящие') })
@@ -2147,7 +2152,7 @@ const MAIN_PHONE = ['home', 'marketing', 'crm', 'finance'];
 const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['team', 'Вся команда ИИ', 'ai'], ['app', 'Приложение и уведомления', 'download']];
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
-  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo'], after:() => markInboxSeen() },
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
   marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
