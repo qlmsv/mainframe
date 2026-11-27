@@ -586,7 +586,8 @@ async function execute(runId, { fork = false } = {}) {
 
   // The link to the Mac dropped mid-run (tunnel restart, Mac asleep): put the work back once, it
   // resumes the same session as soon as the Mac answers again.
-  const linkLost = onMac && status === 'error' && /exited with code 255|closed by remote host|Connection reset|Broken pipe/i.test(result);
+  // Code 97: the project folder could not be opened on the Mac (locked Mac, iCloud Documents not ready): retry like a dropped link.
+  const linkLost = onMac && status === 'error' && /exited with code (255|97)|closed by remote host|Connection reset|Broken pipe/i.test(result);
   if (linkLost && !String(r.prompt).startsWith('(Связь с Mac прервалась')) {
     addLog('run', `[${project.name}] связь с Mac прервалась, задача вернётся в очередь`, runId);
     setTimeout(() => {
