@@ -1133,11 +1133,137 @@ const NET = { instagram:['Instagram', 'camera'], youtube:['YouTube', 'chart'], t
 const netName = (n) => clean(D.content?.networks?.[n]) || (NET[n] || [n])[0] || 'Сеть';
 const netIc = (n) => (NET[n] || [0, 'doc'])[1];
 const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'по плану'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'не вышел'], metricool_draft:['free', 'черновик'] };
+/* ================= Маркетинг: флоу ================= */
+// The marketing conveyor from an idea to a lead in the CRM (Kai, 27.11.2026). Live: whoever runs now glows
+// and work runs along the lines to the next stage; the gate glows while posts wait for Kai's «да».
+const DAY0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// «0 11,13,15 * * *» → «в 11, 13, 15»; «30 7 * * *» → «каждый день в 07:30»; «0 10 * * 1» → «пн в 10:00».
+function cronText(c) {
+  const [m, h, dom, , dow] = String(c || '').split(/\s+/);
+  if (!h || /[*/]/.test(h) || dom !== '*') return '';
+  const hs = h.split(',');
+  const t = hs.length > 1 ? `в ${hs.join(', ')}` : `в ${hs[0].padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
+  const days = { 0:'вс', 1:'пн', 2:'вт', 3:'ср', 4:'чт', 5:'пт', 6:'сб', 7:'вс' };
+  return dow && dow !== '*' ? `${dow.split(',').map((d) => days[d] || d).join(', ')} ${t}` : hs.length > 1 ? t : `каждый день ${t}`;
+}
+const taskBy = (re) => (D.tasks || []).find((t) => t.enabled && re.test(t.name || ''));
+const sched = (re, dflt) => { const t = taskBy(re); return (t && cronText(t.cron)) || dflt; };
+const isProj = (r, name) => projMatch(r.project, name);
+// Who in the conveyor a running task belongs to.
+const FLOW_RUN = {
+  ideas:(r) => /иде[яи]|конкурент/i.test(r.prompt || ''),
+  report:(r) => /сводка по соцсетям/i.test(r.prompt || ''),
+  smm:(r) => isProj(r, 'Соцсети') && !FLOW_RUN.ideas(r) && !FLOW_RUN.report(r),
+  video:(r) => isProj(r, 'Видео'),
+  sites:(r) => isProj(r, 'Сайты') || /блог everydayagent/i.test(r.prompt || ''),
+  ads:(r) => isProj(r, 'Реклама'),
+};
+const MKT_PROJ = ['Соцсети', 'Видео', 'Сайты', 'Реклама'];
+const sinceMin = (t) => { const m = Math.max(1, Math.round((Date.now() - (toTs(t) || Date.now())) / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+const runWhat = (r) => clean(r.progress?.text || String(r.prompt || '').replace(/^⏰\s*/, '')).slice(0, 90);
+
+function flowState() {
+  const runs = running().filter((r) => r.status === 'running');
+  const runOf = (k) => runs.find(FLOW_RUN[k]);
+  const today = worklog().filter((w) => (toTs(w.at) || 0) >= DAY0() && /выложен/i.test(w.status || ''));
+  const outN = (re, proj) => today.filter((w) => re.test(w.title || '') && (!proj || projMatch(w.project, proj))).length;
+  const screens = outN(/скрин-пост|threads/i, 'Соцсети');
+  const asks = asked().filter((a) => MKT_PROJ.some((n) => projMatch(a.project, n)));
+  const leads = clients().filter((c) => /^сайт/i.test(c.source || ''));
+  const leadsToday = leads.filter((c) => (toTs(c.created_at) || 0) >= DAY0());
+  const fresh = leads.find((c) => Date.now() - (toTs(c.created_at) || 0) < 15 * 60000);
+  return {
+    runs, asks, run: Object.fromEntries(Object.keys(FLOW_RUN).map((k) => [k, runOf(k)])),
+    out: { threads: screens, linkedin: outN(/скрин-пост|linkedin/i, 'Соцсети'), insta: outN(/instagram|рилс/i), blog: outN(/блог|blog|стать/i) },
+    leads, leadsToday, fresh, gen: D.content?.generating || D.content?.ideasBusy,
+  };
+}
+// Which lines carry work right now: from the one who works to the next stage.
+const FLOW_EDGES = [['ideas', 'smm'], ['ideas', 'video'], ['ideas', 'sites'], ['report', 'smm'], ['smm', 'gate'], ['video', 'gate'], ['sites', 'blog', 'auto'], ['gate', 'threads'], ['gate', 'linkedin'], ['gate', 'insta'], ['threads', 'form'], ['linkedin', 'form'], ['insta', 'form'], ['blog', 'form'], ['ads', 'form'], ['form', 'crm']];
+function flowHot(f) {
+  const hot = [];
+  if (f.run.ideas || f.gen) hot.push(['ideas', 'smm']);
+  if (f.run.report) hot.push(['report', 'smm']);
+  if (f.run.smm || f.gen) hot.push(['smm', 'gate']);
+  if (f.run.video) hot.push(['video', 'gate']);
+  if (f.run.sites) hot.push(['sites', 'blog']);
+  if (f.run.ads) hot.push(['ads', 'form']);
+  if (f.fresh) hot.push(['form', 'crm']);
+  return hot;
+}
+function flowNode(id, ic, color, name, sub, o = {}) {
+  const r = o.run;
+  const line = r ? `<small class="fl-live">${esc(runWhat(r) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></small>` : `<small>${esc(sub)}</small>`;
+  const attrs = o.proj ? `data-proj="${esc(o.proj.id)}"` : o.ask ? `data-askopen="${esc(o.ask.id)}"` : `data-nav="${o.nav || 'marketing/smm'}"`;
+  return `<button class="fl-n ${r ? 'run' : ''} ${o.wait ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs} aria-label="${esc(name)}: ${esc(r ? `работает, ${runWhat(r)}` : sub)}">
+    <span class="fl-ava" style="--c:${color}">${I(ic, 17)}</span><span class="fl-t"><b>${esc(name)}</b>${line}</span>${o.cnt != null ? `<span class="fl-c num">${o.cnt}</span>` : ''}</button>`;
+}
+function flowHtml() {
+  const f = flowState(), pj = (n) => projByName(n);
+  const now = f.runs.filter((r) => Object.values(FLOW_RUN).some((fn) => fn(r)))[0];
+  const nextT = (D.tasks || []).filter((t) => t.enabled && t.next_run && mktTask(t)).sort((a, b) => a.next_run - b.next_run)[0];
+  const role = (r) => (TEAM.marketing || []).find((e) => projMatch(e.name, r.project))?.role || shownProj(projById(r.project_id))?.name || r.project;
+  const bar = now ? `<i class="fl-dot"></i><b>${esc(role(now))}</b><span>${esc(runWhat(now))} · ${sinceMin(now.started_at)}</span>`
+    : f.asks.length ? `<i class="fl-dot w"></i><b>Ждёт тебя</b><span>${f.asks.length} ${plural(f.asks.length, 'вопрос', 'вопроса', 'вопросов')}: ${esc(clean(f.asks[0].question || f.asks[0].title).slice(0, 80))}</span>`
+    : `<i class="fl-dot off"></i><b>Все свободны</b><span>${nextT ? `дальше: ${esc(clean(nextT.name).slice(0, 60))}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'}</span>`;
+  const col = (t, nodes) => `<div class="fl-col"><h3>${t}</h3><div class="fl-st">${nodes}</div></div>`;
+  const ask0 = f.asks[0];
+  const lead = f.leads[0];
+  return `<section class="panel fl" aria-labelledby="fl-h">
+    <div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2 id="fl-h">Как работает маркетинг</h2><div class="sub">От идеи до заявки в CRM. Горит тот, кто работает сейчас</div></div></div>
+    <div class="fl-now" role="status">${bar}</div>
+    <div class="fl-board" id="flBoard"><svg class="fl-wires" id="flWires" aria-hidden="true"></svg>
+      <div class="fl-cols">
+        ${col('Идеи', flowNode('ideas', 'bulb', '#7a63c9', 'Некит', sched(/конкурент/i, 'идеи и конкуренты'), { run: f.run.ideas, proj: pj('Мейнфрейм') }) + flowNode('report', 'chart', '#4f7bbf', 'Сводка соцсетей', sched(/сводка по соцсетям/i, 'каждое утро'), { run: f.run.report, proj: pj('Соцсети') }))}
+        ${col('Создание', flowNode('smm', 'chat', '#c9638a', 'СММщик', `посты ${sched(/скрин-пост/i, 'по плану')}`, { run: f.run.smm, proj: pj('Соцсети') }) + flowNode('video', 'film', '#c98a3a', 'Видеомонтажёр', 'ролики по заказу', { run: f.run.video, proj: pj('Видео') }) + flowNode('sites', 'globe', '#3f9e86', 'Разработчик сайтов', `статья в блог ${sched(/блог/i, 'каждый день').replace('каждый день ', '')}`, { run: f.run.sites, proj: pj('Сайты') }))}
+        ${col('Твоё «да»', `<button class="fl-n fl-gate ${f.asks.length ? 'wait' : ''}" type="button" id="fl-gate" ${ask0 ? `data-askopen="${esc(ask0.id)}"` : 'data-nav="marketing/smm"'}><span class="fl-ava" style="--c:#b8873a">${I('help', 19)}</span><span class="fl-t"><b>${f.asks.length ? `Ждёт тебя: ${f.asks.length}` : 'Ждёт тебя'}</b><small>${f.asks.length ? esc(clean(ask0.question || ask0.title).slice(0, 70)) : 'посты и ролики выходят только после твоего «да»'}</small></span>${f.asks.length ? `<span class="fl-acts">${(ask0.choices || []).slice(0, 3).map((c, i) => `<span class="${i ? '' : 'pri'}">${esc(c)}</span>`).join('')}</span>` : ''}</button>`)}
+        ${col('Выход к людям', flowNode('threads', 'chat', '#5b5b5b', 'Threads', 'вышло сегодня', { cnt: f.out.threads }) + flowNode('linkedin', 'briefcase', '#2f6fb3', 'LinkedIn', 'вышло сегодня', { cnt: f.out.linkedin }) + flowNode('insta', 'camera', '#c0517a', 'Instagram', 'рилсы сегодня', { cnt: f.out.insta }) + flowNode('blog', 'doc', '#3f9e86', 'Блог', 'статьи сегодня', { cnt: f.out.blog, proj: pj('Сайты') }) + flowNode('ads', 'target', '#d0683f', 'Таргетолог', 'реклама Meta', { run: f.run.ads, proj: pj('Реклама') }))}
+        ${col('Заявки', flowNode('form', 'inbox', '#6a5a4e', 'Форма на сайте', 'заявок сегодня', { cnt: f.leadsToday.length, nav:'crm' }) + flowNode('crm', 'clients', '#3f9e86', 'CRM', lead ? `последняя: ${clean(lead.name)}` : 'заявки с сайта попадут сюда', { cnt: f.leads.length, nav:'crm' }))}
+      </div>
+    </div>
+    <div class="fl-leg"><span><i class="g"></i>работает сейчас</span><span><i class="y"></i>ждёт твоего решения</span><span><i class="d"></i>пунктир: выходит сам</span></div>
+  </section>`;
+}
+// Lines between the cards, drawn after the section renders (they follow the real card positions).
+function drawFlow() {
+  const board = $('#flBoard'), svg = $('#flWires');
+  if (!board || !svg) return;
+  svg.innerHTML = '';
+  if (innerWidth <= 1060) return; // stacked stages: arrows between them instead of lines
+  const f = flowState(), hot = flowHot(f), b = board.getBoundingClientRect();
+  const NS = 'http://www.w3.org/2000/svg', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const [a, z, kind] of FLOW_EDGES) {
+    const e1 = $(`#fl-${a}`), e2 = $(`#fl-${z}`); if (!e1 || !e2) continue;
+    const r1 = e1.getBoundingClientRect(), r2 = e2.getBoundingClientRect();
+    let d;
+    if (Math.abs(r1.left - r2.left) < 4) { const x = r1.left + r1.width / 2 - b.left; d = `M${x},${r1.bottom - b.top} L${x},${r2.top - b.top}`; }
+    else {
+      const x1 = r1.right - b.left, y1 = r1.top + r1.height / 2 - b.top, x2 = r2.left - b.left, y2 = r2.top + r2.height / 2 - b.top, m = (x1 + x2) / 2;
+      const dip = kind === 'auto' ? Math.max(y1, y2) + 40 : null;
+      d = dip ? `M${x1},${y1} C${x1 + 60},${y1} ${x1 + 40},${dip} ${m},${dip} S${x2 - 60},${y2} ${x2},${y2}` : `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
+    }
+    const on = hot.some(([p, q]) => p === a && q === z), pid = `flw-${a}-${z}`;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d); path.id = pid; path.setAttribute('class', `fl-w ${kind || ''} ${on ? 'hot' : ''}`);
+    svg.appendChild(path);
+    if (on && !still) for (let i = 0; i < 3; i++) {
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('r', '3.5'); c.setAttribute('class', 'fl-p');
+      c.innerHTML = `<animateMotion dur="1.6s" begin="${(i * 0.53).toFixed(2)}s" repeatCount="indefinite"><mpath href="#${pid}"/></animateMotion><animate attributeName="opacity" values="0;1;1;0" dur="1.6s" begin="${(i * 0.53).toFixed(2)}s" repeatCount="indefinite"/>`;
+      svg.appendChild(c);
+    }
+  }
+  // Stacked: the arrow above a stage blinks while work flows into it.
+  document.querySelectorAll('.fl-col').forEach((c) => c.classList.toggle('flow', [...c.querySelectorAll('.fl-n')].some((n) => hot.some(([, z]) => `fl-${z}` === n.id))));
+}
+addEventListener('resize', () => { if (S.route === 'marketing') drawFlow(); });
+
 function renderMktOverview() {
   const rep = D.social?.report, nets = (rep?.networks || []).filter((n) => n.followers != null);
   const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост не посчитан' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
   const summary = need(['social'], () => (rep ? `<p style="font-size:13px;line-height:1.55;color:var(--ink-2)">${txt(rep.summary)}</p>${(rep.advice || []).length ? `<ul class="tl" style="margin-top:14px;padding-left:18px">${rep.advice.map((a) => `<li>${txt(typeof a === 'string' ? a : a.text || a.title)}</li>`).join('')}</ul>` : ''}` : emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром')));
   return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки на курс и работа ИИ` : 'Соцсети, заявки на курс и работа ИИ')}
+  ${need(['projects', 'home'], flowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
   <section class="tiles" style="--n:${Math.max(3, Math.min(5, nets.length || 4))}" aria-label="Подписчики по сетям">${netTiles}</section>
   <div class="fin-a">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Итоги недели</h2><div class="sub">${rep?.generated_at ? `собрано ${when(rep.generated_at)}` : 'Сводка по соцсетям'}</div></div></div>${summary}</section>
@@ -1886,7 +2012,7 @@ const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
-  marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', ...TEAMK] },
+  marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:[...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'Контент-план', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
@@ -1947,6 +2073,7 @@ function render({ calm = false } = {}) {
   markBusy(page);
   if (calm) sc.scrollTop = top;
   topbar();
+  if (S.route === 'marketing') requestAnimationFrame(drawFlow);
 }
 function topbar() {
   const n = asked().length, f = notifNew(), bell = $('#bell');

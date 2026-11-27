@@ -1167,3 +1167,57 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .nf-dot{width:7px;height:7px;border-radius:50%;background:#ff8a7a}
 /* The bell is on the phone too: it is the way back to every notification. */
 @media (max-width:760px){ .bell{display:grid} }
+
+/* ---------- Маркетинг: флоу (conveyor from an idea to a lead; who works now glows) ---------- */
+.fl{margin-bottom:16px}
+.fl-now{display:flex;align-items:center;gap:10px;margin:4px 0 14px;padding:9px 14px;border-radius:999px;background:var(--glass-2);border:1px solid var(--line);width:max-content;max-width:100%;font-size:12.5px}
+.fl-now b{font-weight:600;white-space:nowrap}.fl-now span{color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#9ff0c8;animation:fl-ping 1.6s infinite}
+.fl-dot.w{background:#ffd27a;animation:none}.fl-dot.off{background:rgba(255,255,255,.35);animation:none}
+.fl-board{position:relative;padding:16px 14px 20px;border-radius:22px;background:rgba(20,15,12,.28);border:1px solid var(--line)}
+.fl-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:40px}
+.fl-col h3{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:0 0 10px 4px}
+.fl-st{display:flex;flex-direction:column;justify-content:center;gap:10px;height:calc(100% - 25px)}
+.fl-n{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:10px 11px;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--ink);text-align:left;cursor:pointer;font:inherit;transition:transform .3s var(--ease),background .3s,border-color .3s}
+.fl-n:hover,.fl-n:focus-visible{transform:translateY(-2px);background:rgba(255,255,255,.12)}
+.fl-ava{flex:none;position:relative;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--c);color:#fff}
+.fl-t{flex:1;min-width:0}.fl-t b{display:block;font-size:12.5px;font-weight:600;line-height:1.25}
+.fl-t small{display:block;margin-top:2px;color:var(--ink-3);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-c{flex:none;margin-left:auto;font-size:12px;color:var(--ink-2);background:rgba(255,255,255,.12);padding:2px 8px;border-radius:999px}
+.fl-n.run{border-color:rgba(159,240,200,.55);background:rgba(159,240,200,.1)}
+.fl-n.run .fl-ava::after,.fl-n.wait .fl-ava::after{content:"";position:absolute;inset:-4px;border-radius:14px;border:2px solid #9ff0c8;animation:fl-halo 1.8s var(--ease) infinite}
+.fl-n.run .fl-live{color:#9ff0c8}
+.fl-n.wait{border-color:rgba(255,210,122,.55);background:rgba(255,210,122,.1)}
+.fl-n.wait .fl-ava::after{border-color:#ffd27a;animation-duration:2.6s}
+.fl-n.wait small{color:#ffd27a}
+.fl-gate{flex-direction:column;align-items:flex-start;gap:8px;padding:14px 13px}
+.fl-gate .fl-t{flex:none;width:100%}.fl-gate .fl-t small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fl-gate .fl-ava{width:42px;height:42px}
+.fl-acts{display:flex;flex-wrap:wrap;gap:5px}.fl-acts span{font-size:11px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.12)}
+.fl-acts span.pri{background:#fff;color:#2d241e;font-weight:600}
+.typing{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle}
+.typing i{width:4px;height:4px;border-radius:50%;background:#9ff0c8;animation:fl-dotj 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+.fl-wires{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
+.fl-w{fill:none;stroke:rgba(255,255,255,.14);stroke-width:1.5}
+.fl-w.auto{stroke-dasharray:2 5}
+.fl-w.hot{stroke:rgba(159,240,200,.55);stroke-width:2;stroke-dasharray:6 8;animation:fl-flow 1s linear infinite}
+.fl-p{fill:#9ff0c8}
+.fl-leg{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;color:var(--ink-3);font-size:11.5px}
+.fl-leg span{display:inline-flex;align-items:center;gap:6px}.fl-leg i{width:9px;height:9px;border-radius:50%}
+.fl-leg .g{background:#9ff0c8}.fl-leg .y{background:#ffd27a}.fl-leg .d{background:rgba(255,255,255,.3)}
+@keyframes fl-halo{0%{transform:scale(.92);opacity:1}100%{transform:scale(1.35);opacity:0}}
+@keyframes fl-ping{0%{box-shadow:0 0 0 0 rgba(159,240,200,.6)}100%{box-shadow:0 0 0 10px rgba(159,240,200,0)}}
+@keyframes fl-dotj{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-3px);opacity:1}}
+@keyframes fl-flow{to{stroke-dashoffset:-14}}
+@keyframes fl-blink{50%{opacity:.25}}
+@media (max-width:1060px){
+  .fl-cols{grid-template-columns:1fr;gap:28px}
+  .fl-st{height:auto}
+  .fl-col+.fl-col{position:relative}
+  .fl-col+.fl-col::before{content:"";position:absolute;left:50%;top:-22px;width:9px;height:9px;border-right:2px solid rgba(255,255,255,.35);border-bottom:2px solid rgba(255,255,255,.35);transform:translateX(-50%) rotate(45deg)}
+  .fl-col.flow::before{border-color:#9ff0c8;animation:fl-blink 1s infinite}
+  .fl-now{width:100%;border-radius:16px}
+  .fl-now span{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){.fl *,.fl *::before,.fl *::after{animation:none!important}}
