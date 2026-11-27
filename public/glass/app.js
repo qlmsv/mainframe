@@ -366,7 +366,7 @@ async function once(sel, fn) {
 
 /* ================= Data shortcuts ================= */
 const D = new Proxy({}, { get: (_, k) => S.data[k] });
-const STAGE_C = { new:'#86aaff', talk:'#f6b955', call:'#f6b955', offer:'#ad92ff', invoice:'#58d6c9', won:'#86db8f', paid:'#86db8f', lost:'#ff8d8d' };
+const STAGE_C = { new:'#86aaff', noanswer:'#ffc98a', talk:'#f6b955', call:'#f6b955', offer:'#ad92ff', invoice:'#58d6c9', won:'#86db8f', paid:'#86db8f', lost:'#ff8d8d', unfit:'#c9a7a0', wrongnum:'#e39a9a', dup:'#a9a29c' };
 const PAL = ['#86aaff', '#f6b955', '#ad92ff', '#58d6c9', '#86db8f', '#ff8d8d', '#ff9fd6', '#d8cfc8'];
 const G = ['amber', 'indigo', 'crimson', 'emerald', 'teal', 'magenta', 'blue', 'purple'];
 const HC = { amber:'#c98a1e', indigo:'#4b40d2', crimson:'#c0323f', emerald:'#3e8c1f', teal:'#138a85', magenta:'#b4287f', blue:'#2b5fd0', purple:'#6c31d2' };
@@ -377,7 +377,9 @@ function stages() {
   return list.map((s, i) => ({ ...s, name: clean(s.name) || String(s.id), c: STAGE_C[s.id] || PAL[i % PAL.length] }));
 }
 const stageOf = (id) => stages().find((s) => s.id === id) || { id, name: clean(id) || 'без этапа', c:'#d8cfc8' };
-const CLOSED = ['won', 'lost', 'paid'];
+// Closed without a payment (Kai 27.11.2026): a refusal, a lead that does not fit, a wrong number, a duplicate.
+const NEG = ['lost', 'unfit', 'wrongnum', 'dup'];
+const CLOSED = ['won', 'paid', ...NEG];
 const clients = () => D.crm?.clients || [];
 const openDeals = () => clients().filter((c) => !CLOSED.includes(c.stage));
 const SRC_IC = (s = '') => (/telegram|tg|телеграм/i.test(s) ? 'send' : /insta/i.test(s) ? 'camera' : /сайт|site|web/i.test(s) ? 'globe' : /реклам|ads/i.test(s) ? 'megaphone' : /рекоменд|друг/i.test(s) ? 'users' : 'inbox');
@@ -681,17 +683,18 @@ function dealCard(c) {
   return `<div class="dc" role="button" tabindex="0" draggable="true" data-deal="${esc(c.id)}" aria-label="Сделка ${esc(c.name)}, этап ${esc(stageOf(c.stage).name)}">
     <span class="r1"><b>${txt(c.name)}</b>${c.source ? `<span class="src" title="Источник: ${txt(c.source)}">${I(SRC_IC(c.source), 12)}<span class="vh">Источник: ${txt(c.source)}</span></span>` : ''}</span>
     ${c.company ? `<span class="prod">${txt(c.company)}</span>` : ''}
+    ${NEG.includes(c.stage) ? `<span class="st dc-why" style="color:${stageOf(c.stage).c};background:color-mix(in oklab,${stageOf(c.stage).c} 16%,transparent)">${esc(stageOf(c.stage).name)}</span>` : ''}
     <span class="sum">${c.amount ? money(Number(c.amount), c.currency || 'RUB') : '<span class="muted" style="font-size:12px;font-weight:500">сумма не указана</span>'}</span>
     ${c.next_step || c.next_at ? `<span class="nx">${I('calendar', 13)}<span class="clamp1">${txt(c.next_step || 'Следующий шаг')}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}</span></span>` : ''}
     <span class="ft">${c.contact ? `<span class="clamp1">${txt(c.contact)}</span>` : '<span class="muted">без контакта</span>'}<span class="p">${when(c.updated_at || c.created_at)}</span></span>
   </div>`;
 }
 function renderDeals() {
-  const all = clients(), open = openDeals(), won = all.filter((c) => ['won', 'paid'].includes(c.stage)), lost = all.filter((c) => c.stage === 'lost');
+  const all = clients(), open = openDeals(), won = all.filter((c) => ['won', 'paid'].includes(c.stage)), lost = all.filter((c) => NEG.includes(c.stage));
   const pipe = dealSum(open);
   const none = Boolean(D.crm) && !all.length;
   const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
-  if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => x.id !== 'lost').map((x) => esc(x.name)).join(', ')}. Некит будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
+  if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Некит будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
   const tiles = [
     tile({ lab:'В работе', ic:'layers', icr:true, val: kv(['crm'], () => num(open.length)), cap:'сделок без оплаты и отказа' }),
     tile({ lab:'Сумма воронки', ic:'wallet', icr:true, val: kv(['crm'], () => money(pipe.v, pipe.cur)), cap:'по открытым сделкам' }),
@@ -707,10 +710,11 @@ function renderDeals() {
         all.map((c) => { const s = stageOf(c.stage); return `<tr data-deal="${esc(c.id)}" tabindex="0"><td><b>${txt(c.name)}</b><small>${txt(c.company)}</small></td><td><span class="st" style="color:${s.c};background:color-mix(in oklab,${s.c} 16%,transparent)">${esc(s.name)}</span></td><td class="r"><b>${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'не указано'}</b></td><td class="hm">${txt(c.next_step)}<small>${dayWord(c.next_at)}</small></td><td class="hm">${c.source ? `<span class="who">${I(SRC_IC(c.source), 14)}${txt(c.source)}</span>` : ''}</td><td class="hm">${when(c.updated_at || c.created_at)}</td></tr>`; }).join('')
       }</tbody></table></div>`;
     }
-    return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${st.length},minmax(196px,1fr))">${st.map((s) => {
-      const ds = all.filter((c) => c.stage === s.id), sm = dealSum(ds);
-      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span></div><small>${ds.length ? money(sm.v, sm.cur) : 'пусто'}</small></div>
-      <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `<div class="empty"><span class="e-ic">${I(s.id === 'lost' ? 'check' : 'plus', 15)}</span><b>${s.id === 'lost' ? 'Отказов нет' : 'Пусто'}</b><span>${s.id === 'new' ? 'Новые заявки появятся здесь' : 'Перетащи сюда карточку'}</span></div>`}</div></section>`;
+    const cols = [...st.filter((x) => !NEG.includes(x.id)), { id:'lost', name:'Не сложилось', c:'#ff8d8d', group: NEG }];
+    return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${cols.length},minmax(196px,1fr))">${cols.map((s) => {
+      const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage)), sm = dealSum(ds);
+      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span></div><small>${s.group ? (ds.length ? NEG.map((k) => [stageOf(k).name, ds.filter((c) => c.stage === k).length]).filter(([, n]) => n).map(([nm, n]) => `${esc(nm.toLowerCase())} ${n}`).join(', ') : 'пусто') : ds.length ? money(sm.v, sm.cur) : 'пусто'}</small></div>
+      <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `<div class="empty"><span class="e-ic">${I(s.id === 'lost' ? 'check' : 'plus', 15)}</span><b>${s.id === 'lost' ? 'Пока всё в работе' : 'Пусто'}</b><span>${s.id === 'new' ? 'Новые заявки появятся здесь' : 'Перетащи сюда карточку'}</span></div>`}</div></section>`;
     }).join('')}</div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
   return `${head}${need(['crm', 'projects', 'home'], crmFlowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}<section class="tiles" data-n="4" style="--n:4">${tiles}</section>
@@ -746,8 +750,8 @@ function leadsList() {
 /* ================= Клиенты ================= */
 function renderClients() {
   const all = clients(), L = D.growth?.leads;
-  const counts = { all:all.length, work:openDeals().length, won:all.filter((c) => ['won', 'paid'].includes(c.stage)).length, lost:all.filter((c) => c.stage === 'lost').length };
-  const list = all.filter((c) => S.ui.cf === 'all' || (S.ui.cf === 'work' ? !CLOSED.includes(c.stage) : S.ui.cf === 'won' ? ['won', 'paid'].includes(c.stage) : c.stage === 'lost'));
+  const counts = { all:all.length, work:openDeals().length, won:all.filter((c) => ['won', 'paid'].includes(c.stage)).length, lost:all.filter((c) => NEG.includes(c.stage)).length };
+  const list = all.filter((c) => S.ui.cf === 'all' || (S.ui.cf === 'work' ? !CLOSED.includes(c.stage) : S.ui.cf === 'won' ? ['won', 'paid'].includes(c.stage) : NEG.includes(c.stage)));
   const f = (id, name) => `<button class="fp" type="button" data-cf="${id}" aria-pressed="${S.ui.cf === id}">${name}<span class="num">${counts[id]}</span></button>`;
   const people = L?.leads || [];
   const paid = (L?.funnel || []).find((x) => x.stage === 'paid')?.count || 0;
@@ -756,7 +760,7 @@ function renderClients() {
     const s = stageOf(c.stage), k = Math.max(0, st.findIndex((x) => x.id === c.stage));
     return `<article class="gcard g-${G[i % G.length]}" data-deal="${esc(c.id)}">
       <div class="gc-top"><span class="chip">${esc(s.name)}</span><span class="gc-ic">${I(SRC_IC(c.source), 14)}</span></div>
-      <div class="gc-vis">${ring(c.stage === 'lost' ? 0 : (k + 1) / Math.max(1, st.filter((x) => x.id !== 'lost').length) * 100, 'этап', `${k + 1}`)}</div>
+      <div class="gc-vis">${ring(NEG.includes(c.stage) ? 0 : (k + 1) / Math.max(1, st.filter((x) => !NEG.includes(x.id)).length) * 100, 'этап', `${k + 1}`)}</div>
       <div class="gc-b"><span class="chip">${c.amount ? money(Number(c.amount), c.currency || 'RUB', { short:true }) : 'без суммы'}</span><h3>${txt(c.name)}</h3><p>${txt(c.next_step || c.company) || 'Следующий шаг не задан'}</p><div class="gc-m">${txt(c.contact) || 'без контакта'} · ${when(c.updated_at || c.created_at)}</div></div>
       <button class="go" type="button" aria-label="Открыть карточку ${esc(c.name)}">${I('arrowR', 15)}</button>
     </article>`;
@@ -770,7 +774,7 @@ function renderClients() {
     ${tile({ lab:'Заявки из бота', ic:'inbox', icr:true, val: kv(['growth'], () => num(people.length)), cap: kc(['growth'], () => (L?.tests ? `тестовые не считаем: ${L.tests}` : 'заявки на курс')) })}
     ${tile({ lab:'Оплатили курс', ic:'cap', icr:true, val: kv(['growth'], () => num(paid)), cap: kc(['growth'], () => (people.length ? `${Math.round(paid / people.length * 100)}% из заявок` : 'пока без оплат')) })}
   </section>
-  ${all.length ? `<div class="filters" role="group" aria-label="Фильтр клиентов">${f('all', 'Все')}${f('work', 'В работе')}${f('won', 'Оплатили')}${f('lost', 'Отказ')}</div>` : ''}
+  ${all.length ? `<div class="filters" role="group" aria-label="Фильтр клиентов">${f('all', 'Все')}${f('work', 'В работе')}${f('won', 'Оплатили')}${f('lost', 'Не сложилось')}</div>` : ''}
   ${grid}
   <div class="sec-h" style="margin-top:18px"><h2>Заявки из бота</h2><div class="right muted" style="font-size:12px">${L?.at ? `обновлено ${when(L.at)}` : ''}</div></div>
   <div class="fin-b">
@@ -1261,7 +1265,7 @@ function crmFlowState() {
     course, courseToday: course.filter((l) => (l.createdAt || 0) >= t0),
     asks: asked().filter((a) => (TEAM.crm || []).some((e) => projMatch(a.project, e.name))),
     due: openDeals().filter((c) => c.next_at && (toTs(c.next_at) || 0) < endDay).sort((x, y) => toTs(x.next_at) - toTs(y.next_at)),
-    newD: at('new'), talk: at('talk', 'offer'), inv: at('invoice'), won: at('won', 'paid'), lost: at('lost'), moved,
+    newD: at('new'), noans: at('noanswer'), talk: at('talk', 'offer'), inv: at('invoice'), won: at('won', 'paid'), lost: at(...NEG), moved,
   };
 }
 const CRM_EDGES = [['cSite', 'cNew', 'auto over'], ['cTg', 'cSales'], ['cChats', 'cSales'], ['cMail', 'cSales'], ['cBot', 'cEva'], ['cSales', 'cGate'], ['cEva', 'cGate'], ['cSec', 'cGate'], ['cGate', 'cTalk'], ['cNew', 'cTalk'], ['cTalk', 'cInv'], ['cInv', 'cWon'], ['cTalk', 'cLost']];
@@ -1277,7 +1281,7 @@ function crmFlowHot(f) {
   if (f.moved('talk', 'offer')) hot.push(['cNew', 'cTalk']);
   if (f.moved('invoice')) hot.push(['cTalk', 'cInv']);
   if (f.moved('won', 'paid')) hot.push(['cInv', 'cWon']);
-  if (f.moved('lost')) hot.push(['cTalk', 'cLost']);
+  if (f.moved(...NEG)) hot.push(['cTalk', 'cLost']);
   return hot;
 }
 function crmFlowHtml() {
@@ -1298,12 +1302,13 @@ function crmFlowHtml() {
       flowCol('Разбирает ИИ', flowNode('cSales', 'inbox', '#c98a3a', 'Продажник', 'тихо складывает во «Входящие»', { run: f.sales, proj: pj('Входящие') })
         + flowNode('cEva', 'chat', '#c9638a', 'Ева', 'отвечает в боте курса', { run: f.eva, proj: pj('Ева') })
         + flowNode('cSec', 'calendar', '#4f7bbf', 'Секретарь', sched(/главных дела/i, 'дела и напоминания'), { run: f.sec, proj: pj('Задачи') })),
-      flowCol('Твой шаг', flowGate('cGate', f.asks, f.due.length ? `${clean(d0.name)}: ${clean(d0.next_step) || 'написать'}` : 'клиентам пишешь ты, ИИ только готовит текст', { wait: f.due.length, title: f.due.length ? `Пора написать: ${f.due.length}` : 'Твой шаг', deal: d0?.id, nav:'crm/clients' })),
+      flowCol('Твой шаг', flowGate('cGate', f.asks, f.due.length ? `${clean(d0.name)}: ${clean(d0.next_step) || 'написать'}` : 'клиентам пишешь ты, ИИ только готовит текст', { wait: f.due.length, title: f.due.length ? `Пора написать: ${f.due.length}` : 'Твой шаг', deal: d0?.id, nav:'crm/clients' })
+        + flowNode('cNoAns', 'phone', '#c98a3a', 'Не ответили', f.noans[0] ? `попробовать ещё: ${clean(f.noans[0].name)}` : 'все ответили', { cnt: f.noans.length, deal: f.noans[0]?.id, nav:'crm', wait: f.noans.length > 0 })),
       flowCol('Воронка', flowNode('cNew', 'inbox', '#86aaff', 'Новые заявки', f.newD[0] ? `последняя: ${clean(f.newD[0].name)}` : 'пусто', { cnt: f.newD.length, deal: f.newD[0]?.id, nav:'crm' })
         + flowNode('cTalk', 'phone', '#f6b955', 'Созвон и предложение', f.talk.length ? sumOf(f.talk) : 'пусто', { cnt: f.talk.length, nav:'crm', html:true })
         + flowNode('cInv', 'doc', '#ad92ff', 'Счёт выставлен', f.inv.length ? sumOf(f.inv) : 'пусто', { cnt: f.inv.length, nav:'crm', html:true })),
       flowCol('Итог', flowNode('cWon', 'check', '#3e8c1f', 'Оплачено', sumOf(f.won), { cnt: f.won.length, nav:'crm', html:true })
-        + flowNode('cLost', 'x', '#8a5a52', 'Отказ', f.lost.length ? 'можно вернуть позже' : 'пока никто', { cnt: f.lost.length, nav:'crm' })),
+        + flowNode('cLost', 'x', '#8a5a52', 'Не сложилось', f.lost.length ? NEG.map((k) => [stageOf(k).name, f.lost.filter((c) => c.stage === k).length]).filter(([, n]) => n).map(([nm, n]) => `${nm.toLowerCase()} ${n}`).join(', ') : 'пока никто', { cnt: f.lost.length, nav:'crm' })),
     ],
   });
 }

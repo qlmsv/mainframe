@@ -1221,3 +1221,6 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .fl-now span{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){.fl *,.fl *::before,.fl *::after{animation:none!important}}
+
+/* A deal card closed for a reason (or not answered) says which one. */
+.dc .dc-why{align-self:flex-start;display:inline-flex;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 0}
