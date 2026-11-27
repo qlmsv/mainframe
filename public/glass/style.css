@@ -1224,3 +1224,30 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* A deal card closed for a reason (or not answered) says which one. */
 .dc .dc-why{align-self:flex-start;display:inline-flex;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 0}
+
+/* ---------- Главная: карта команды (Kai → Некит → отделы → сотрудники) ---------- */
+.team-map{margin-top:14px;min-width:0}
+.team-map .fl{margin-bottom:0}
+.fl-ava.own{overflow:hidden}
+.fl-ava mf-spark{--s:100%;width:100%;height:100%}
+.fl-ini{font-size:15px;font-weight:700;color:#fff}
+.home-b.solo{grid-template-columns:1fr}
+.home-b.solo .cont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}
+.home-b.solo .cont > :not(.ci){grid-column:1/-1}
+@media (max-width:760px){.home-b.solo .cont{grid-template-columns:1fr}}
+/* The team tree: Kai and Некит on top, departments as columns, people under their department. */
+.fl-tree .tm-top{position:relative;z-index:2;display:flex;justify-content:center;gap:56px;margin:2px 0 46px}
+.fl-tree .tm-top .fl-n{width:min(280px,42%)}
+.fl-tree .tm-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:22px;align-items:start}
+.fl-tree .tm-col{display:flex;flex-direction:column;gap:14px}
+.fl-tree .tm-col > .fl-n:first-child{background:rgba(255,255,255,.1)}
+@media (max-width:1060px){
+  .fl-tree .tm-top{gap:12px;margin-bottom:22px}
+  .fl-tree .tm-top .fl-n{width:auto;flex:1}
+  .fl-tree .tm-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:620px){
+  .fl-tree .tm-top{flex-direction:column}
+  .fl-tree .tm-cols{grid-template-columns:minmax(0,1fr)}
+  .fl-tree .tm-col{gap:8px}
+}

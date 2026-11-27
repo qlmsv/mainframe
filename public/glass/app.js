@@ -512,6 +512,49 @@ function teamStrip(ps, label, all = true) {
 }
 const teamRow = (place) => teamStrip(() => teamOf(place), 'Кто ведёт этот раздел');
 
+/* ================= Главная: карта команды ================= */
+// The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
+// Whoever works glows and work runs along the line from Некит to him; a question for Kai turns him amber.
+const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Финансы', 'wallet', '#c98a3a'], ['other', 'Проекты и сводки', 'briefcase', '#4f7bbf']];
+function teamMapHtml() {
+  const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
+  const deptOf = (p) => teamEntry(p)?.place || 'other';
+  const runOf = (p) => running().find((r) => r.status === 'running' && (idsOf(p).includes(r.project_id) || sameName(r.project, p.name)));
+  const asks = asked();
+  const members = DEPTS.map(([k]) => all.filter((p) => deptOf(p) === k)).map((l) => l.sort((a, b) => (TEAM[deptOf(a)] || []).findIndex((e) => sameName(e.name, a.name)) - (TEAM[deptOf(b)] || []).findIndex((e) => sameName(e.name, b.name))));
+  const edges = [['tYou', 'tNekit']], hot = [];
+  const cols = [];
+  DEPTS.forEach(([k, name, ic, color], i) => {
+    const list = members[i];
+    if (!list.length) return;
+    edges.push(['tNekit', `tD${k}`, 'down']);
+    const busy = list.filter((p) => runOf(p)).length, wait = list.filter((p) => empStatus(p)[0] === 'wait').length;
+    if (busy) hot.push(['tNekit', `tD${k}`]);
+    let prev = `tD${k}`, html = flowNode(`tD${k}`, ic, color, name, busy ? `работают: ${busy} из ${list.length}` : wait ? `ждут тебя: ${wait}` : 'все свободны', { cnt: list.length, nav: k === 'other' ? 'team' : k, wait: !busy && wait > 0 });
+    // People hang under their department one after another; a working one lights the chain down to him.
+    const lit = list.findIndex((p) => runOf(p));
+    list.forEach((p, j) => {
+      const id = `tP${p.id}`, r = runOf(p), [st] = empStatus(p);
+      edges.push([prev, id]);
+      if (lit >= 0 && j <= list.map((x) => Boolean(runOf(x))).lastIndexOf(true)) hot.push([prev, id]);
+      html += flowNode(id, empIcon(p), HC[empG(p, projIndex(p))] || '#6a5a4e', empName(p), scrub(roleOf(p)), { run: r, wait: st === 'wait', proj: p });
+      prev = id;
+    });
+    cols.push(`<div class="tm-col">${html}</div>`);
+  });
+  const nkRun = nk && runOf(nk);
+  if (nkRun) hot.push(['tYou', 'tNekit']);
+  const now = running().find((r) => r.status === 'running');
+  const nextT = (D.tasks || []).filter((t) => t.enabled && t.next_run).sort((a, b) => a.next_run - b.next_run)[0];
+  return flowPanel({
+    key:'team', title:'Команда ИИ', sub:'Кто за что отвечает и кто работает прямо сейчас. Нажми на сотрудника, чтобы дать задачу',
+    edges, hot, legend:false,
+    bar: flowBar(now, (r) => empName(projById(r.project_id) || { name: r.project }), asks, nextT ? `дальше: ${clean(nextT.name).slice(0, 60)}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'),
+    body: `<div class="tm-top">${flowNode('tYou', 'users', '#7a6352', D.state?.owner || 'Кай', asks.length ? `ждут твоего решения: ${asks.length}` : 'решения за тобой', { avaHtml:`<b class="fl-ini">${esc((D.state?.owner || 'К')[0])}</b>`, wait: asks.length > 0, nav:'home?notif=1', cnt: asks.length || null })}${nk ? flowNode('tNekit', 'ai', '#c98a1e', 'Некит', 'главный помощник, раздаёт задачи', { run: nkRun, proj: nk, avaHtml:'<mf-spark size="30"></mf-spark>' }) : ''}</div>
+      <div class="tm-cols" style="--cols:${cols.length}">${cols.join('')}</div>`,
+  });
+}
+
 /* ================= Обзор ================= */
 function renderHome() {
   const f = D.finance, h = D.home;
@@ -534,16 +577,13 @@ function renderHome() {
     </section>`}
     ${todayStrip()}
   </div>
-  <div class="home-b">
+  <div class="home-b solo">
     <section class="panel cont" aria-labelledby="cont-h">
       <div class="p-h"><h2 id="cont-h">Что ИИ сделал последним</h2></div>
       ${need(['worklog'], () => { const w = worklog().slice(0, 4); return w.length ? w.map(workRow).join('') : emptyBox('history', 'Журнал пуст', 'Здесь появится то, что ИИ сделал последним'); }, skRows(3, 50))}
     </section>
-    <section aria-labelledby="team-h" style="min-width:0">
-      <div class="sec-h"><h2 id="team-h">Команда ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Вся команда ${I('chevR', 12)}</button></div></div>
-      ${teamStrip(projectsSorted, 'Команда ИИ', false)}
-    </section>
-  </div>`;
+  </div>
+  <div class="team-map">${need(['projects', 'home'], teamMapHtml, '<div class="sk" style="height:520px;border-radius:24px"></div>')}</div>`;
 }
 // «Сегодня»: today's meetings, todos due today or overdue, and deals whose next step is today, by time.
 function todayStrip() {
@@ -1210,13 +1250,13 @@ function flowBar(now, role, asks, idle) {
     : asks.length ? `<i class="fl-dot w"></i><b>Ждёт тебя</b><span>${asks.length} ${plural(asks.length, 'вопрос', 'вопроса', 'вопросов')}: ${esc(clean(asks[0].question || asks[0].title).slice(0, 80))}</span>`
     : `<i class="fl-dot off"></i><b>Все свободны</b><span>${esc(idle)}</span>`;
 }
-function flowPanel({ key, title, sub, bar, cols, edges, hot, legend }) {
+function flowPanel({ key, title, sub, bar, cols, body, edges, hot, legend }) {
   FLOWS[key] = { edges, hot };
   return `<section class="panel fl" aria-labelledby="fl-h-${key}">
     <div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2 id="fl-h-${key}">${title}</h2><div class="sub">${sub}</div></div></div>
     <div class="fl-now" role="status">${bar}</div>
-    <div class="fl-board" data-flow="${key}"><svg class="fl-wires" aria-hidden="true"></svg><div class="fl-cols" style="--cols:${cols.length}">${cols.join('')}</div></div>
-    <div class="fl-leg"><span><i class="g"></i>работает сейчас</span><span><i class="y"></i>ждёт твоего решения</span><span><i class="d"></i>${legend || 'пунктир: выходит сам'}</span></div>
+    <div class="fl-board ${body ? 'fl-tree' : ''}" data-flow="${key}"><svg class="fl-wires" aria-hidden="true"></svg>${body || `<div class="fl-cols" style="--cols:${cols.length}">${cols.join('')}</div>`}</div>
+    <div class="fl-leg"><span><i class="g"></i>работает сейчас</span><span><i class="y"></i>ждёт твоего решения</span>${legend === false ? '' : `<span><i class="d"></i>${legend || 'пунктир: выходит сам'}</span>`}</div>
   </section>`;
 }
 function flowNode(id, ic, color, name, sub, o = {}) {
@@ -1224,7 +1264,7 @@ function flowNode(id, ic, color, name, sub, o = {}) {
   const line = r ? `<small class="fl-live">${esc(runWhat(r) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></small>` : `<small>${o.html ? sub : esc(sub)}</small>`;
   const attrs = o.proj ? `data-proj="${esc(o.proj.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'marketing/smm'}"`;
   return `<button class="fl-n ${r ? 'run' : ''} ${o.wait ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs} aria-label="${esc(name)}: ${esc(r ? `работает, ${runWhat(r)}` : o.html ? sub.replace(/<[^>]+>/g, '') : sub)}">
-    <span class="fl-ava" style="--c:${color}">${I(ic, 17)}</span><span class="fl-t"><b>${esc(name)}</b>${line}</span>${o.cnt != null ? `<span class="fl-c num">${o.cnt}</span>` : ''}</button>`;
+    <span class="fl-ava ${o.avaHtml ? 'own' : ''}" style="--c:${color}">${o.avaHtml || I(ic, 17)}</span><span class="fl-t"><b>${esc(name)}</b>${line}</span>${o.cnt != null ? `<span class="fl-c num">${o.cnt}</span>` : ''}</button>`;
 }
 function flowHtml() {
   const f = flowState(), pj = (n) => projByName(n);
@@ -1335,7 +1375,8 @@ function drawFlow() {
       else {
         const x1 = r1.right - b.left, y1 = r1.top + r1.height / 2 - b.top, x2 = r2.left - b.left, y2 = r2.top + r2.height / 2 - b.top, m = (x1 + x2) / 2;
         // A line that skips columns goes over the cards (along the top edge) or under them.
-        if (kind.includes('over')) { const t = 7; d = `M${x1},${y1} C${x1 + 26},${y1} ${x1 + 18},${t} ${x1 + 52},${t} L${x2 - 52},${t} C${x2 - 18},${t} ${x2 - 26},${y2} ${x2},${y2}`; }
+        if (kind.includes('down')) { const xa = r1.left + r1.width / 2 - b.left, ya = r1.bottom - b.top, xb = r2.left + r2.width / 2 - b.left, yb = r2.top - b.top, my = (ya + yb) / 2; d = `M${xa},${ya} C${xa},${my} ${xb},${my} ${xb},${yb}`; }
+        else if (kind.includes('over')) { const t = 7; d = `M${x1},${y1} C${x1 + 26},${y1} ${x1 + 18},${t} ${x1 + 52},${t} L${x2 - 52},${t} C${x2 - 18},${t} ${x2 - 26},${y2} ${x2},${y2}`; }
         else if (kind.includes('auto')) { const dip = Math.max(y1, y2) + 40; d = `M${x1},${y1} C${x1 + 60},${y1} ${x1 + 40},${dip} ${m},${dip} S${x2 - 60},${y2} ${x2},${y2}`; }
         else d = `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
       }
@@ -2107,7 +2148,7 @@ const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo'], after:() => markInboxSeen() },
-  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
+  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
   marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:[...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
