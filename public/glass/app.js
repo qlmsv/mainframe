@@ -320,14 +320,22 @@ function ruError(msg, status) {
 }
 // Each key remembers its latest request: an older answer that arrives late never overwrites a newer one.
 const seq = {};
+// Two loads of the same key can overlap (the start of the pult and the section both ask for the inbox): only
+// the newest answer is kept, and the older call waits for it. Without the wait the section drew itself before
+// the data came and stayed on its skeleton (audit 28.11.2026, the pult opened straight on «Входящие»).
+const pend = {};
 async function load(keys) {
   keys = [...new Set(keys)];
   keys.forEach((k) => { S.busy[k] = true; });
-  await Promise.all(keys.map(async (k) => {
+  await Promise.all(keys.map((k) => {
     const n = (seq[k] = (seq[k] || 0) + 1);
-    try { const d = await api(EP[k]); if (n === seq[k]) { S.data[k] = d; delete S.err[k]; } }
-    catch (e) { if (n === seq[k] && !(e instanceof AuthError)) S.err[k] = e.message; }
-    finally { if (n === seq[k]) S.busy[k] = false; }
+    const p = (async () => {
+      try { const d = await api(EP[k]); if (n === seq[k]) { S.data[k] = d; delete S.err[k]; } }
+      catch (e) { if (n === seq[k] && !(e instanceof AuthError)) S.err[k] = e.message; }
+      finally { if (n === seq[k]) S.busy[k] = false; }
+    })().then(() => (n === seq[k] ? null : pend[k]));
+    pend[k] = p;
+    return p;
   }));
 }
 // Write, then refetch the given keys. The toast confirms only after the server said ok.
