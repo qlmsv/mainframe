@@ -61,6 +61,18 @@ export function fireTask(id, manual = false) {
 run("UPDATE tasks SET last_status = 'stopped' WHERE last_status = 'running'");
 run("DELETE FROM kv WHERE key LIKE 'task_run_%'");
 
+// A task on a fixed date («0 10 27 11 *») has done its job once it ran: without this it fires again in a year
+// (audit 28.11.2026). An hour after its run it is removed.
+const ONE_OFF = /^\S+ \S+ \d+ \d+ \*$/;
+export function dropFiredOneOffs() {
+  const gone = all("SELECT id, name, cron, last_run_at, last_status FROM tasks WHERE last_run_at IS NOT NULL")
+    .filter((t) => ONE_OFF.test(String(t.cron).trim()) && t.last_status !== 'running' && Date.now() - t.last_run_at > 3600000);
+  for (const t of gone) { run('DELETE FROM tasks WHERE id = ?', t.id); addLog('system', `Разовая задача «${t.name}» вышла и удалена`); }
+  if (gone.length) reloadTasks();
+}
+setTimeout(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 90000).unref?.();
+setInterval(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 3600000).unref?.();
+
 export function reloadTasks() {
   for (const j of jobs.values()) j.stop();
   jobs.clear();

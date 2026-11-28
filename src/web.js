@@ -7,7 +7,7 @@ import { ROOT, config } from './config.js';
 import { all, get, run, now, kvGet, addLog } from './db.js';
 import { bus } from './bus.js';
 import { startRun, stopRun, stopAll, resumeAll, isPaused, activeRuns, claudeSessions, pastMessages, requestNewSession } from './agent.js';
-import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply } from './dispatcher.js';
+import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem } from './dispatcher.js';
 import { createTask, updateTask, deleteTask, fireTask, nextRuns, validateCron } from './scheduler.js';
 import { mcpSummary } from './mcp.js';
 import { healthState } from './limits.js';
@@ -180,8 +180,18 @@ route('GET', '/api/inbox', ({ url }) => {
   // The pult feed asks for everything (quiet items too, they are most of the inbox), up to 300.
   const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit')) || 100));
   const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded')" : '';
-  return all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
+  const rows = all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
+  // lite=1 (the pult feed): 300 rows were 625 KB on every page load (audit 28.11.2026). The list gets the
+  // first 400 characters and the meta without the chat context; GET /api/inbox/:id gives the whole message.
+  if (url.searchParams.get('lite') !== '1') return rows;
+  return rows.map((i) => {
+    let meta = i.meta;
+    try { const m = JSON.parse(i.meta || '{}'); delete m.before; delete m.samples; meta = JSON.stringify(m); } catch { /* keep as is */ }
+    const text = String(i.text || '');
+    return { ...i, meta, text: text.slice(0, 400), cut: text.length > 400, draft: i.draft ? String(i.draft).slice(0, 400) : i.draft, decision: i.decision ? { action: i.decision.action, summary: i.decision.summary, auto: i.decision.auto, rule: i.decision.rule } : null };
+  });
 });
+route('GET', '/api/inbox/:id', ({ p }) => { const i = getItem(Number(p.id)); if (!i) throw new Error('Сообщение не найдено'); return { ...i, decision: i.decision ? JSON.parse(i.decision) : null }; });
 route('GET', '/api/inbox-rules', async () => (await import('./inbox-rules.js')).listRules());
 route('DELETE', '/api/inbox-rules/:id', async ({ p }) => (await import('./inbox-rules.js')).deleteRule(Number(p.id)));
 route('POST', '/api/inbox/:id/forward', async ({ p, body }) => ({ runId: await forwardItem(Number(p.id), { projectId: body.project_id, task: typeof body.task === 'string' ? body.task.trim() : undefined }) }));
