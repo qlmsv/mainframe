@@ -1214,3 +1214,11 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .cfm-a{display:flex;justify-content:flex-end;gap:8px}
 .cfm .btn.pri.danger{background:#e0675a;border-color:#e0675a;color:#fff}
 @keyframes cfmIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+
+/* ---------- The top bar stays in place while the page scrolls, set off by a line (Kai 28.11.2026) ---------- */
+.top{position:sticky;top:-14px;margin:-14px -20px 16px;padding:14px 20px 12px;background:linear-gradient(180deg,rgba(52,41,34,.82),rgba(44,35,29,.74));backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);border-bottom:1px solid rgba(255,255,255,.12);box-shadow:0 10px 24px -18px rgba(0,0,0,.6)}
+@media (max-width:760px){
+  .top{top:-10px;margin:-10px -12px 14px;padding:10px 12px 10px}
+}
+/* Under the agent's name: what it answers for. */
+.gc-b .gc-role{min-height:0;padding-right:0;font-size:12px;font-weight:500;line-height:1.35;color:rgba(255,255,255,.86);margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
