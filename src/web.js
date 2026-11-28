@@ -4,7 +4,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { ROOT, config } from './config.js';
-import { all, get, run, now, kvGet, addLog } from './db.js';
+import { all, get, run, now, kvGet, addLog, kvSet } from './db.js';
 import { bus } from './bus.js';
 import { startRun, stopRun, stopAll, resumeAll, isPaused, activeRuns, claudeSessions, pastMessages, requestNewSession } from './agent.js';
 import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem } from './dispatcher.js';
@@ -228,8 +228,27 @@ route('DELETE', '/api/projects/:id', ({ p }) => {
   const pr = get('SELECT * FROM projects WHERE id = ?', Number(p.id));
   if (pr?.is_default) throw new Error('Общий проект удалить нельзя');
   run('DELETE FROM projects WHERE id = ?', Number(p.id));
+  // Its name and role in the pult go with it.
+  const tm = kvGet('team_meta', {}); if (tm[Number(p.id)]) { delete tm[Number(p.id)]; kvSet('team_meta', tm); }
   bus.change('project');
   return { ok: true };
+});
+// What Kai calls each agent and what it answers for (the pult shows it; the project's own name stays the
+// same for the sessions and tasks that address it). kind: agent | project; archived: hidden, history kept.
+route('GET', '/api/team', () => kvGet('team_meta', {}));
+route('POST', '/api/team/:id', ({ p, body }) => {
+  const id = Number(p.id);
+  if (!get('SELECT id FROM projects WHERE id = ?', id)) throw new Error('Нет такого агента');
+  const all0 = kvGet('team_meta', {}), cur = all0[id] || {};
+  const str = (v, n) => String(v ?? '').trim().slice(0, n);
+  for (const [k, n] of [['nick', 40], ['role', 40], ['job', 120], ['place', 20], ['kind', 10]]) if (k in body) cur[k] = str(body[k], n);
+  if ('archived' in body) cur.archived = Boolean(body.archived);
+  if (cur.kind && !['agent', 'project'].includes(cur.kind)) throw new Error('Тип: агент или проект');
+  if (cur.place && !['marketing', 'crm', 'finance', 'other'].includes(cur.place)) throw new Error('Нет такого отдела');
+  all0[id] = cur;
+  kvSet('team_meta', all0);
+  bus.change('project', id);
+  return cur;
 });
 route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui' }) }));
 route('POST', '/api/projects/:id/new-session', ({ p }) => {
