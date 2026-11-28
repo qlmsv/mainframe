@@ -1914,7 +1914,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2170,22 +2170,50 @@ function askDrawer(id) {
 function projDrawer(id) {
   const p = (D.projects || []).find((x) => x.id === Number(id)); if (!p) return '';
   const g = empG(p, projIndex(p)), [k, lab] = empStatus(p);
-  const run = running().find((r) => r.project_id === p.id);
+  const run = running().find((r) => idsOf(p).includes(r.project_id) && r.status === 'running');
   const tl = S.tl[p.id], past = S.past[p.id];
-  const pastHtml = !past ? `<button class="btn sm" type="button" data-past="${esc(p.id)}" style="margin-bottom:10px">${I('history', 14)}Показать раньше</button>`
+  const pastHtml = !past ? `<button class="btn sm ms-past" type="button" data-past="${esc(p.id)}">${I('history', 14)}Показать раньше</button>`
     : past.busy ? skRows(2, 50) : past.err ? `<p class="muted" style="font-size:12px">Раньше: ${esc(past.err)}</p>`
-      : (past.items || []).length ? `<div class="sep-l">Раньше в этой сессии</div>${past.items.map((m) => bubble(m.role === 'user' ? 'me' : 'ai', m.text)).join('')}<div class="sep-l">Дальше из мейнфрейма</div>` : '<p class="muted" style="font-size:12px;margin-bottom:8px">Раньше ничего не было.</p>';
-  const hist = tl ? (tl.length ? pastHtml + tl.map(runHtml).join('') : emptyBox('history', 'Переписка пустая', 'Дай задачу ниже, и здесь появится работа'))
+      : (past.items || []).length ? `<div class="sep-l">Раньше в этой сессии</div>${past.items.map((m) => bubble(m.role === 'user' ? 'me' : 'ai', m.text)).join('')}<div class="sep-l">Дальше из мейнфрейма</div>` : '<p class="muted" style="font-size:12px;margin-bottom:8px">Раньше ничего нет</p>';
+  const hist = tl ? (tl.length ? pastHtml + tl.map(runHtml).join('') : emptyBox('history', 'Переписка пустая', 'Напиши задачу ниже, и здесь появится работа'))
     : S.tlErr[p.id] ? errBox(['tl'], S.tlErr[p.id]).replace('data-retry="tl"', `data-tl="${esc(p.id)}"`) : skRows(4, 60);
-  return `<aside class="drawer g-${g}" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero">
-      <div class="r1">${stChip(k, lab)}<button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <div style="display:flex;align-items:center;gap:12px;margin-top:18px">${empAva(p, g, 44)}<h2 id="dr-t" style="margin:0">${esc(empName(p))}</h2></div>
-      <p class="clamp2">${isNekit(p) ? 'Главный помощник. ' : ''}${txt(p.description) || 'ИИ-сотрудник'}</p>
-      ${run ? `<div class="acts">${btn('Остановить', 'stop', `data-stop="${esc(run.id)}"`)}</div>` : ''}
+  const sub = run ? `<span class="ms-live">${esc(runWhat(run) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></span>` : k === 'wait' ? '<span class="ms-wait">ждёт твоего ответа</span>' : esc(roleOf(p));
+  return `<aside class="drawer ms ms-chat g-${g}" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="ms-top">
+      ${S.drawer?.back ? `<button class="ibtn sm" type="button" data-back aria-label="Назад к чатам">${I('arrowL', 17)}</button>` : ''}
+      ${empAva(p, g, 38)}
+      <div class="ms-who"><h2 id="dr-t">${esc(empName(p))}</h2><small>${sub}</small></div>
+      ${run ? `<button class="ibtn sm" type="button" data-stop="${esc(run.id)}" aria-label="Остановить работу" title="Остановить">${I('stop', 15)}</button>` : ''}
+      <button class="ibtn sm" type="button" data-member-edit="${esc(p.id)}" aria-label="Изменить: ${esc(empName(p))}">${I('settings', 15)}</button>
+      <button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button>
     </div>
     <div class="dr-body chat" id="chatBody">${hist}</div>
-    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Задача для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="2" placeholder="Что сделать? Например: собери итоги недели"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 16)}</button></form>
+    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Сообщение для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="1" placeholder="Сообщение"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 18)}</button></form>
+  </aside>`;
+}
+// The chats: everyone Kai can write to, like a messenger. Некит on top, then who works or waits, then the rest
+// by their last work; projects below. A search box filters by name, role or the last message.
+const shortTime = (ts) => { const t = toTs(ts); if (!t) return ''; return isoDay(t) === isoDay(Date.now()) ? hm(t) : dShort(t); };
+function messDrawer() {
+  const q = String(S.ui.messQ || '').trim().toLowerCase();
+  const all = (D.projects || []).filter((p) => !isHidden(p) && !isArchived(p));
+  const rank = (p) => (isNekit(p) ? 0 : empStatus(p)[0] === 'ok' ? 1 : empStatus(p)[0] === 'wait' ? 2 : 3);
+  const sorted = all.sort((a, b) => rank(a) - rank(b) || lastAt(b) - lastAt(a));
+  const last = (p) => (p.last ? firstLine(p.last.result) || runTitle(p.last.prompt) : '');
+  const match = (p) => !q || [empName(p), roleOf(p), last(p)].some((x) => String(x || '').toLowerCase().includes(q));
+  const row = (p) => {
+    const g = empG(p, projIndex(p)), [k] = empStatus(p), run = running().find((r) => idsOf(p).includes(r.project_id) && r.status === 'running');
+    const line = run ? `<span class="ms-live">${esc(runWhat(run) || 'работает')}</span>` : k === 'wait' ? '<span class="ms-wait">ждёт твоего ответа</span>' : esc(scrub(last(p)) || roleOf(p));
+    return `<button class="ms-row ${k === 'wait' ? 'unread' : ''}" type="button" data-proj="${esc(p.id)}">${empAva(p, g, 46)}<span class="ms-rt"><span class="ms-r1"><b>${esc(empName(p))}</b><small>${shortTime(lastAt(p))}</small></span><span class="ms-r2"><span class="clamp1">${line}</span>${k === 'wait' ? '<i class="ms-dot" aria-label="ждёт ответа"></i>' : ''}</span></span></button>`;
+  };
+  const agents = sorted.filter((p) => !isProject(p) && match(p)), projs = sorted.filter((p) => isProject(p) && match(p));
+  const list = !D.projects ? skRows(6, 60) : agents.length + projs.length
+    ? `${agents.map(row).join('')}${projs.length ? `<div class="ms-sec">Проекты</div>${projs.map(row).join('')}` : ''}`
+    : `<p class="muted" style="padding:16px 4px">Никого не нашёл по «${esc(q)}»</p>`;
+  return `<aside class="drawer ms ms-list" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="ms-top"><div class="ms-who"><h2 id="dr-t">Чаты</h2><small>${all.length} ${plural(all.length, 'чат', 'чата', 'чатов')} с командой</small></div><button class="ibtn sm" type="button" data-member-new="agent" aria-label="Новый агент" title="Новый агент">${I('plus', 16)}</button><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+    <div class="ms-search"><label class="vh" for="msQ">Поиск по чатам</label><input class="inp" id="msQ" type="search" data-mess-q data-keep="mess-q" placeholder="Поиск" value="${esc(S.ui.messQ || '')}" autocomplete="off"></div>
+    <div class="dr-body ms-body">${list}</div>
   </aside>`;
 }
 const RUN_ST = { done:['ok', 'готово'], error:['bad', 'ошибка'], running:['ok', 'работает'], queued:['wait', 'в очереди'], stopped:['free', 'остановлено'] };
@@ -2219,7 +2247,8 @@ async function loadTimeline(id) {
   }
   if (S.route === 'marketing/video' && videoProj()?.id === id) render({ calm:true });
 }
-function openProject(id, focus) { id = Number(id); openDrawer({ type:'proj', id, focus }); loadTimeline(id); }
+function openProject(id, focus) { id = Number(id); S.ui.messQ = ''; openDrawer({ type:'proj', id, focus, back:{ type:'mess' } }); loadTimeline(id); }
+function openChats() { S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row' }); if (!D.projects) load(['projects', 'home', 'team', 'state']).then(() => { if (S.drawer?.type === 'mess') renderDrawer(); }); }
 
 /* ================= Render ================= */
 // The four places, in order, plus the pages from the avatar menu («Ещё» on the phone).
@@ -2306,6 +2335,7 @@ function render({ calm = false } = {}) {
   if (document.querySelector('.fl-board')) requestAnimationFrame(drawFlow);
 }
 function topbar() {
+  $('#nkFab')?.classList.toggle('has', asked().length > 0);
   const n = asked().length, f = notifNew(), bell = $('#bell');
   bell.classList.toggle('has', n + f > 0);
   const why = [n ? `${n} ${plural(n, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : '', f ? `новых ${f}` : ''].filter(Boolean).join(', ');
@@ -2424,7 +2454,7 @@ function onEvent(e) {
   clearTimeout(evTimer);
   evTimer = setTimeout(async () => {
     // Only what the open section (and an open drawer) shows is refetched.
-    const DR = { notif:['notif', 'home'], wa:['wa'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], todo:['todos'], day:['agenda', 'crm', 'todos', 'content', 'tasks'], item:['agenda', 'tasks'] };
+    const DR = { mess:['projects', 'home', 'state'], notif:['notif', 'home'], wa:['wa'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], todo:['todos'], day:['agenda', 'crm', 'todos', 'content', 'tasks'], item:['agenda', 'tasks'] };
     const dr = DR[S.drawer?.type] || [];
     const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll' || k === 'notif'); evKeys.clear();
     const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null;
@@ -2757,6 +2787,9 @@ document.addEventListener('change', (e) => {
   once(`[data-todo="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}/done`, { method:'POST' }), 'Готово', [], () => { S.gone.add(`t${id}`); setTimeout(() => render({ calm:true }), 350); }))
     .then((ok) => { if (!ok) { const live = document.querySelector(`.cb[data-todo="${CSS.escape(id)}"]`); if (live) { live.checked = false; live.closest('.task')?.classList.remove('done'); } } });
 });
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-mess-q]')) { S.ui.messQ = e.target.value; if (S.drawer?.type === 'mess') renderDrawer(); }
+});
 document.addEventListener('submit', async (e) => {
   const f = e.target.closest('form[data-form]'); if (!f) return;
   e.preventDefault();
@@ -2911,13 +2944,9 @@ window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || '
 // Kai 27.11.2026: «пусть Некит всегда будет доступен на любом экране». The button opens his chat over any page.
 function nekitFab() {
   const b = $('#nkFab'); if (!b) return;
-  b.innerHTML = `<span class="nk-ava" aria-hidden="true"><mf-spark size="30"></mf-spark></span><span class="nk-l">Некит</span>`;
-  b.addEventListener('click', async () => {
-    if (!D.projects) await load(['projects', 'state']);
-    const nk = nekit();
-    if (!nk) return toast('Некит пока недоступен', true);
-    openProject(nk.id, '#pmsg');
-  });
+  b.innerHTML = `<span class="nk-ava" aria-hidden="true"><mf-spark size="30"></mf-spark></span><span class="nk-l">Чаты</span><i class="nk-dot" aria-hidden="true"></i>`;
+  b.setAttribute('aria-label', 'Чаты с командой');
+  b.addEventListener('click', () => openChats());
 }
 // The floating tooltip for charts: hover on a computer, a tap on a phone.
 const ftip = document.createElement('div');
@@ -2956,6 +2985,19 @@ function fitIOSApp() {
 }
 fitIOSApp();
 addEventListener('resize', fitIOSApp);
+// When the on-screen keyboard opens, the visible part of the screen (visualViewport) gets shorter while the
+// page does not (iOS). The window is then sized and placed to that part: the input stays right above the keys.
+function fitKeyboard() {
+  const vv = window.visualViewport; if (!vv) return;
+  const root = document.documentElement, full = root.clientHeight;
+  const open = innerWidth <= 760 && full - vv.height > 120;
+  root.classList.toggle('kb-open', open);
+  if (open) { root.style.setProperty('--vv-h', `${vv.height}px`); root.style.setProperty('--vv-top', `${vv.offsetTop}px`); }
+  const c = open ? $('#chatBody') : null; if (c && document.activeElement?.id === 'pmsg') c.scrollTop = c.scrollHeight;
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
+addEventListener('focusout', () => setTimeout(fitKeyboard, 120));
 addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
 buildNav();
 nekitFab();

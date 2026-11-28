@@ -1259,3 +1259,41 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ed-err{color:#ffb3a8;font-size:12.5px;min-height:1em;margin:4px 0 0}
 .dr-foot .ed-del{margin-left:auto}
 .st-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
+
+/* ---------- Чаты: a messenger over any page ---------- */
+.drawer.ms{display:flex;flex-direction:column;padding:0}
+.ms-top{flex:none;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.04)}
+.ms-who{flex:1;min-width:0;display:flex;flex-direction:column}
+.ms-who h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-who small{font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-live{color:#9ff0c8}.ms-wait{color:#ffd27a}
+.ms-search{flex:none;padding:10px 12px 4px}
+.ms-search .inp{height:40px;border-radius:12px}
+.ms-body{flex:1;overflow-y:auto;padding:4px 6px 12px}
+.ms-row{display:flex;align-items:center;gap:12px;width:100%;padding:9px 8px;border:0;border-radius:14px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .15s}
+.ms-row:hover,.ms-row:focus-visible{background:rgba(255,255,255,.08)}
+.ms-rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.07)}
+.ms-row:last-child .ms-rt{border-bottom:0}
+.ms-r1{display:flex;align-items:baseline;gap:8px}
+.ms-r1 b{flex:1;min-width:0;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-r1 small{flex:none;font-size:11.5px;color:var(--ink-3)}
+.ms-r2{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-3)}
+.ms-r2 .clamp1{flex:1;min-width:0}
+.ms-row.unread .ms-r1 b{color:#fff}
+.ms-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#ffd27a}
+.ms-sec{margin:14px 8px 4px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.ms-chat .dr-body.chat{flex:1;overflow-y:auto;padding:12px 14px}
+.ms-chat .dr-send{padding:8px 10px calc(10px + var(--safe-b,0px))}
+.ms-chat .dr-send .inp{min-height:42px}
+.ms-past{margin-bottom:10px}
+.nk-fab{position:fixed}
+.nk-dot{position:absolute;top:6px;left:38px;width:11px;height:11px;border-radius:50%;background:#ffd27a;box-shadow:0 0 0 2px rgba(98,64,15,.9);display:none}
+.nk-fab.has .nk-dot{display:block}
+
+/* ---------- Phone keyboard open: the window fills only the visible part, the input sits on the keys ---------- */
+@media (max-width:760px){
+  .kb-open .win{top:calc(var(--vv-top,0px) + 4px)!important;bottom:auto!important;height:calc(var(--vv-h,100dvh) - 8px)!important}
+  .kb-open .tabbar,.kb-open .nk-fab{display:none!important}
+  .kb-open .drawer{border-radius:20px}
+  .kb-open .ms-chat .dr-send{padding-bottom:8px}
+}
