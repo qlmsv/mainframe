@@ -148,7 +148,11 @@ function baseOptions({ cwd, abortController, runId, tools = { mac: true, connect
   // claude.ai connectors (Notion, Trello, Gmail...) take seconds to connect: off unless named.
   // Another model provider (MODEL_PROVIDER): its address and key go into the session's environment.
   const env = sessionEnv(tools.connectors ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' });
-  options.env = { ...(env || process.env), CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: STALL_MS };
+  // CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS is the real cut: after the answer Claude Code waits for background
+  // work 10 minutes (600000) and then stops it («stopped after reaching its background time limit»), which the
+  // agent sees as «The user doesn't want to take this action». Audit 28.11.2026: cuts went on at 10 min with the
+  // stall watch already at 4 hours. Both are 4 hours now.
+  options.env = { ...(env || process.env), CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS: STALL_MS, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: STALL_MS };
   return options;
 }
 
