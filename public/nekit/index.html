@@ -37,7 +37,7 @@ body {
 svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 /* backdrop: a night bay, the cat's warm light on the water */
-.sky { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+.sky { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
   background:
     radial-gradient(60% 45% at 78% 18%, rgba(243, 146, 86, .16), transparent 70%),
     radial-gradient(55% 40% at 12% 85%, rgba(143, 211, 197, .10), transparent 70%),
@@ -50,7 +50,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 @keyframes water { to { transform: translateX(4%) translateY(-6px); } }
 
 /* deck */
-.deck { position: relative; z-index: 1; height: 100vh; height: 100dvh; }
+.deck { position: relative; z-index: 1; height: 100vh; height: 100dvh; overflow: hidden; }
 .slide {
   position: absolute; inset: 0; padding: max(22px, env(safe-area-inset-top)) var(--pad) calc(var(--bar-h) + env(safe-area-inset-bottom) + 10px);
   display: grid; grid-template-rows: auto auto; gap: clamp(14px, 2.4vh, 26px); align-content: start; align-content: safe center;
@@ -391,7 +391,7 @@ body.paused .btn-r .pl, body.static .btn-r .pl { display: block; }
   <section class="slide" data-d="11" aria-label="Сайты">
     <div class="copy">
       <h2>Правлю и выкладываю сайты</h2>
-      <p>Меняю тексты и дизайн, проверяю на телефоне и компьютере, выкладываю сам. <b>28 ноября</b> выложил 10 вариантов главной страницы и запустил A/B-тест: посетители видят разные варианты, а мы смотрим, какой приносит больше заявок.</p>
+      <p>Меняю тексты и дизайн, проверяю на телефоне и компьютере, выкладываю сам. <b>28 ноября</b> выложил 10 вариантов главной страницы и запустил A/B-тест: посетители видят разные варианты, а мы смотрим, какой приносит больше заявок.</p>
     </div>
     <div class="visual">
       <div class="col">
@@ -455,7 +455,7 @@ body.paused .btn-r .pl, body.static .btn-r .pl { display: block; }
   <section class="slide" data-d="10" aria-label="Память">
     <div class="copy">
       <h2>Помню, что решили</h2>
-      <p>Запоминаю решения, правила и людей. Кай не объясняет дважды. Сейчас в памяти <b><span class="cnt" data-to="231" data-at="400:count">231</span> заметка</b>, а тест из 50 вопросов о прошлых решениях я прохожу на 50 из 50.</p>
+      <p>Запоминаю решения, правила и людей. Кай не объясняет дважды. Сейчас в памяти <b><span class="cnt" data-to="231" data-at="400:count">231</span> заметка</b>, а тест из 50 вопросов о прошлых решениях я прохожу на 50 из 50.</p>
     </div>
     <div class="visual">
       <div class="mem" id="mem">
@@ -495,7 +495,7 @@ body.paused .btn-r .pl, body.static .btn-r .pl { display: block; }
   <section class="slide" data-d="11" aria-label="Отдел и цифры">
     <div class="copy">
       <h2>Целый отдел в одном помощнике</h2>
-      <p>У каждого направления свой проект. Дела не путаются и идут одновременно. Цифры с 8 по 30 ноября.</p>
+      <p>У каждого направления свой проект. Дела не путаются и идут одновременно. Цифры с 8 по 30 ноября.</p>
     </div>
     <div class="visual">
       <div class="stack">
@@ -532,7 +532,7 @@ body.paused .btn-r .pl, body.static .btn-r .pl { display: block; }
         <div class="cta st" data-at="4000:in">
           <mf-spark id="ctaCat" size="64" state="waiting" aria-label="Котик Некит"></mf-spark>
           <h3>Хотите такого же помощника?</h3>
-          <p>Бесплатный созвон с Каем на 30 минут: разберём, что помощник возьмёт на себя у вас.</p>
+          <p>Бесплатный созвон с Каем на 30 минут: разберём, что помощник возьмёт на себя у вас.</p>
           <a class="go-btn" href="https://everydayagent.app" target="_blank" rel="noopener">Записаться на созвон <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         </div>
       </div>

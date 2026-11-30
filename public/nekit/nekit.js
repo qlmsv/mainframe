@@ -194,7 +194,7 @@
     ticks.forEach((t, k) => { t.className = k < i ? 'done' : ''; t.removeAttribute('aria-current'); });
     void ticks[i].offsetWidth;
     ticks[i].style.setProperty('--d', `${d}ms`);
-    ticks[i].className = 'now';
+    ticks[i].className = i === N - 1 ? 'done' : 'now';
     ticks[i].setAttribute('aria-current', 'step');
     countEl.textContent = `${i + 1} из ${N}`;
     btnPrev.disabled = i === 0;
