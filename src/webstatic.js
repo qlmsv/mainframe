@@ -6,7 +6,8 @@ import path from 'node:path';
 export const PUBLIC_FILES = new Set(['/', '/index.html', '/spark.js', '/icon.svg', '/icon-32.png', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest', '/sw.js', '/icon-96.png', '/icon-maskable-192.png', '/icon-maskable-512.png']);
 // /glass/ is the dashboard shell (its data, like /app.js's, needs the token).
 // /promo/ is the public page strangers see at / instead of the dashboard.
-export const PUBLIC_DIRS = ['/setup/', '/me/', '/tour/', '/promo/', '/glass/'];
+// /nekit/ is the assistant's self-presentation (30.11.2026), real numbers, no private data.
+export const PUBLIC_DIRS = ['/setup/', '/me/', '/tour/', '/promo/', '/glass/', '/nekit/'];
 export function staticPublic(pathname) {
   const p = path.posix.normalize(decodeURIComponent(String(pathname || '/')));
   if (p.includes('..')) return false;

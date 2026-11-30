@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { staticPublic } from '../src/webstatic.js';
 
 test('the dashboard shell and showcase pages are public', () => {
-  for (const p of ['/', '/index.html', '/glass/', '/glass/app.js', '/glass/style.css', '/promo/', '/spark.js', '/icon.svg', '/manifest.webmanifest', '/me/', '/me', '/me/me.js', '/tour/', '/setup/', '/setup/setup.js']) {
+  for (const p of ['/', '/index.html', '/glass/', '/glass/app.js', '/glass/style.css', '/promo/', '/spark.js', '/icon.svg', '/manifest.webmanifest', '/me/', '/me', '/me/me.js', '/tour/', '/setup/', '/setup/setup.js', '/nekit/', '/nekit/nekit.js']) {
     assert.equal(staticPublic(p), true, p);
   }
 });
