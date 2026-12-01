@@ -1,27 +1,28 @@
-// Пульт «стекло»: Kai's dashboard on live mainframe data.
+// Пульт «стекло»: the owner's dashboard on live mainframe data.
 // One vanilla module, no build step. Sections render to strings from S.data; a live event stream
 // refetches only what the open section needs and re-renders it quietly (scroll and inputs kept).
 
 /* ================= Team: which AI employee leads which place =================
    Every project from /api/projects is an AI employee. Projects are matched by name (case does not
-   matter). A project that is not listed here lives on Главная only. Edit freely. */
-// name: the project in the mainframe; nick: what Kai calls the agent; role and job: the line under the name
-// (Kai 28.11.2026: «всем агентам нужны имена, а подзаголовок должен показывать, за что ответственен»).
-const TEAM = {
+   matter). A project that is not listed here lives on Главная only. These are neutral defaults:
+   names and roles are edited in the pult (kv team_meta), and an owner who wants other presets puts
+   /glass/presets.js in personal/public/ (it sets window.MF_PRESETS = { team, projects, hidden }). */
+// name: the project in the mainframe; nick: what the owner calls the agent; role and job: the line under the name.
+const PRESETS = window.MF_PRESETS || {};
+const TEAM = PRESETS.team || {
   marketing: [
     { name:'Соцсети', nick:'Лиза', role:'СММщик', job:'посты в Threads, LinkedIn и Instagram' },
     { name:'Видео', nick:'Марк', role:'Видеомонтажёр', job:'рилсы и рекламные ролики, на Mac' },
     { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Meta и заявки с неё' },
-    { name:'Сайты', nick:'Артём', role:'Разработчик', job:'everydayagent.app, курс и блог' },
+    { name:'Сайты', nick:'Артём', role:'Разработчик', job:'сайт и блог' },
   ],
   crm: [
     { name:'Входящие', nick:'Макс', role:'Продажник', job:'заявки и переписка с клиентами' },
     { name:'Задачи', nick:'Аня', role:'Секретарь', job:'дела, календарь и 3 главных дела утром' },
-    { name:'Ева', nick:'Ева', role:'Бот Everyday Agent', job:'отвечает клиентам бизнеса' },
   ],
   finance: [
     { name:'Деньги', nick:'Вера', role:'Бухгалтер', job:'траты, доходы и счета' },
-    { name:'Трейдинг', nick:'Лев', role:'Трейдер', job:'крипто-бот на Bybit' },
+    { name:'Трейдинг', nick:'Лев', role:'Трейдер', job:'торговый бот' },
   ],
   other: [
     { name:'Сводки', nick:'Соня', role:'Аналитик', job:'утренняя и вечерняя сводка' },
@@ -29,14 +30,12 @@ const TEAM = {
 };
 const NEKIT_JOB = 'Главный помощник: задачи из бота, расписание и память';
 const DEPT_NAMES = { marketing:'Маркетинг', crm:'Продажи', finance:'Финансы', other:'Аналитика и другое' };
-// Projects are work, not employees: they live in «Проекты» (Kai 28.11.2026: «убери из команды проекты»).
-const PROJECTS = [
-  { name:'Весь проект', title:'VERDEECT', about:'SaaS для компаний: чат с ИИ, нейросотрудники, Диск, биллинг' },
+// Projects are work, not employees: they live in «Проекты».
+const PROJECTS = PRESETS.projects || [
   { name:'mainframe', title:'Мейнфрейм', about:'Код самого мейнфрейма, бота и пульта' },
-  { name:'Структура курсов B2C и B2B', title:'Структура курсов', about:'Курсы B2C и B2B, архив' },
 ];
 // «Мейнфрейм» runs Некит's scheduled tasks: its work shows under Некит.
-const HIDDEN = ['Мейнфрейм'];
+const HIDDEN = PRESETS.hidden || ['Мейнфрейм'];
 // The project that makes videos from the «Видео» form.
 const VIDEO_PROJECT = 'Видео';
 
@@ -111,6 +110,8 @@ const I = (n, s = 18) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0
 
 /* ================= Text helpers ================= */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+// The pult's own address: PUBLIC_URL from the server, else the address it is open at.
+const pultUrl = () => D.state?.publicUrl || location.origin;
 const $ = (sel, root = document) => root.querySelector(sel);
 const NB = ' ';
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many; };
@@ -397,7 +398,7 @@ function stages() {
   return list.map((s, i) => ({ ...s, name: clean(s.name) || String(s.id), c: STAGE_C[s.id] || PAL[i % PAL.length] }));
 }
 const stageOf = (id) => stages().find((s) => s.id === id) || { id, name: clean(id) || 'без этапа', c:'#d8cfc8' };
-// Closed without a payment (Kai 27.11.2026): a refusal, a lead that does not fit, a wrong number, a duplicate.
+// Closed without a payment: a refusal, a lead that does not fit, a wrong number, a duplicate.
 // Filled from the stages' kinds (stages()); the defaults hold until the CRM loads.
 const NEG = ['lost', 'expensive', 'unfit', 'wrongnum', 'dup'];
 const CLOSED = ['won', 'paid', ...NEG];
@@ -416,7 +417,7 @@ function dealSum(list) {
 const nekit = () => { const ps = D.projects || []; return ps.find((p) => p.name === 'Главная сессия') || ps.find((p) => p.is_default); };
 const isNekit = (p) => nekit()?.id === p.id;
 const isHidden = (p) => HIDDEN.some((h) => sameName(h, p?.name));
-// Kai's edits (kv team_meta on the server) win over the defaults above.
+// The owner's edits (kv team_meta on the server) win over the defaults above.
 const teamMeta = (p) => (p && D.team?.[p.id]) || {};
 const kindOf = (p) => teamMeta(p).kind || (PROJECTS.some((x) => sameName(x.name, p?.name)) ? 'project' : 'agent');
 const isProject = (p) => kindOf(p) === 'project';
@@ -540,8 +541,8 @@ function teamStrip(ps, label, all = true) {
 const teamRow = (place) => teamStrip(() => teamOf(place), 'Кто ведёт этот раздел');
 
 /* ================= Главная: карта команды ================= */
-// The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
-// Whoever works glows and work runs along the line from Некит to him; a question for Kai turns him amber.
+// The team as a tree: the owner → Некит → departments → employees.
+// Whoever works glows and work runs along the line from Некит to him; a question for the owner turns him amber.
 const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Финансы', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
 function teamMapHtml() {
   const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
@@ -577,7 +578,7 @@ function teamMapHtml() {
     key:'team', title:'Команда ИИ', sub:'Кто за что отвечает и кто работает прямо сейчас. Нажми на сотрудника, чтобы дать задачу',
     edges, hot, legend:false,
     bar: flowBar(now, (r) => empName(projById(r.project_id) || { name: r.project }), asks, nextT ? `дальше: ${clean(nextT.name).slice(0, 60)}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'),
-    body: `<div class="tm-top">${flowNode('tYou', 'users', '#7a6352', D.state?.owner || 'Кай', asks.length ? `ждут твоего решения: ${asks.length}` : 'решения за тобой', { avaHtml:`<b class="fl-ini">${esc((D.state?.owner || 'К')[0])}</b>`, wait: asks.length > 0, nav:'home?notif=1' })}${nk ? flowNode('tNekit', 'ai', '#c98a1e', empName(nk), NEKIT_JOB.replace(/^Главный помощник: /, 'главный: '), { run: nkRun, proj: nk, avaHtml:'<mf-spark size="30"></mf-spark>' }) : ''}</div>
+    body: `<div class="tm-top">${flowNode('tYou', 'users', '#7a6352', D.state?.owner || 'Владелец', asks.length ? `ждут твоего решения: ${asks.length}` : 'решения за тобой', { avaHtml:`<b class="fl-ini">${esc((D.state?.owner || 'В')[0])}</b>`, wait: asks.length > 0, nav:'home?notif=1' })}${nk ? flowNode('tNekit', 'ai', '#c98a1e', empName(nk), NEKIT_JOB.replace(/^Главный помощник: /, 'главный: '), { run: nkRun, proj: nk, avaHtml:'<mf-spark size="30"></mf-spark>' }) : ''}</div>
       <div class="tm-cols" style="--cols:${cols.length}">${cols.join('')}</div>`,
   });
 }
@@ -932,7 +933,7 @@ function renderAI() {
 }
 
 /* ================= Проекты ================= */
-// Projects are long work with its own folder and history (VERDEECT, the mainframe's code).
+// Projects are long work with its own folder and history (a product, the mainframe's code).
 function renderProjects() {
   const ps = (D.projects || []).filter((p) => isProject(p) && !isArchived(p)).sort((a, b) => lastAt(b) - lastAt(a));
   return `${ph('Проекты', D.projects ? `${ps.length} ${plural(ps.length, 'проект', 'проекта', 'проектов')} · у каждого своя папка и история` : 'Проекты', btn('Новый проект', 'plus', 'data-member-new="project"', true))}
@@ -957,7 +958,7 @@ function renderMemory() {
     ${tile({ lab:'Записей в поиске', ic:'layers', icr:true, val: kv(['memory'], () => num(m.stats?.total)), cap:'сессии, чаты, письма' })}
     ${tile({ lab:'Сообщений Telegram', ic:'send', icr:true, val: kv(['memory'], () => num(m.stats?.tgMessages)), cap: kc(['memory'], () => `из ${Number(m.stats?.tgChats) || 0} чатов`) })}
   </section>
-  <form class="addbar" data-form="recall" role="search"><label class="vh" for="recallQ">Поиск по памяти и истории</label><input class="inp" id="recallQ" name="q" data-keep="recall-q" placeholder="Найти в памяти и переписке, например: цена курса" autocomplete="off" maxlength="200"><button class="btn pri" type="submit">${I('search', 15)}Найти</button></form>
+  <form class="addbar" data-form="recall" role="search"><label class="vh" for="recallQ">Поиск по памяти и истории</label><input class="inp" id="recallQ" name="q" data-keep="recall-q" placeholder="Найти в памяти и переписке, например: условия договора" autocomplete="off" maxlength="200"><button class="btn pri" type="submit">${I('search', 15)}Найти</button></form>
   ${recall}
   ${m ? `<div class="filters" role="group" aria-label="Тип заметок">${f('all', 'Все')}${Object.entries(types).map(([k, v]) => f(k, clean(v))).join('')}</div>` : ''}
   <section class="panel">${need(['memory'], () => (list.length ? `<div class="scrollbox" style="max-height:none">${list.slice(0, S.ui.notes).map((n) => `<button class="lrow ci" type="button" data-note="${esc(n.name)}" style="border-radius:0"><span class="p-ic" style="width:30px;height:30px">${I(n.type === 'feedback' ? 'check' : n.type === 'people' ? 'users' : n.type === 'project' ? 'briefcase' : n.type === 'reference' ? 'link' : 'brain', 13)}</span><span class="grow"><b>${txt(n.title || n.name)}</b><small>${txt(n.description)}</small></span>${n.always ? '<span class="chip gl hm">всегда</span>' : ''}<small class="muted" style="white-space:nowrap">${n.updated ? dayWord(n.updated) : ''}</small></button>`).join('')}</div>${list.length > S.ui.notes ? `<button class="btn sm gap" type="button" data-act="more-notes">Показать ещё ${Math.min(30, list.length - S.ui.notes)}</button>` : ''}` : emptyBox('brain', 'Заметок нет', 'Некит сам запоминает важное из разговоров')), skRows(6, 50))}</section>`;
@@ -975,7 +976,7 @@ const AUTO_MAIL = /(^|[._+-])(no-?reply|do-?not-?reply|notifications?|notify|mai
 const metaOf = (i) => { try { return typeof i.meta === 'string' ? JSON.parse(i.meta || '{}') : i.meta || {}; } catch { return {}; } };
 const isPromo = (i) => i.source === 'mail' && AUTO_MAIL.test(String(metaOf(i).email || ''));
 const inbAll = () => (Array.isArray(D.inboxAll) ? D.inboxAll : []).filter((i) => !S.gone.has(`i${i.id}`));
-// New since Kai last opened Входящие (kept per device): the counter on the pill and the phone icon.
+// New since the owner last opened Входящие (kept per device): the counter on the pill and the phone icon.
 const seenAt = () => Number(LS.get('mf_inbox_seen')) || 0;
 function markInboxSeen() { const top = inbAll()[0]; if (top) LS.set('mf_inbox_seen', String(top.created_at)); inboxBadge(); }
 function inboxNew() { const t = seenAt(); return inbAll().filter((i) => i.created_at > t && !isPromo(i)).length; }
@@ -1031,7 +1032,7 @@ function renderInbox() {
   <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
   <section class="panel inb-panel">${feed}</section>`;
 }
-// WhatsApp pairing: the mainframe becomes a linked device of Kai's WhatsApp, like WhatsApp Web.
+// WhatsApp pairing: the mainframe becomes a linked device of the owner's WhatsApp, like WhatsApp Web.
 let waPoll = null;
 function waDrawer() {
   const w = D.wa || { state:'off' };
@@ -1060,7 +1061,7 @@ function waWatch() {
   }, 3000);
 }
 
-// One message in full: the chat around it (Telegram), a reply in Kai's name, a draft from the AI.
+// One message in full: the chat around it (Telegram), a reply in the owner's name, a draft from the AI.
 function msgDrawer(id) {
   const i = inbAll().find((x) => String(x.id) === String(id)) || (Array.isArray(D.inbox) ? D.inbox : []).find((x) => String(x.id) === String(id)); if (!i) return '';
   const m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'], [k, lab] = INB_ST[i.status] || ['', ''];
@@ -1104,8 +1105,8 @@ const netName = (n) => clean(D.content?.networks?.[n]) || (NET[n] || [n])[0] || 
 const netIc = (n) => (NET[n] || [0, 'doc'])[1];
 const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'по плану'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'не вышел'], metricool_draft:['free', 'черновик'] };
 /* ================= Маркетинг: флоу ================= */
-// The marketing conveyor from an idea to a lead in the CRM (Kai, 27.11.2026). Live: whoever runs now glows
-// and work runs along the lines to the next stage; the gate glows while posts wait for Kai's «да».
+// The marketing conveyor from an idea to a lead in the CRM. Live: whoever runs now glows
+// and work runs along the lines to the next stage; the gate glows while posts wait for the owner's «да».
 const DAY0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 // «0 11,13,15 * * *» → «в 11, 13, 15»; «30 7 * * *» → «каждый день в 07:30»; «0 10 * * 1» → «пн в 10:00».
 function cronText(c) {
@@ -1125,7 +1126,7 @@ const FLOW_RUN = {
   report:(r) => /сводка по соцсетям/i.test(r.prompt || ''),
   smm:(r) => isProj(r, 'Соцсети') && !FLOW_RUN.ideas(r) && !FLOW_RUN.report(r),
   video:(r) => isProj(r, 'Видео'),
-  sites:(r) => isProj(r, 'Сайты') || /блог everydayagent/i.test(r.prompt || ''),
+  sites:(r) => isProj(r, 'Сайты') || /(^|[^\p{L}])блог/iu.test(r.prompt || ''),
   ads:(r) => isProj(r, 'Реклама'),
 };
 const MKT_PROJ = ['Соцсети', 'Видео', 'Сайты', 'Реклама'];
@@ -1170,7 +1171,7 @@ function flowGate(id, asks, idle, o = {}) {
   const attrs = a ? `data-askopen="${esc(a.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'home'}"`;
   return `<button class="fl-n fl-gate ${on ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs}><span class="fl-ava" style="--c:#b8873a">${I('help', 19)}</span><span class="fl-t"><b>${asks.length ? `Ждёт тебя: ${asks.length}` : o.title || 'Ждёт тебя'}</b><small>${a ? esc(clean(a.question || a.title).slice(0, 70)) : esc(idle)}</small></span>${a ? `<span class="fl-acts">${(a.choices || []).slice(0, 3).map((c, i) => `<span class="${i ? '' : 'pri'}">${esc(c)}</span>`).join('')}</span>` : ''}</button>`;
 }
-// The line above the board: who works now, else what waits for Kai, else when the next task runs.
+// The line above the board: who works now, else what waits for the owner, else when the next task runs.
 function flowBar(now, role, asks, idle) {
   return now ? `<i class="fl-dot"></i><b>${esc(role(now))}</b><span>${esc(runWhat(now))} · ${sinceMin(now.started_at)}</span>`
     : asks.length ? `<i class="fl-dot w"></i><b>Ждёт тебя</b><span>${asks.length} ${plural(asks.length, 'вопрос', 'вопроса', 'вопросов')}: ${esc(clean(asks[0].question || asks[0].title).slice(0, 80))}</span>`
@@ -1212,7 +1213,7 @@ function flowHtml() {
 }
 
 /* ================= CRM: флоу ================= */
-// Where people come from, who of the AI sorts them, what waits for Kai, and how deals move to a payment.
+// Where people come from, who of the AI sorts them, what waits for the owner, and how deals move to a payment.
 function crmFlowState() {
   const runs = running().filter((r) => r.status === 'running');
   const runOf = (n) => runs.find((r) => isProj(r, n));
@@ -1499,7 +1500,7 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.nav) {
 const step = (n, html) => `<li class="ps-step"><span class="ps-n num">${n}</span><span>${html}</span></li>`;
 const okLine = (ic, b, s) => `<div class="ps-ok"><span class="p-ic">${I(ic, 14)}</span><span><b>${b}</b><small>${s}</small></span></div>`;
 function installBlock() {
-  if (inTG) return `<p class="ps-p">Внутри Telegram пульт не ставится. Открой его в Chrome, Edge или Safari по адресу <b>pult.everydayagent.app</b>, там будет кнопка установки.</p>${btn('Скопировать адрес', 'link', 'data-act="copy-url"', true)}`;
+  if (inTG) return `<p class="ps-p">Внутри Telegram пульт не ставится. Открой его в Chrome, Edge или Safari по адресу <b>${esc(pultUrl().replace(/^https?:\/\//, ''))}</b>, там будет кнопка установки.</p>${btn('Скопировать адрес', 'link', 'data-act="copy-url"', true)}`;
   if (standalone()) return okLine('check', 'Пульт установлен на это устройство', 'Открывай его с иконки, как обычную программу');
   if (PWA.prompt) return `<p class="ps-p">Пульт откроется в своём окне со своей иконкой, без вкладок браузера. На компьютере он будет в Dock или в меню Пуск, на телефоне на главном экране.</p>${btn('Установить пульт', 'download', 'data-act="install"', true)}`;
   if (isIOS()) return `<ol class="ps-steps">${step(1, `Нажми «Поделиться» ${I('up', 14)} в Safari`)}${step(2, 'Выбери «На экран Домой» и нажми «Добавить»')}${step(3, 'Открой пульт с иконки и войди через Telegram. Это отдельное окно, поэтому вход нужен ещё раз')}</ol>`;
@@ -1554,7 +1555,7 @@ function renderTrading() {
     tile({ lab:'Точность прогнозов', ic:'up', icr:true, val: kv(['trading'], () => `<span class="num">${acc.n ? Math.round(acc.hit / acc.n * 100) : 0}%</span>`), cap: kc(['trading'], () => `${acc.hit} из ${acc.n} сбылись`) }),
   ].join('');
   const body = need(['trading'], () => {
-    if (!t.hasKeys && !n) return emptyBox('chart', 'Бот не подключён', 'Ключи Bybit не заданы');
+    if (!t.hasKeys && !n) return emptyBox('chart', 'Бот не подключён', 'Ключи биржи не заданы');
     const price = (sym) => (t.market || []).find((m) => m.symbol === sym)?.price;
     const open = (t.open || []).map((o) => { const pr = price(o.symbol), ch = pr && o.entry ? (pr / o.entry - 1) * 100 : null;
       return `<div class="lrow"><span class="p-ic" style="width:30px;height:30px">${I('chart', 13)}</span><span class="grow"><b>${esc(o.symbol)}</b><small>${esc(sName(o.strategy))} · открыта ${when(o.opened_at)}</small></span>${ch == null ? '' : `<span class="num ${ch >= 0 ? 'up' : 'down'}">${pctS(ch)}</span>`}<span class="m">${usd(o.cost || 0)}</span></div>`; }).join('');
@@ -1579,7 +1580,7 @@ function renderTrading() {
       <section class="panel"><div class="p-h"><span class="p-ic">${I('up', 12)}</span><div><h2>Прогнозы</h2><div class="sub">Куда пойдёт цена и как часто прогноз сбывается</div></div></div>${fc ? `<table class="tbl static"><thead><tr><th>Монета</th><th>Прогноз</th><th class="r">За рост</th><th class="r hm">Сбылось</th></tr></thead><tbody>${fc}</tbody></table>` : emptyBox('up', 'Прогнозов нет', 'Они строятся на каждой новой свече')}</section>
     </div>`;
   }, skRows(4, 70));
-  return `${phPlace(t ? `${t.settings?.mode === 'demo' ? '<span class="chip demo">Демо-счёт, без реальных денег</span> ' : ''}Крипто-бот на Bybit${t.lastCheck ? `, проверка ${when(t.lastCheck)}` : ''}` : 'Крипто-бот на Bybit')}
+  return `${phPlace(t ? `${t.settings?.mode === 'demo' ? '<span class="chip demo">Демо-счёт, без реальных денег</span> ' : ''}Торговый бот${t.lastCheck ? `, проверка ${when(t.lastCheck)}` : ''}` : 'Торговый бот')}
   <section class="tiles" data-n="4" style="--n:4">${tiles}</section>${body}`;
 }
 
@@ -1765,11 +1766,11 @@ function videoPrompt(v, topic, link) {
     `Сети: ${nets.join(', ') || 'на твой выбор'}`,
     '',
     `Чем делать: ${tool} OpenMontage и OpenShorts установлены в ~/Studio, как ими пользоваться, написано в CLAUDE.md проекта.`,
-    ...(v.style === 'head' ? ['Говорящей головы с лицом Кая пока нет (MuseTalk подключим позже). Если без съёмки Кая не получится, так и напиши, чужое лицо не подставляй.'] : []),
+    ...(v.style === 'head' ? ['Говорящей головы с лицом владельца пока нет (MuseTalk подключим позже). Если без его съёмки не получится, так и напиши, чужое лицо не подставляй.'] : []),
     '',
     'Что вернуть:',
     '1. Путь к готовому файлу на Mac (если роликов несколько, пути ко всем).',
-    `2. Черновик поста к ролику для ${nets.length ? nets.join(', ') : 'выбранных сетей'}: подпись в стиле Кая, простыми словами, без длинных тире.`,
+    `2. Черновик поста к ролику для ${nets.length ? nets.join(', ') : 'выбранных сетей'}: подпись в стиле владельца, простыми словами, без длинных тире.`,
   ].join('\n');
 }
 // Answer text with clickable http(s) links. The text is escaped first, so a link can never break out of href.
@@ -1961,7 +1962,7 @@ function leadDrawer(i) {
   const user = String(l.user || '').replace(/^@/, ''), tgOk = /^[a-z0-9_]{4,}$/i.test(user);
   return `<aside class="drawer g-teal" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero">
-      <div class="r1"><span class="chip">${I('cap', 12)}Заявка на курс</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <div class="r1"><span class="chip">${I('cap', 12)}Заявка</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">${txt(l.name) || 'Без имени'}</h2>
       <p>${[tgOk ? `@${esc(user)}` : txt(l.user), srcName(l.source) && esc(srcName(l.source))].filter(Boolean).join(' · ') || 'Контакт не указан'}</p>
       <div class="acts">${tgOk ? `<a class="btn" href="https://t.me/${encodeURIComponent(user)}" target="_blank" rel="noopener">${I('send', 15)}Написать</a>` : ''}<button class="btn pri" type="button" data-lead-deal="${esc(i)}">${I('deals', 15)}Сделать сделкой</button></div>
@@ -1969,7 +1970,7 @@ function leadDrawer(i) {
     <div class="dr-body"><section class="dr-s"><h3>Где сейчас</h3><div class="kv"><span>Шаг</span><b>${txt(l.stageLabel || l.stage) || 'не указан'}</b><span>Пришёл</span><b>${when(l.createdAt)}</b><span>Последнее действие</span><b>${when(l.lastAt || l.createdAt)}</b>${l.stalled ? '<span>Статус</span><b>застрял, стоит написать</b>' : ''}</div></section></div>
   </aside>`;
 }
-/* ================= Edit: one form drawer for every thing Kai changes ================= */
+/* ================= Edit: one form drawer for every thing the owner changes ================= */
 // spec: { title, sub, chip, ic, g, fields:[{ k, label, type, value, options:[[v, label]], req, hint, ph }], save(vals),
 //         ok, reload:[keys], del:{ label, ask, ok, run } }. Save and delete go through act(): toast, refetch.
 let EDIT = null;
@@ -2003,7 +2004,7 @@ function openMemberEdit(p, kind = 'agent') {
   const pr = proj ? projectOf(p) : null;
   const fields = k === 'project'
     ? [{ k:'nick', label:'Название', value: pr?.title || '', req:true }, { k:'job', label:'О чём проект', value: pr?.about || '', ph:'Одна строка: что это за работа' },
-      { k:'cwd', label:'Папка проекта', value: p?.cwd || '', req:true, ph:'/Users/kulmashev/…', hint:'Полный путь. На Mac или на сервере, там ИИ и работает' }]
+      { k:'cwd', label:'Папка проекта', value: p?.cwd || '', req:true, ph:'/Users/you/…', hint:'Полный путь. На Mac или на сервере, там ИИ и работает' }]
     : isNekit(p || {})
       ? [{ k:'nick', label:'Имя', value: empName(p), req:true }, { k:'role', label:'Должность', value: teamMeta(p).role || 'Главный помощник' }, { k:'job', label:'За что отвечает', value: teamMeta(p).job || NEKIT_JOB.split(': ')[1] }]
       : [{ k:'nick', label:'Имя', value: e.nick || p?.name || '', req:true, ph:'Например: Лиза' },
@@ -2011,7 +2012,7 @@ function openMemberEdit(p, kind = 'agent') {
         { k:'place', label:'Отдел', type:'select', value: e.place || 'other', options: DEPT_OPTS }];
   fields.push({ k:'description', label: k === 'project' ? 'Что ИИ знает о проекте' : 'Что ИИ знает о своей работе', type:'textarea', value: p?.description || '', hint:'По этому тексту мейнфрейм решает, кому отдать задачу' });
   if (!isNew && !isNekit(p)) fields.push({ k:'kind', label:'Это', type:'select', value: k, options: KIND_OPTS });
-  if (isNew && k === 'agent') fields.push({ k:'cwd', label:'Папка', value:'/Users/kulmashev/Assistant', hint:'Где агент работает. Обычно общая папка' });
+  if (isNew && k === 'agent') fields.push({ k:'cwd', label:'Папка', value: D.state?.workspace || '', hint:'Где агент работает. Обычно общая папка' });
   openEdit({
     title: isNew ? (k === 'project' ? 'Новый проект' : 'Новый агент') : `Изменить: ${empName(p)}`, chip: k === 'project' ? 'Проект' : 'Агент', ic: k === 'project' ? 'briefcase' : 'ai', g: k === 'project' ? 'teal' : 'indigo',
     fields, reload:['projects', 'team'], ok: isNew ? (k === 'project' ? 'Проект создан' : 'Агент добавлен') : 'Сохранено',
@@ -2191,7 +2192,7 @@ function projDrawer(id) {
     <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Сообщение для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="1" placeholder="Сообщение"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 18)}</button></form>
   </aside>`;
 }
-// The chats: everyone Kai can write to, like a messenger. Некит on top, then who works or waits, then the rest
+// The chats: everyone the owner can write to, like a messenger. Некит on top, then who works or waits, then the rest
 // by their last work; projects below. A search box filters by name, role or the last message.
 const shortTime = (ts) => { const t = toTs(ts); if (!t) return ''; return isoDay(t) === isoDay(Date.now()) ? hm(t) : dShort(t); };
 function messDrawer() {
@@ -2341,7 +2342,7 @@ function topbar() {
   const why = [n ? `${n} ${plural(n, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : '', f ? `новых ${f}` : ''].filter(Boolean).join(', ');
   bell.setAttribute('aria-label', why ? `Уведомления: ${why}` : 'Уведомления');
   bell.title = bell.getAttribute('aria-label');
-  if (D.state?.owner) $('#ownerName').textContent = D.state.owner;
+  if (D.state?.owner) { $('#ownerName').textContent = D.state.owner; const a = $('#user .ava'); if (a) a.textContent = D.state.owner[0].toUpperCase(); }
   // The installed app's icon shows how many decisions wait.
   inboxBadge();
   if (D.home && navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
@@ -2376,7 +2377,7 @@ function setRoute(h, focus) {
   markNav();
   $('#scroll').scrollTop = 0;
   const pl = PLACES[placeOf(s)];
-  document.title = `${PLACES[placeOf(s)].subs && ROUTES[s].t !== pl.t ? `${ROUTES[s].t} · ` : ''}${pl.t} · Пульт Кая`;
+  document.title = `${PLACES[placeOf(s)].subs && ROUTES[s].t !== pl.t ? `${ROUTES[s].t} · ` : ''}${pl.t} · Пульт`;
   if (focus) page.focus({ preventScroll:true });
   load(ROUTES[s].needs).then(() => { if (S.route === s) { render({ calm:true }); ROUTES[s].after?.(); } });
   if ([...want.keys()].length) deepOpen(want).catch(() => {});
@@ -2617,7 +2618,7 @@ function search(q) {
     ...cs.map((c) => row(`data-deal="${esc(c.id)}"`, 'deals', txt(c.name), `${esc(stageOf(c.stage).name)}${c.company ? ` · ${txt(c.company)}` : ''}`)),
     ...ps.map((p) => row(`data-proj="${esc(p.id)}"`, isProject(p) ? 'briefcase' : 'ai', esc(empName(p)), esc(roleOf(p)))),
     ...ts.map((t) => row('data-nav="crm/tasks"', 'tasks', txt(t.title), `задача${t.due ? ` · ${dayWord(t.due)}` : ''}`)),
-    ...ls.map((l) => row('data-nav="crm"', 'cap', txt(l.name || l.user), `заявка на курс · ${txt(l.stageLabel)}`)),
+    ...ls.map((l) => row('data-nav="crm"', 'cap', txt(l.name || l.user), `заявка · ${txt(l.stageLabel)}`)),
   ].join('');
   // The last line always offers the deep search in memory and history.
   box.innerHTML = `${html || '<div class="empty" style="border:0;padding:12px">В пульте ничего не нашлось.</div>'}${row('data-recall-q', 'brain', `Искать «${esc(q)}» в памяти и переписке`, 'память, чаты, письма')}`;
@@ -2721,7 +2722,7 @@ document.addEventListener('click', async (e) => {
   const up = t.closest('[data-unplan]'); if (up) { const id = up.dataset.unplan; return once(`[data-unplan="${CSS.escape(id)}"]`, () => act(() => api(`/api/content/posts/${id}/unschedule`, { method:'POST' }), 'Вернул в черновики', ['content'])); }
   const iu = t.closest('[data-idea-use]'); if (iu) {
     const id = iu.dataset.ideaUse, idea = (D.content?.ideas || []).find((x) => String(x.id) === id); if (!idea) return;
-    // Posts are written for the network picked in the filter, or for every network Kai posts to.
+    // Posts are written for the network picked in the filter, or for every network the owner posts to.
     const mine = [...new Set((D.content.posts || []).map((p) => p.network))].filter((n) => D.content.networks?.[n]);
     const networks = S.ui.smmNet !== 'all' ? [S.ui.smmNet] : mine.length ? mine : ['telegram', 'linkedin', 'threads'];
     return once(`[data-idea-use="${CSS.escape(id)}"]`, () => act(() => api('/api/content/generate', { method:'POST', body:{ topic: [idea.title, idea.angle].filter(Boolean).map(clean).join('. '), networks, link:true, idea_id: idea.id } }), 'Пишу посты по идее, это около минуты', ['content'], () => { S.gone.add(`idea${id}`); render({ calm:true }); }));
@@ -2749,7 +2750,7 @@ document.addEventListener('click', async (e) => {
     if (k === 'push-off') return pushOff();
     if (k === 'push-reload') { PWA.err = ''; render({ calm:true }); return pushStatus(); }
     if (k === 'push-test') return once('[data-act="push-test"]', () => act(() => api('/api/push/test', { method:'POST' }), 'Отправил, уведомление придёт через пару секунд'));
-    if (k === 'copy-url') { try { await navigator.clipboard.writeText('https://pult.everydayagent.app'); toast('Адрес скопирован'); } catch { toast('pult.everydayagent.app'); } return; }
+    if (k === 'copy-url') { try { await navigator.clipboard.writeText(pultUrl()); toast('Адрес скопирован'); } catch { toast(pultUrl()); } return; }
   }
   const pf = t.closest('[data-pref]'); if (pf) return pushPref(pf.dataset.pref);
   const prm = t.closest('[data-push-rm]'); if (prm) { const id = prm.dataset.pushRm; await once(`[data-push-rm="${CSS.escape(id)}"]`, () => act(() => api('/api/push/remove', { method:'POST', body:{ id } }), 'Устройство убрано')); return pushStatus(); }
@@ -2941,7 +2942,7 @@ window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || '
 })();
 
 /* ================= Некит on every screen ================= */
-// Kai 27.11.2026: «пусть Некит всегда будет доступен на любом экране». The button opens his chat over any page.
+// Некит is always one tap away on any screen. The button opens his chat over any page.
 function nekitFab() {
   const b = $('#nkFab'); if (!b) return;
   b.innerHTML = `<span class="nk-ava" aria-hidden="true"><mf-spark size="30"></mf-spark></span><span class="nk-l">Чаты</span><i class="nk-dot" aria-hidden="true"></i>`;

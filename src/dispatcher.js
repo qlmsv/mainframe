@@ -141,11 +141,11 @@ async function runFeedHooks(msg) {
 }
 
 // Chats from other messengers (Zalo, WhatsApp): each message is one inbox row, quiet like everything
-// since 11.11.2026 (Kai asks himself what to read). A module registers how to answer in its messenger;
+// since 11.11.2026 (the owner asks himself what to read). A module registers how to answer in its messenger;
 // without a sender the reply is refused with the reason.
 const chatSenders = {};
 export const registerChatSender = (source, fn) => { chatSenders[source] = fn; };
-const QUIET = JSON.stringify({ action: 'note', summary: 'Тихо: входящие только по запросу Кая (11.11.2026)', confidence: 1, auto: true });
+const QUIET = JSON.stringify({ action: 'note', summary: 'Тихо: входящие только по запросу владельца (11.11.2026)', confidence: 1, auto: true });
 export function handleChatMessage({ source, chatId, name, username = null, text, externalId = null, meta = {} }) {
   const body = String(text || '').trim();
   if (!source || !chatId || !body) return null;
@@ -437,7 +437,7 @@ export async function chatHistory(id, limit = 12) {
   const item = getItem(id);
   if (!item) throw new Error('Нет такого сообщения');
   if (item.source === 'mail') throw new Error('Для писем история пока не показывается');
-  // Zalo and WhatsApp: what the mainframe saw from this chat, with Kai's replies from the pult.
+  // Zalo and WhatsApp: what the mainframe saw from this chat, with the owner's replies from the pult.
   if (!['telegram', 'group'].includes(item.source)) {
     return all('SELECT id, text, draft, status, created_at, updated_at FROM inbox WHERE chat_id = ? ORDER BY id DESC LIMIT ?', item.chat_id, limit).reverse()
       .flatMap((r) => [{ id: r.id, out: false, date: r.created_at, text: r.text }, ...(r.status === 'replied' && r.draft ? [{ id: `${r.id}r`, out: true, date: r.updated_at, text: r.draft }] : [])]);

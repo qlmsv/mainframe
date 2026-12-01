@@ -2,7 +2,7 @@
 // production deploy goes by itself once the tests ran in this run: without a test run the command is
 // refused once with a hint to run them, and goes through on the next try (no tests in the project).
 // The owner's «да» is needed only where a mistake cannot be undone or the product is not his:
-// DEPLOY_ASK_RE (the Verdict prod by default) and rewriting git history (force push, filter-repo).
+// DEPLOY_ASK_RE (someone else's product, set in .env) and rewriting git history (force push, filter-repo).
 // DEPLOY_GUARD=block (default) refuses the command and tells the model why; warn lets it through and
 // adds a warning to the answer; off does nothing. Commands are matched as text, so a deploy hidden in
 // a script file is not seen: the prompt rule (set -euo pipefail, tests first) covers the rest.
@@ -24,7 +24,7 @@ export function consentOf({ prompt, origin, prevResult = '' }) {
   if (!['bot', 'ui', 'cron', 'system'].includes(origin)) return { release: false, noTests: false };
   const p = String(prompt || '').replace(/<mainframe-[a-z]+>[\s\S]*?<\/mainframe-[a-z]+>/g, '').replace(/<handoff>[\s\S]*?<\/handoff>/g, '');
   const release = !NEG_RE.test(p) && (CONSENT_RE.test(p) || (YES_RE.test(p) && p.length < 200 && CONSENT_RE.test(String(prevResult).slice(-1500))));
-  // direct: the owner's own words, not a task another session wrote (needed for the Verdict prod).
+  // direct: the owner's own words, not a task another session wrote (needed for DEPLOY_ASK_RE).
   return { release, noTests: NO_TESTS_RE.test(p), direct: ['bot', 'ui'].includes(origin) };
 }
 
@@ -39,7 +39,7 @@ export function deployHooks(state, onEvent = () => {}, cwd = '') {
     const missing = [];
     const ask = config.deployAsk;
     const needsYes = force || (!!ask && (ask.test(cmd) || ask.test(String(cwd))));
-    if (needsYes && !(state.consent.release && state.consent.direct !== false)) missing.push(force ? 'переписывание истории git (force push) только после прямого «да» владельца: спроси его' : 'это прод Вердикта: нужно прямое «да» владельца на выкладку, спроси его');
+    if (needsYes && !(state.consent.release && state.consent.direct !== false)) missing.push(force ? 'переписывание истории git (force push) только после прямого «да» владельца: спроси его' : `это ${config.deployAskNote || 'чужой продукт (DEPLOY_ASK_RE)'}: нужно прямое «да» владельца на выкладку, спроси его`);
     // Tests: a hint once, never a question to the owner.
     if (!force && !state.testsPassed && !state.consent.noTests && !state.testsHinted) {
       state.testsHinted = true;
@@ -139,9 +139,9 @@ export const ASK_END_RE = new RegExp([
   `(после|жд[уё]т?|нужно|нужен)\\s[^\\n]{0,20}тво(его|ё|й)\\s«?(да|ок|продолжай|выкладывай)`,
   `^\\s*\\[\\[кнопки:\\s*(да${NL}|делай|сделай|продолжай|доделай|выкладывай|выкатывай|запускай|пушь|переключай|включай|поехали|го${NL})`,
 ].join('|'), 'imu');
-// Kept: the five cases that still need the owner (people, money, deletion and git history, the
-// Verdict prod, unrequested posts), and a real choice between different things.
-export const KEEP_ASK_RE = /(вердикт|verdeect|миш[аиуеой](?!\p{L})|письм|напиш(у|ем)\s+(ему|ей|им|клиент)|ответ(ить|ь|им)\s+(ему|ей|им|клиент)|разосла|рассылк|реклам|бюджет|оплатить|заплатить|списать|удал(ить|ю|яю|им)|истори[юи]\s+git|force|опубликовать|публикую|публикуем|публикац|рилс|пост(ы|ов)?(?!\p{L}))/iu;
+// Kept: the five cases that still need the owner (people, money, deletion and git history,
+// DEPLOY_ASK_RE releases, unrequested posts), KEEP_ASK_RE words, and a real choice between different things.
+export const KEEP_ASK_RE = /(письм|напиш(у|ем)\s+(ему|ей|им|клиент)|ответ(ить|ь|им)\s+(ему|ей|им|клиент)|разосла|рассылк|реклам|бюджет|оплатить|заплатить|списать|удал(ить|ю|яю|им)|истори[юи]\s+git|force|опубликовать|публикую|публикуем|публикац|рилс|пост(ы|ов)?(?!\p{L}))/iu;
 // A real choice: asked in the last question itself.
 export const CHOICE_RE = /(какой\s|какую\s|какие\s|выбери|или\s[^?\n]{0,60}\?)/iu;
 export function asksNeedlessly(text) {
@@ -150,5 +150,6 @@ export function asksNeedlessly(text) {
   const body = lines.filter((l) => !/^\s*\[\[.*\]\]\s*$/.test(l)).join('\n').trim().slice(-400);
   const t = `${body}\n${buttons}`;
   const lastQ = body.split('\n').filter((l) => l.includes('?')).pop() || '';
-  return ASK_END_RE.test(t) && !KEEP_ASK_RE.test(body) && !CHOICE_RE.test(lastQ);
+  const kept = KEEP_ASK_RE.test(body) || Boolean(config.deployAsk?.test(body)) || Boolean(config.keepAsk?.test(body));
+  return ASK_END_RE.test(t) && !kept && !CHOICE_RE.test(lastQ);
 }

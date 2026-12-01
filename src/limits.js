@@ -76,7 +76,7 @@ export function noteLimit(text, resetAt = null) {
   bus.change('claude_health');
   return { until, first };
 }
-// The limit ended early (Kai reset it or bought extra usage): drop the wait and release deferred runs now.
+// The limit ended early (the owner reset it or bought extra usage): drop the wait and release deferred runs now.
 export function clearLimit(why = 'Claude снова отвечает') {
   if (!kvGet('claude_limit', {}).until) return;
   kvSet('claude_limit', {});

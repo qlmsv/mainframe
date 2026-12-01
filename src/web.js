@@ -1,4 +1,4 @@
-import { staticPublic } from './webstatic.js';
+import { staticPublic, resolveStatic } from './webstatic.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -39,6 +39,8 @@ import * as google from './google.js';
 import * as push from './push.js';
 import { photosOf, stripPhotos, TYPE as PHOTO_TYPE } from './photos.js';
 const PUBLIC = path.join(ROOT, 'public');
+// The owner's own public pages (kept out of git), served over public/ (src/webstatic.js).
+const PERSONAL_PUBLIC = path.join(ROOT, 'personal', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 // ---------- auth ----------
@@ -152,6 +154,7 @@ function state(req) {
     dashboardLink: config.publicUrl ? `${config.publicUrl}/?token=${config.dashboardToken}` : null,
     offerUrl: config.owner.siteUrl || null,
     owner: config.owner.name,
+    publicUrl: config.publicUrl || null,
     currency: config.currency,
     model: modelState(),
     modules: clientModules(),
@@ -233,7 +236,7 @@ route('DELETE', '/api/projects/:id', ({ p }) => {
   bus.change('project');
   return { ok: true };
 });
-// What Kai calls each agent and what it answers for (the pult shows it; the project's own name stays the
+// What the owner calls each agent and what it answers for (the pult shows it; the project's own name stays the
 // same for the sessions and tasks that address it). kind: agent | project; archived: hidden, history kept.
 route('GET', '/api/team', () => kvGet('team_meta', {}));
 route('POST', '/api/team/:id', ({ p, body }) => {
@@ -486,15 +489,15 @@ function staticOwner(req) {
 }
 
 function serveStatic(res, pathname, req = null) {
-  if (req && !staticPublic(pathname) && !staticOwner(req)) return send(res, 404, 'Не найдено');
-  // A folder in public/ opens its index.html (/tour and /tour/ both work).
-  const dir = path.normalize(path.join(PUBLIC, pathname));
-  if (pathname !== '/' && dir.startsWith(PUBLIC + path.sep) && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
-    if (!pathname.endsWith('/')) return send(res, 301, '', { location: `${pathname}/` });
-    pathname = `${pathname}index.html`;
-  }
-  const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
-  if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Не найдено');
+  // personal/public/ first (the owner's own public pages), then public/.
+  const hit = resolveStatic([PERSONAL_PUBLIC, PUBLIC], pathname === '/' ? '/index.html' : pathname);
+  const mine = hit?.root === PERSONAL_PUBLIC;
+  if (req && !mine && !staticPublic(pathname) && !staticOwner(req)) return send(res, 404, 'Не найдено');
+  if (!hit) return send(res, 404, 'Не найдено');
+  // A folder opens its index.html (/tour and /tour/ both work).
+  if (hit.dir && !pathname.endsWith('/')) return send(res, 301, '', { location: `${pathname}/` });
+  const file = hit.file;
+  if (!file) return send(res, 404, 'Не найдено');
   const headers = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
   // The page holds the key to the Mac: scripts only from here and from Telegram's Mini App SDK.
   if (file.endsWith('.html')) headers['content-security-policy'] = CSP;
@@ -691,9 +694,10 @@ export function startWeb() {
       if (url.pathname === '/setup' || url.pathname.startsWith('/setup/') || url.pathname.startsWith('/api/setup/')) return await handleSetup(req, res, url);
       if (url.pathname === '/' && setup.setupOpen() && !cookies(req).mf_token) return send(res, 302, '', { location: '/setup/' });
       if (!url.pathname.startsWith('/api/')) {
-        // The owner gets the dashboard at /; everyone else gets the public page about it (public/promo/).
+        // The owner gets the dashboard at /; everyone else gets the public page about it (/promo/, if
+        // there is one in personal/public/ or public/), else the dashboard shell with its sign-in.
         // The dashboard itself is also at /app: the sign-in screen and the Telegram Mini App open it there.
-        if ((url.pathname === '/' || url.pathname === '/index.html') && !staticOwner(req)) return serveStatic(res, '/promo/index.html', req);
+        if ((url.pathname === '/' || url.pathname === '/index.html') && !staticOwner(req) && resolveStatic([PERSONAL_PUBLIC, PUBLIC], '/promo/index.html')) return serveStatic(res, '/promo/index.html', req);
         // The dashboard is the glass one in public/glass/.
         if (['/', '/index.html', '/app', '/app/'].includes(url.pathname)) return serveStatic(res, '/glass/index.html', req);
         return serveStatic(res, url.pathname, req);

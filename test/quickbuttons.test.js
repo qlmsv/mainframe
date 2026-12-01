@@ -9,7 +9,7 @@ test('default set is neutral and has a new-session button', () => {
   const list = qb.quickButtons();
   assert.ok(list.length >= 6 && list.length <= 8);
   assert.ok(list.some((b) => b.action === 'new'));
-  assert.ok(!JSON.stringify(list).match(/Миш|курс|Trello|Вердикт/i));
+  assert.ok(!JSON.stringify(list).match(/курс|Trello/i));
 });
 
 test('module set wins over default, owner set wins over module, empty resets', () => {

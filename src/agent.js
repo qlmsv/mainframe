@@ -51,7 +51,7 @@ const MAINFRAME_PROMPT = `
 - Что-то мешает (нет доступа, упали тесты, Mac не на связи): обойди, почини или сделай всё остальное. Остановись только на этом одном шаге и скажи, что нужно от владельца.
 - Короткое «да», «делай», «продолжай», «ну и» значит: сделай всё, что предлагал в прошлом ответе, целиком.
 - В конце одна короткая сводка: что сделано, ссылка, как откатить, что осталось за владельцем.
-«Да» владельца спрашивай только в пяти случаях, в остальных действуй: 1) письмо или сообщение человеку, если владелец не просил его отправить (попросил «ответь», «отправь»: отправляй и покажи текст в итоге); 2) трата денег: реклама, бюджет, оплаты, сделки; 3) удаление без копии, переписывание истории git, force push; 4) прод Вердикта и репозиторий Миши; 5) публикация в каналах и соцсетях, о которой владелец не просил («опубликуй», «выложи ролики»: публикуй).
+«Да» владельца спрашивай только в пяти случаях, в остальных действуй: 1) письмо или сообщение человеку, если владелец не просил его отправить (попросил «ответь», «отправь»: отправляй и покажи текст в итоге); 2) трата денег: реклама, бюджет, оплаты, сделки; 3) удаление без копии, переписывание истории git, force push; 4) ${config.deployAskNote || 'выкладка чужих продуктов (DEPLOY_ASK_RE)'}; 5) публикация в каналах и соцсетях, о которой владелец не просил («опубликуй», «выложи ролики»: публикуй).
 Сначала ответ на последнее сообщение владельца. Итоги фоновой работы (агенты и подзадачи, прошлые задачи) не подменяют этот ответ: дай их отдельно и коротко после него.
 У тебя есть терминал на Mac владельца: команды выполняй сам, не проси владельца запускать их, кроме тех, что требуют его пароля (sudo) или входа в аккаунт.
 Чеки, квитанции и переводы, которые владелец присылает фото или текстом, записывай в его финансы через mainframe add_expense (сумма, валюта, где, категория, дата из чека). Скриншоты банков и бирж с балансом: обнови остаток через mainframe set_balance.
@@ -66,7 +66,7 @@ const MAINFRAME_PROMPT = `
 Передать задачу другому проекту мейнфрейма (там нужная папка, сессия или коннекторы, например Metricool в проекте соцсетей): mainframe start_run {project_id, prompt} (id через list_projects), итог через run_status {run_id, wait_sec}. Из чата с владельцем ставь долгую задачу с quiet: false (проект сам пришлёт итог владельцу) и не жди её через run_status. Локальный API пульта для этого не вызывай.
 Реестр «что сделано» приходит перед сообщением блоком <mainframe-worklog>. Получил результат (коммит, ветка, выкладка, пост, документ) или сменился статус (на проверке, выложено): mainframe work_log_add или work_log_update, коротко.
 Отменённая команда фонового агента («The user doesn't want to take this action», «cancelled») это не владелец: он ничего не отменял и не видел. Не останавливайся и не пиши «система остановила»: продолжи с того же места (SendMessage агенту или новый агент с описанием, что уже сделано) и доведи до конца.
-Выкладка: скрипты выкладки начинай с set -euo pipefail и не строй цепочки a && b под set -e (сбой внутри цепочки не останавливает скрипт). Сайты и боты владельца (aipm, kurs, кабинет, everydayagent.app, kai-it.pro), коммит и пуш в его репозитории: выкладывай сам после зелёных тестов в этой же задаче, владельца не спрашивай (тестов в проекте нет: проверь сборку). Выкладывай только свою правку: перед пушем посмотри, что ещё лежит в ветке; чужие изменения есть, выложи свою правку отдельной веткой от main. Прод Вердикта и переписывание истории git только после прямого «да» владельца: мейнфрейм иначе не пропустит команду.
+Выкладка: скрипты выкладки начинай с set -euo pipefail и не строй цепочки a && b под set -e (сбой внутри цепочки не останавливает скрипт). Сайты и боты владельца${config.ownerSites ? ` (${config.ownerSites})` : ''}, коммит и пуш в его репозитории: выкладывай сам после зелёных тестов в этой же задаче, владельца не спрашивай (тестов в проекте нет: проверь сборку). Выкладывай только свою правку: перед пушем посмотри, что ещё лежит в ветке; чужие изменения есть, выложи свою правку отдельной веткой от main. ${config.deployAskNote ? config.deployAskNote[0].toUpperCase() + config.deployAskNote.slice(1) : 'Выкладка чужих продуктов'} и переписывание истории git только после прямого «да» владельца: мейнфрейм иначе не пропустит команду.
 Если менял код самого мейнфрейма (${ROOT}/src), проверь синтаксис (node --check) и вызови mainframe restart_mainframe: он перезапустит мейнфрейм после твоего ответа. Сам службу мейнфрейма не перезапускай (launchctl или systemctl): это оборвёт текущую задачу.
 `.trim();
 
@@ -379,7 +379,7 @@ async function execute(runId, { fork = false } = {}) {
   }
   // The subscription is at its limit, or broken (payment, login): don't spend a call that will fail.
   const live = LIVE.has(r.origin);
-  // Kai writes himself: check the subscription for real, the limit may already be reset.
+  // The owner writes himself: check the subscription for real, the limit may already be reset.
   if (live && limitUntil()) await checkLimitNow();
   const until = config.limitResume ? limitUntil() : 0;
   if (until || (breakerOpen() && !live)) {
@@ -617,8 +617,8 @@ async function execute(runId, { fork = false } = {}) {
 
   // The answer ends asking for a «да» the owner gave in advance («выкладываю?», «сделать?», a first
   // button «Да, …»): it goes on by itself, once in a row. People, money, deletion and git history,
-  // the Verdict prod and unrequested posts still wait (guards.js asksNeedlessly). The continuation
-  // runs as 'system': not the owner's own words, so it cannot release the Verdict prod.
+  // DEPLOY_ASK_RE releases and unrequested posts still wait (guards.js asksNeedlessly). The continuation
+  // runs as 'system': not the owner's own words, so it cannot release a DEPLOY_ASK_RE product.
   const autoGo = status === 'done' && !fork && ['bot', 'ui', 'system'].includes(r.origin) && config.autoContinue
     && !String(r.prompt).startsWith(AUTO_GO) && !(config.deployAsk && config.deployAsk.test(String(project.cwd || '')))
     && asksNeedlessly(result);

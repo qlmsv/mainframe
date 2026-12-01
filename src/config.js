@@ -131,8 +131,15 @@ config.deployGuard = ['block', 'warn', 'off'].includes(env('DEPLOY_GUARD', 'bloc
 // Projects where the owner allowed releases without asking each time (a regex matched against the run's
 // folder and the push command, e.g. DEPLOY_TRUSTED_RE=my-site). Tests are still required there.
 config.deployTrusted = (() => { const v = env('DEPLOY_TRUSTED_RE', ''); try { return v ? new RegExp(v, 'i') : null; } catch { return null; } })();
-// Where a release still needs the owner's «да»: someone else's product (the Verdict prod).
-config.deployAsk = (() => { const v = env('DEPLOY_ASK_RE', 'verdeect|verdict|вердикт|Business AI OS'); try { return v ? new RegExp(v, 'i') : null; } catch { return null; } })();
+// Where a release still needs the owner's «да»: someone else's product (a regex matched against the run's
+// folder, the push command and the answer, e.g. DEPLOY_ASK_RE=client-site|clientname). Empty: nowhere.
+config.deployAsk = (() => { const v = env('DEPLOY_ASK_RE', ''); try { return v ? new RegExp(v, 'i') : null; } catch { return null; } })();
+// How the prompt names those products (DEPLOY_ASK_NOTE=прод клиента X) and the owner's own sites,
+// released without asking once the tests pass (OWNER_SITES=my-site.com, my-bot).
+config.deployAskNote = env('DEPLOY_ASK_NOTE');
+config.ownerSites = env('OWNER_SITES');
+// Extra words that keep a question at the end of an answer (a person's name, say): KEEP_ASK_RE.
+config.keepAsk = (() => { const v = env('KEEP_ASK_RE', ''); try { return v ? new RegExp(v, 'iu') : null; } catch { return null; } })();
 // An answer that ends asking for a «да» the owner gave in advance goes on by itself (AUTO_CONTINUE=0: off).
 config.autoContinue = env('AUTO_CONTINUE', '1') !== '0';
 // The first answer waits this long while background work goes on (at least 3 s).

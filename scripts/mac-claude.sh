@@ -3,7 +3,7 @@
 # has an empty folder at the same path). The Agent SDK talks to it over stdin/stdout, which SSH
 # carries as is. The Mac reads its own Claude token from the mainframe .env, so it never
 # appears on a command line. Server-side services the session needs (Telegram MCP on 8765) reach the
-# Mac through its own tunnel (com.kai.mf-tunnel, -L), so concurrent sessions do not fight over a port.
+# Mac through its own tunnel (the mf-tunnel launch agent, -L), so concurrent sessions do not fight over a port.
 # Values come from the server .env (the SDK passes its environment through): MAC_USER, and on
 # a standard install the Mac side lives in ~/.mainframe-mac (scripts/install-mac.sh).
 MAC_USER=${MAC_USER:?MAC_USER не задан в .env}

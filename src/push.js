@@ -33,7 +33,7 @@ function keys() {
     fs.writeFileSync(KEY_FILE, JSON.stringify(vapid), { mode: 0o600 });
     addLog('system', 'Пуш-уведомления: созданы ключи');
   }
-  webpush.setVapidDetails(config.publicUrl || 'https://pult.everydayagent.app', vapid.publicKey, vapid.privateKey);
+  webpush.setVapidDetails(config.publicUrl || 'https://localhost', vapid.publicKey, vapid.privateKey);
   return vapid;
 }
 
@@ -114,7 +114,7 @@ export const test = () => pushOwner('ask', { title: 'Уведомления ра
 const QUIET_RE = /^\s*\[\[(?:тихо|quiet)\]\]\s*$/im;
 const TASK_RE = /^\[Задача по расписанию «(.+?)»\]/;
 
-// Finished runs. A run Kai started from Telegram answers him there, so it does not ring twice.
+// Finished runs. A run the owner started from Telegram answers him there, so it does not ring twice.
 onRunFinished(async (r, project) => {
   if (r.inbox_id || r.origin === 'bot' || r.origin === 'inbox') return;
   if (!['done', 'error'].includes(r.status) || QUIET_RE.test(r.result || '')) return;
@@ -129,7 +129,7 @@ onRunFinished(async (r, project) => {
   return pushOwner('done', { title: `${who}: готово`, body: lines[0] || '', url, tag: `p${project.id}` });
 });
 
-// Inbox items the dispatcher shows to Kai (not the quiet notes, not «подождёт»).
+// Inbox items the dispatcher shows to the owner (not the quiet notes, not «подождёт»).
 onInboxUpdate(async (item, reason) => {
   if (!['routed', 'batch', 'auto_forwarded', 'auto_replied', 'run_done'].includes(reason)) return;
   if (item.urgency === 'подождёт') return;

@@ -2,7 +2,7 @@
 // tap, keeps the app icon badge (decisions waiting), and lets the shell open without a network.
 // The API is never cached: data always comes live from the mainframe.
 const SHELL = 'pult-shell-v1';
-const ASSETS = ['/glass/index.html', '/glass/app.js', '/glass/style.css', '/icon-192.png', '/spark.js'];
+const ASSETS = ['/glass/index.html', '/glass/presets.js', '/glass/app.js', '/glass/style.css', '/icon-192.png', '/spark.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).catch(() => {}).then(() => self.skipWaiting()));
