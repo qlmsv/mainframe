@@ -283,7 +283,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 .empty .e-ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--glass-2);color:#fff}
 .empty b{color:#fff;font-size:12.5px;font-weight:600}
 .ava{width:var(--s,24px);height:var(--s,24px);border-radius:50%;display:inline-grid;place-items:center;flex:none;background:linear-gradient(140deg,var(--c1),var(--c2));color:#fff;font-weight:700;font-size:calc(var(--s,24px)*.44);box-shadow:inset 0 0 0 1px rgba(255,255,255,.26);overflow:hidden}
-.ava.me{background:linear-gradient(140deg,#35c2a5,#1f6f95)}
+.ava.kai{background:linear-gradient(140deg,#35c2a5,#1f6f95)}
 .ava svg.cat{width:100%;height:100%}
 .ava .i{width:58%;height:58%}
 .legend{display:flex;gap:14px;font-size:11.5px;color:var(--ink-3);align-items:center;flex-wrap:wrap}
@@ -1158,7 +1158,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* A deal card closed for a reason (or not answered) says which one. */
 .dc .dc-why{align-self:flex-start;display:inline-flex;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 0}
 
-/* ---------- Главная: карта команды (владелец → Некит → отделы → сотрудники) ---------- */
+/* ---------- Главная: карта команды (Kai → Некит → отделы → сотрудники) ---------- */
 .team-map{margin-top:14px;min-width:0}
 .team-map .fl{margin-bottom:0}
 .fl-ava.own{overflow:hidden}
@@ -1168,7 +1168,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .home-b.solo .cont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}
 .home-b.solo .cont > :not(.ci){grid-column:1/-1}
 @media (max-width:760px){.home-b.solo .cont{grid-template-columns:1fr}}
-/* The team tree: the owner and Некит on top, departments as columns, people under their department. */
+/* The team tree: Kai and Некит on top, departments as columns, people under their department. */
 .fl-tree .tm-top{position:relative;z-index:2;display:flex;justify-content:center;gap:56px;margin:2px 0 46px}
 .fl-tree .tm-top .fl-n{width:min(280px,42%)}
 .fl-tree .tm-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:22px;align-items:start}
@@ -1215,7 +1215,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .cfm .btn.pri.danger{background:#e0675a;border-color:#e0675a;color:#fff}
 @keyframes cfmIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
 
-/* ---------- The top bar stays in place while the page scrolls, set off by a line ---------- */
+/* ---------- The top bar stays in place while the page scrolls, set off by a line (Kai 28.11.2026) ---------- */
 .top{position:sticky;top:-14px;margin:-14px -20px 16px;padding:14px 20px 12px;background:linear-gradient(180deg,rgba(52,41,34,.82),rgba(44,35,29,.74));backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);border-bottom:1px solid rgba(255,255,255,.12);box-shadow:0 10px 24px -18px rgba(0,0,0,.6)}
 @media (max-width:760px){
   .top{top:-10px;margin:-10px -12px 14px;padding:10px 12px 10px}
@@ -1297,3 +1297,27 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .kb-open .drawer{border-radius:20px}
   .kb-open .ms-chat .dr-send{padding-bottom:8px}
 }
+
+/* CRM: река продаж (Kai 3.12.2026) */
+.rv-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+.rv-kpi>div{padding:11px 14px;border-radius:16px;background:var(--glass-2);border:1px solid var(--line);min-width:0}
+.rv-kpi b{display:block;font-size:22px;font-weight:700;line-height:1.15}
+.rv-kpi small{display:block;margin-top:3px;color:var(--ink-3);font-size:11.5px;line-height:1.35}
+.rv-board{position:relative;padding:12px 8px 8px;border-radius:22px;background:rgba(20,15,12,.28);border:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.rv-svg{display:block;min-height:200px}
+.rv-svg text{fill:var(--ink);font-size:12.5px;font-family:inherit;paint-order:stroke;stroke:rgba(20,15,12,.55);stroke-width:3px;stroke-linejoin:round}
+.rv-svg .t2{fill:var(--ink-3);font-size:11.5px}
+.rv-svg .big{font-size:20px;font-weight:700}
+.rv-svg .rv-h{fill:var(--ink-3);font-size:11px;font-weight:600;letter-spacing:.06em;stroke:none}
+.rv-lk{fill:none;stroke-opacity:.36;cursor:pointer;transition:stroke-opacity .2s;outline:none}
+.rv-lk.faint{stroke-opacity:.15}
+.rv-lk:hover,.rv-lk:focus-visible{stroke-opacity:.62}
+.rv-lk.sel{stroke-opacity:.75}
+.rv-pt{fill:#fff;pointer-events:none}
+.rv-nd{cursor:pointer;outline:none}
+.rv-nd:hover rect,.rv-nd:focus-visible rect,.rv-nd.sel rect{filter:brightness(1.25);stroke:#fff;stroke-width:1.5}
+.rv-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:34px;margin-top:12px;font-size:12.5px}
+.rv-pick b{font-weight:600;margin-right:4px}
+.rv-pick .chip{cursor:pointer;font:inherit;font-size:12px;display:inline-flex;gap:6px;align-items:baseline}
+.rv-pick .chip small{color:var(--ink-3);font-size:11px}
+@media (max-width:760px){.rv-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.rv-kpi b{font-size:19px}.rv-board{padding:10px 8px 6px;border-radius:18px}.rv-svg text{font-size:12px}.rv-svg .t2{font-size:11px}}
