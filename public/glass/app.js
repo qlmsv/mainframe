@@ -1219,6 +1219,7 @@ const RV_SRC = [
   ['yt', 'YouTube', '#e0645c', /youtu/i],
   ['th', 'Threads', '#b3a6ff', /threads/i],
   ['ig', 'Instagram', '#e07bb0', /insta/i],
+  ['li', 'LinkedIn', '#2f6fb3', /linkedin/i],
   ['tg', 'Telegram', '#4fa8d6', /telegram|t\.me|канал|k \+ ai/i],
   ['wa', 'WhatsApp', '#3e9d5a', /whatsapp/i],
   ['fr', 'Знакомые', '#f6b955', /знаком|рекоменд|друг/i],
@@ -1232,16 +1233,28 @@ function rvSum(list) {
   if (curs.length <= 1) return { v: l.reduce((a, c) => a + Number(c.amount), 0), cur: curs[0] || 'USD' };
   return dealSum(l);
 }
+// Video mode (Kai 3.12.2026, for filming): extra made-up people, one per source, two of them paid,
+// the paid sums hidden. The CRM itself is not touched. On: ?video=1 or a double tap on the title; off: ?video=0.
+const RV_DEMO = [
+  { id:'demo1', name:'Алия', source:'Instagram', stage:'won' },
+  { id:'demo2', name:'Тимур', source:'LinkedIn', stage:'won' },
+  { id:'demo3', name:'Марат', source:'WhatsApp', stage:'booking' },
+  { id:'demo4', name:'Дана', source:'Сайт', stage:'offer' },
+  { id:'demo5', name:'Ерлан', source:'YouTube', stage:'talk' },
+  { id:'demo6', name:'Айгерим', source:'Threads', stage:'noanswer' },
+];
+try { const v = new URLSearchParams(location.search).get('video'); if (v != null) localStorage.setItem('mf_video', v === '0' ? '' : '1'); } catch {}
+const rvVideo = () => { try { return Boolean(localStorage.getItem('mf_video')); } catch { return false; } };
 const rvMoney = (m) => (S.money ? `${fmtNum(m.v, m.cur)}${NB}${sign(m.cur)}` : `•••${NB}${sign(m.cur)}`);
 function riverData() {
-  const st = stages(), all = clients().filter((c) => c.stage !== 'dup');
+  const st = stages(), all = [...clients(), ...(rvVideo() ? RV_DEMO : [])].filter((c) => c.stage !== 'dup');
   const won = ['won', 'paid'], lostIds = NEG.filter((k) => k !== 'dup');
   const srcs = RV_SRC.map(([id, name, c]) => ({ id, name, c, ppl: all.filter((p) => rvSrc(p.source)[0] === id) })).filter((s) => s.ppl.length).sort((a, b) => b.ppl.length - a.ppl.length);
   const open = st.filter((s) => !CLOSED.includes(s.id)).map((s) => ({ id: s.id, name: s.name, c: s.c, ppl: all.filter((p) => p.stage === s.id) })).filter((s) => s.ppl.length);
   const paid = all.filter((p) => won.includes(p.stage)), lost = all.filter((p) => lostIds.includes(p.stage));
   const stg = [...open, { id:'won', name:'Оплачено', c:'#86db8f', ppl: paid, won:true }, ...(lost.length ? [{ id:'lost', name:'Не сложилось', c:'#ff8d8d', ppl: lost, lost:true }] : [])];
   const inWork = open.flatMap((s) => s.ppl);
-  return { all, srcs, stg, inWork, paid, lost, pipe: rvSum(inWork), got: rvSum(paid) };
+  return { all, srcs, stg, inWork, paid, lost, pipe: rvSum(inWork), got: rvSum(paid), hidePaid: rvVideo() };
 }
 const rvWho = (p) => `${clean(p.name)}${Number(p.amount) && S.money ? `: ${fmtNum(Number(p.amount), p.currency || 'USD')}${NB}${sign(p.currency || 'USD')}` : ''}`;
 let RV = null; // the streams of the drawn river, for clicks
@@ -1255,7 +1268,7 @@ function riverHtml() {
       <div><b class="num">${r.all.length}</b><small>${plural(r.all.length, 'человек пришёл', 'человека пришли', 'человек пришли')}${r.srcs[0] ? `, больше всего: ${esc(r.srcs[0].name)}` : ''}</small></div>
       <div><b class="num">${r.inWork.length}</b><small>в работе</small></div>
       <div><b class="num">${r.inWork.length ? money(r.pipe.v, r.pipe.cur) : '0'}</b><small>может прийти</small></div>
-      <div><b class="num">${r.paid.length ? money(r.got.v, r.got.cur) : '0'}</b><small>${r.paid.length ? `оплатили ${r.paid.length}` : 'оплат пока нет'}</small></div>
+      <div><b class="num">${r.hidePaid && r.paid.length ? '•••' : r.paid.length ? money(r.got.v, r.got.cur) : '0'}</b><small>${r.paid.length ? `оплатили ${r.paid.length}` : 'оплат пока нет'}</small></div>
     </div>
     <div class="rv-board" data-river><svg class="rv-svg" role="img" aria-label="Потоки людей от источников к этапам и деньгам"></svg></div>
     <div class="rv-pick" aria-live="polite"><span class="muted">Нажми на поток или этап, чтобы увидеть людей${lostBy.length ? `. Не сложилось: ${lostBy.map(([n, k]) => `${esc(n.toLowerCase())} ${k}`).join(', ')}` : ''}</span></div>
@@ -1294,16 +1307,17 @@ function drawRiver() {
     out += `<g class="rv-nd" data-rv="${i}" tabindex="0" role="button" aria-label="${esc(label)}: ${esc(sub)}"><rect x="${n.x}" y="${n.y}" width="${nodeW}" height="${n.h}" rx="4" fill="${n.c}"/><text x="${tx}" y="${cy - 3}" text-anchor="${a}">${esc(label)}</text><text class="t2" x="${tx}" y="${cy + 13}" text-anchor="${a}">${esc(sub)}</text></g>`;
   };
   srcN.forEach((s) => { const w = s.ppl.filter((p) => r.inWork.includes(p)).length; node(s, s.name, narrow ? String(s.ppl.length) : `${s.ppl.length}${w ? ` · в работе ${w}` : ''}`, 'L'); });
-  stN.forEach((s) => { const m = rvSum(s.ppl); node(s, s.name, `${s.ppl.length}${m.v && !s.lost ? ` · ${rvMoney(m)}` : ''}`, 'R'); });
-  monN.forEach((m) => { const i = RV.length; RV.push({ title: m.name, ppl: m.ppl }); const cy = m.y + m.h / 2; out += `<g class="rv-nd" data-rv="${i}" tabindex="0" role="button" aria-label="${esc(m.name)}: ${esc(rvMoney(m.val))}"><rect x="${m.x}" y="${m.y}" width="${nodeW}" height="${m.h}" rx="4" fill="${m.c}"/><text class="big" x="${m.x + nodeW + 10}" y="${cy + 3}">${esc(rvMoney(m.val))}</text><text class="t2" x="${m.x + nodeW + 10}" y="${cy + 20}">${esc(m.name)}</text></g>`; });
+  stN.forEach((s) => { const m = rvSum(s.ppl); node(s, s.name, `${s.ppl.length}${m.v && !s.lost && !(s.won && r.hidePaid) ? ` · ${rvMoney(m)}` : ''}`, 'R'); });
+  monN.forEach((m) => { const i = RV.length; RV.push({ title: m.name, ppl: m.ppl }); const cy = m.y + m.h / 2, val = m.id === 'paid' && r.hidePaid ? (m.ppl.length ? `•••${NB}${sign(m.val.cur)}` : '0') : rvMoney(m.val); out += `<g class="rv-nd" data-rv="${i}" tabindex="0" role="button" aria-label="${esc(m.name)}: ${esc(val)}"><rect x="${m.x}" y="${m.y}" width="${nodeW}" height="${m.h}" rx="4" fill="${m.c}"/><text class="big" x="${m.x + nodeW + 10}" y="${cy + 3}">${esc(val)}</text><text class="t2" x="${m.x + nodeW + 10}" y="${cy + 20}">${esc(m.name)}</text></g>`; });
   out += [['Откуда', xs[0] - 10, 'end'], ['Где сейчас', xs[1] + nodeW + 10, 'start'], ...(narrow ? [] : [['Деньги', xs[2] + nodeW + 10, 'start']])].map(([t, x, a]) => `<text class="rv-h" x="${x}" y="16" text-anchor="${a}">${t.toUpperCase()}</text>`).join('');
   svg.innerHTML = out;
 }
 function riverPick(i) {
   const s = RV?.[i], box = document.querySelector('.rv-pick'); if (!s || !box) return;
   document.querySelectorAll('.rv-svg [data-rv]').forEach((e) => e.classList.toggle('sel', e.dataset.rv === String(i)));
-  box.innerHTML = `<b>${esc(s.title)}</b>${s.ppl.length ? s.ppl.map((p) => `<button class="chip gl" type="button" data-deal="${esc(p.id)}">${esc(rvWho(p))}<small>${esc(stageOf(p.stage).name.toLowerCase())}</small></button>`).join('') : '<span class="muted">пока никого</span>'}`;
+  box.innerHTML = `<b>${esc(s.title)}</b>${s.ppl.length ? s.ppl.map((p) => (String(p.id).startsWith('demo') ? `<span class="chip gl">${esc(clean(p.name))}<small>${esc(stageOf(p.stage).name.toLowerCase())}</small></span>` : `<button class="chip gl" type="button" data-deal="${esc(p.id)}">${esc(rvVideo() && ['won', 'paid'].includes(p.stage) ? clean(p.name) : rvWho(p))}<small>${esc(stageOf(p.stage).name.toLowerCase())}</small></button>`)).join('') : '<span class="muted">пока никого</span>'}`;
 }
+document.addEventListener('dblclick', (e) => { if (!e.target.closest?.('#rv-h')) return; try { localStorage.setItem('mf_video', rvVideo() ? '' : '1'); } catch {} render({ calm:true }); });
 document.addEventListener('click', (e) => { const t = e.target.closest?.('.rv-svg [data-rv]'); if (t) riverPick(Number(t.dataset.rv)); });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rv-svg [data-rv]')) { e.preventDefault(); riverPick(Number(e.target.dataset.rv)); } });
 addEventListener('resize', () => { if (document.querySelector('[data-river]')) drawRiver(); });
