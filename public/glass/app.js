@@ -28,7 +28,7 @@ const TEAM = {
   ],
 };
 const NEKIT_JOB = 'Главный помощник: задачи из бота, расписание и память';
-const DEPT_NAMES = { marketing:'Маркетинг', crm:'Продажи', finance:'Финансы', other:'Аналитика и другое' };
+const DEPT_NAMES = { marketing:'Маркетинг', crm:'Продажи', finance:'Деньги', other:'Аналитика и другое' };
 // Projects are work, not employees: they live in «Проекты» (Kai 28.11.2026: «убери из команды проекты»).
 const PROJECTS = [
   { name:'Весь проект', title:'VERDEECT', about:'SaaS для компаний: чат с ИИ, нейросотрудники, Диск, биллинг' },
@@ -260,10 +260,6 @@ function lineSvg(vals, { w = 200, h = 80, color = '#fff', fill = .3, sw = 2, cls
   const p = pts(vals, w, h, 6, 4, min, max), d = smooth(p), id = `lg${++uid}`;
   return `<svg class="draw ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${fill}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${fill ? `<path d="${d} L${w},${h} L0,${h}Z" fill="url(#${id})"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`;
 }
-function ring(p, label, show) {
-  p = Math.max(0, Math.min(100, Math.round(p || 0)));
-  return `<div class="gauge"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" class="g-in"/><circle cx="50" cy="50" r="42" class="g-tr"/><circle cx="50" cy="50" r="42" class="g-pr" pathLength="100" style="stroke-dashoffset:${100 - p}"/></svg><div class="g-n"><b class="num">${show ?? p}</b>${label ? `<small>${label}</small>` : ''}</div></div>`;
-}
 const hbars = (vals) => { const mx = Math.max(1, ...vals); return `<div class="hbars" aria-hidden="true">${vals.map((v, i) => `<i style="height:${Math.max(10, v / mx * 100)}%;--d:${i * 45}ms"></i>`).join('')}</div>`; };
 // Bar chart in the mockup's style. money: true hides the y axis values like any sum.
 function barChart({ labels, vals, vals2, money: isMoney, now, h = 220, label, tips }) {
@@ -287,14 +283,13 @@ const curRows = (rows) => (rows || []).map((r) => r.currency);
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const S = {
   route:'home', data:{}, err:{}, busy:{}, money: LS.get('mf_money') === '1',
-  ui:{ hero:0, dview:'board', cf:'all', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, smmNet:'all', smmSt:'all', qadd:'todo',
+  ui:{ hero:0, dview:'board', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, smmNet:'all', smmSt:'all', qadd:'todo',
     // Calendar state per place: Дела show meetings, deals and tasks (publications one tap away), the plan only publications.
     cal:{
       crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:false, ai:false } },
       plan:{ view:'month', at:null, layers:{ post:true, ai:true } },
     },
-    inb:{ ch:'all', st:'all', promo:false },
-    video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
+    inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
 const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts' };
@@ -404,10 +399,14 @@ const CLOSED = ['won', 'paid', ...NEG];
 const clients = () => D.crm?.clients || [];
 const openDeals = () => clients().filter((c) => !CLOSED.includes(c.stage));
 const SRC_IC = (s = '') => (/telegram|tg|телеграм/i.test(s) ? 'send' : /insta/i.test(s) ? 'camera' : /сайт|site|web/i.test(s) ? 'globe' : /реклам|ads/i.test(s) ? 'megaphone' : /рекоменд|друг/i.test(s) ? 'users' : 'inbox');
-// Sum of deals in rubles when rates are loaded, otherwise in the most common currency.
+// Sum of deals: in their own currency when they share one; mixed ones in rubles when rates are loaded
+// (mixed: true, shown with «≈»), otherwise in the most common currency.
 function dealSum(list) {
   if (!list.length) return { v:0, cur:'RUB' };
-  if (rates()) return { v: list.reduce((a, c) => a + (toRub(Number(c.amount) || 0, c.currency || 'RUB') || 0), 0), cur:'RUB' };
+  // One currency in the list: the sum stays in it, so a column of $ deals does not read in ₽ (audit 4.12.2026).
+  const curs = new Set(list.map((c) => c.currency || 'RUB'));
+  if (curs.size === 1) { const cur = [...curs][0]; return { v: list.reduce((a, c) => a + (Number(c.amount) || 0), 0), cur }; }
+  if (rates()) return { v: list.reduce((a, c) => a + (toRub(Number(c.amount) || 0, c.currency || 'RUB') || 0), 0), cur:'RUB', mixed:true };
   const cur = list[0].currency || 'RUB';
   return { v: list.filter((c) => (c.currency || 'RUB') === cur).reduce((a, c) => a + (Number(c.amount) || 0), 0), cur };
 }
@@ -479,7 +478,7 @@ function roleOf(p) {
   const e = teamEntry(p);
   if (e) return `${e.role}: ${e.job}`;
   const d = clean(p.description).split(/[.:;(]/)[0].trim();
-  return d ? (d.length > 44 ? `${d.slice(0, 42).trim()}…` : d) : 'ИИ-сотрудник';
+  return d ? (d.length > 44 ? `${d.slice(0, 42).trim()}…` : d) : 'Сотрудник';
 }
 function teamOf(place) {
   if (!DEPT_NAMES[place] || place === 'other') return projectsSorted();
@@ -491,7 +490,7 @@ const videoProj = () => (D.projects || []).find((p) => sameName(p.name, VIDEO_PR
 /* ================= Shared pieces ================= */
 function tile(o) {
   const tag = o.nav ? 'a' : 'div';
-  return `<${tag} class="tile ${o.dark ? 'dark' : ''} ${o.nav ? 'link' : ''}" ${o.nav ? `href="#${o.nav}" ${o.ask ? 'data-askfirst' : `data-nav="${o.nav}"`}` : ''}>
+  return `<${tag} class="tile ${o.dark ? 'dark' : ''} ${o.nav ? 'link' : ''}" ${o.nav ? `href="#${o.nav}" data-nav="${o.nav}"` : ''}>
     <div class="t-h">${o.ic && !o.icr ? `<span class="t-ic" style="--c:${o.c}">${I(o.ic, 12)}</span>` : ''}<span>${o.lab}</span>${o.icr ? `<span class="t-icr">${I(o.ic, 13)}</span>` : ''}</div>
     <div class="t-v">${o.val}</div>
     <div class="t-c">${o.cap}</div>
@@ -544,7 +543,7 @@ const teamRow = (place) => teamStrip(() => (ROWS[place] ? teamOf('crm').filter((
 /* ================= Главная: карта команды ================= */
 // The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
 // Whoever works glows and work runs along the line from Некит to him; a question for Kai turns him amber.
-const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Финансы', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
+const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
 function teamMapHtml() {
   const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
   const deptOf = placeOfAgent;
@@ -635,7 +634,7 @@ function hotList() {
 function workRow(w) {
   const k = /ждёт/i.test(w.status) ? 'clock' : /провер/i.test(w.status) ? 'eye' : 'check';
   const p = projByName(w.project);
-  return `<button class="ci" type="button" ${p ? `data-proj="${esc(p.id)}"` : 'data-nav="team"'}><span class="ava g-${hashG(w.project)}" aria-hidden="true">${I(k, 16)}</span><span><b class="t">${txt(w.title)}</b><small>${txt(w.project) || 'ИИ'} · ${txt(w.status)} · ${when(w.at)}</small></span>${I('chevR', 15)}</button>`;
+  return `<button class="ci" type="button" ${p ? `data-proj="${esc(p.id)}"` : 'data-nav="team"'}><span class="ava g-${hashG(w.project)}" aria-hidden="true">${I(k, 16)}</span><span><b class="t">${txt(w.title)}</b><small>${p ? esc(empName(p)) : txt(w.project) || 'ИИ'} · ${txt(w.status)} · ${when(w.at)}</small></span>${I('chevR', 15)}</button>`;
 }
 
 // A decision with a picture (a post screenshot) shows it in the hero instead of the chart.
@@ -667,7 +666,7 @@ function moneyPanel() {
     return `<div class="cp-num"><b>${money(total, 'RUB', { approx:true })}</b><span>за 14 дней</span></div>${chart}
       ${list.length ? `<div class="cp-cats">${list.slice(0, 3).map((x) => `<span><i style="background:${x.c}"></i>${esc(cap1(x.n))} <b class="num">${pct(x.p)}</b></span>`).join('')}</div>` : ''}`;
   }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
-  return `<section class="panel chart-p" aria-labelledby="mp-h"><div class="p-h"><span class="p-ic">${I('card', 12)}</span><h2 id="mp-h">Расходы</h2><div class="right"><button class="pill-sm" type="button" data-nav="finance">Финансы ${I('chevR', 12)}</button></div></div>${body}</section>`;
+  return `<section class="panel chart-p" aria-labelledby="mp-h"><div class="p-h"><span class="p-ic">${I('card', 12)}</span><h2 id="mp-h">Расходы</h2><div class="right"><button class="pill-sm" type="button" data-nav="finance">Деньги ${I('chevR', 12)}</button></div></div>${body}</section>`;
 }
 // Hero: the first open decision; without decisions, the top deal or the latest work.
 function heroHtml() {
@@ -710,27 +709,13 @@ function heroHtml() {
     const p0 = projByName(w.project);
     return shell('', HC.teal, `<div class="h-top"><span class="chip">${I('history', 12)}Последнее от ИИ</span></div>
       <div class="h-l">
-        <div class="h-chips"><span class="chip gl">${txt(w.project) || 'ИИ'}</span><span class="chip gl">${txt(w.status)}</span></div>
+        <div class="h-chips"><span class="chip gl">${p0 ? esc(empName(p0)) : txt(w.project) || 'ИИ'}</span><span class="chip gl">${txt(w.status)}</span></div>
         <h2 class="h-t">${txt(w.title)}</h2>
         ${w.location ? `<p class="h-d clamp2">${txt(w.location)}</p>` : ''}
         <div class="h-acts">${p0 ? `<button class="btn pri" type="button" data-proj="${esc(p0.id)}">${I('arrowR', 15)}Открыть</button>` : btn('Команда ИИ', 'ai', 'data-nav="team"', true)}</div>
       </div>${right}`);
   }
   return shell('', '#5a4a3e', `<div class="h-l" style="grid-column:1/-1">${emptyBox('check', 'Всё спокойно', 'Решений не ждут, сделок и свежей работы нет')}</div>`);
-}
-
-/* ================= AI employee card (home and the AI section) ================= */
-function empCard(p, compactCard = false) {
-  // (the article below is focusable and opens the chat on Enter, see the keydown handler)
-  const i = projIndex(p), g = empG(p, i), [k, lab] = empStatus(p), wk = weekRuns(p);
-  const maxWk = Math.max(1, ...(D.projects || []).map(weekRuns));
-  const last = p.last ? (firstLine(p.last.result) || runTitle(p.last.prompt)) : '';
-  return `<article class="gcard g-${g} ${compactCard ? 'compact' : ''}" data-proj="${esc(p.id)}" tabindex="0" role="button" aria-label="Открыть чат: ${esc(empName(p))}">
-    <div class="gc-top">${stChip(k, lab)}${compactCard ? `<span class="gc-ic">${isNekit(p) ? I('ai', 14) : I(empIcon(p), 14)}</span>` : empAva(p, g, 34)}</div>
-    <div class="gc-vis">${ring(wk / maxWk * 100, 'за неделю', wk)}</div>
-    <div class="gc-b"><span class="chip">${lastAt(p) ? when(lastAt(p)) : 'ещё не работал'}</span><h3>${esc(empName(p))}</h3><p class="gc-role">${esc(roleOf(p))}</p><p>${last ? `Последнее: ${esc(scrub(last))}` : 'Пока без задач'}</p></div>
-    <button class="go" type="button" aria-label="Открыть ${esc(empName(p))}">${I('arrowR', 15)}</button>
-  </article>`;
 }
 
 /* ================= Сделки ================= */
@@ -816,7 +801,6 @@ function srcPanel() {
 }
 function renderDeals() {
   const all = clients(), open = openDeals(), won = all.filter((c) => ['won', 'paid'].includes(c.stage)), lost = all.filter((c) => NEG.includes(c.stage));
-  const pipe = dealSum(open);
   const none = Boolean(D.crm) && !all.length;
   const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
   if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Некит будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
@@ -836,7 +820,7 @@ function renderDeals() {
     const whyCount = (ds) => { const m = new Map(); for (const c of ds) { const w = (lostWhy(c) || 'без причины').toLowerCase(); m.set(w, (m.get(w) || 0) + 1); } return [...m].map(([w, n]) => `${esc(w)} ${n}`).join(', '); };
     return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${cols.length},minmax(196px,1fr))">${cols.map((s) => {
       const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage) || (TAG_ST.includes(c.stage) && host(c.stage) === s.id)), sm = dealSum(ds);
-      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur) : 'пусто'}</small></div>
+      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur, { approx: sm.mixed }) : 'пусто'}</small></div>
       <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `<div class="empty"><span class="e-ic">${I(s.id === 'lost' ? 'check' : 'plus', 15)}</span><b>${s.id === 'lost' ? 'Пока всё в работе' : 'Пусто'}</b><span>${s.id === 'new' ? 'Новые заявки появятся здесь' : 'Перетащи сюда карточку'}</span></div>`}</div></section>`;
     }).join('')}<button class="col col-add" type="button" data-stage-add aria-label="Новый этап">${I('plus', 18)}<b>Новый этап</b><span>Добавить колонку в воронку</span></button></div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
@@ -846,13 +830,11 @@ function renderDeals() {
 }
 
 
-/* ================= Клиенты ================= */
-
 /* ================= Задачи ================= */
 const TGROUPS = [
   { id:'today', name:'Сегодня', c:'#f6b955', empty:'На сегодня пусто' },
   { id:'overdue', name:'Просрочено', c:'#ff8d8d', empty:'Просроченных нет' },
-  { id:'inbox', name:'Входящие', c:'#86aaff', empty:'Входящие разобраны' },
+  { id:'inbox', name:'Без срока', c:'#86aaff', empty:'Задач без срока нет' },
   { id:'week', name:'На неделе', c:'#ad92ff', empty:'На неделю ничего' },
   { id:'waiting', name:'Ждёт ответа', c:'#58d6c9', empty:'Никого не ждём' },
 ];
@@ -870,7 +852,7 @@ function renderTasks() {
   const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
   const items = (D.todos?.items || []).filter((t) => t.status !== 'done');
   const days = [...Array(7)].map((_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); const k = isoDay(d); return { k, d, n: items.filter((t) => String(t.due || '').slice(0, 10) === k).length }; });
-  const taskRow = (t) => `<label class="task" data-tid="${esc(t.id)}"><input class="cb" type="checkbox" data-todo="${esc(t.id)}" aria-label="Готово: ${txt(t.title)}"><span style="min-width:0"><span class="tt">${txt(t.title)}</span><span class="tm">${t.due ? `<span class="${String(t.due).slice(0, 10) < isoDay(Date.now()) ? 'down' : ''}">${I('calendar', 12)} ${dayWord(t.due)}</span>` : ''}${t.who === 'assistant' ? '<span>· помощник</span>' : ''}${t.notes ? `<span class="clamp1">· ${txt(t.notes)}</span>` : ''}</span></span><button class="ibtn xs t-ed" type="button" data-todo-edit="${esc(t.id)}" aria-label="Изменить задачу">${I('settings', 12)}</button></label>`;
+  const taskRow = (t) => `<label class="task" data-tid="${esc(t.id)}"><input class="cb" type="checkbox" data-todo="${esc(t.id)}" aria-label="Готово: ${txt(t.title)}"><span style="min-width:0"><span class="tt">${txt(t.title)}</span><span class="tm">${t.due ? `<span class="${String(t.due).slice(0, 10) < isoDay(Date.now()) ? 'down' : ''}">${I('calendar', 12)} ${dayWord(t.due)}</span>` : ''}${t.who === 'assistant' ? '<span>· делает ИИ</span>' : ''}${t.notes ? `<span class="clamp1">· ${txt(t.notes)}</span>` : ''}</span></span><button class="ibtn xs t-ed" type="button" data-todo-edit="${esc(t.id)}" aria-label="Изменить задачу">${I('settings', 12)}</button></label>`;
   const cols = need(['todos'], () => {
     const { g } = todoGroups();
     const full = TGROUPS.filter((x) => g[x.id].length), empty = TGROUPS.filter((x) => !g[x.id].length);
@@ -969,12 +951,6 @@ function renderFinance() {
 }
 
 /* ================= ИИ-сотрудники ================= */
-function decsHtml() {
-  const as = asked();
-  if (!as.length) return `<div class="empty" style="grid-column:1/-1"><span class="e-ic">${I('check', 15)}</span><b>Все решения приняты</b><span>ИИ-сотрудники работают дальше</span></div>`;
-  return as.map((a) => { const p = projById(a.project_id); const g = p ? empG(p, projIndex(p)) : 'amber';
-    return `<div class="dq"><div class="r1">${p ? empAva(p, g, 26) : ''}<b>${p ? esc(empName(p)) : txt(a.project)}</b><span>спрашивает · ${when(a.at)}</span></div><p>${esc(scrub(clean(a.question || a.title)))}</p><div class="r2 choices">${(a.choices || []).map((c, i) => `<button class="btn sm ${i === 0 ? 'pri' : ''}" type="button" data-choice="${i}" data-ask="${esc(a.id)}">${txt(c)}</button>`).join('')}</div></div>`; }).join('');
-}
 // One row per agent or project: name, what it answers for, status, last work; a pencil to edit.
 function memberRow(p) {
   const g = empG(p, projIndex(p)), [k, lab] = empStatus(p), wk = weekRuns(p);
@@ -995,7 +971,7 @@ function renderAI() {
   const nk = ps.find(isNekit), rest = ps.filter((p) => !isNekit(p));
   const groups = Object.entries(DEPT_NAMES).map(([k, name]) => [name, rest.filter((p) => placeOfAgent(p) === k)]).filter(([, l]) => l.length);
   const list = need(['projects'], () => `${nk ? `<div class="mlist">${memberRow(nk)}</div>` : ''}${groups.map(([name, l]) => `<h3 class="mgroup">${esc(name)} <span class="num">${l.length}</span></h3><div class="mlist">${l.map(memberRow).join('')}</div>`).join('')}${archiveList('agent')}`, skRows(6, 64));
-  return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'агент', 'агента', 'агентов')} · ${running().length} работают · ${asked().length} ${plural(asked().length, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Сотрудники', btn('Новый агент', 'plus', 'data-member-new="agent"', true))}
+  return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'сотрудник', 'сотрудника', 'сотрудников')} · ${running().length} работают · ${asked().length} ${plural(asked().length, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Сотрудники', btn('Новый сотрудник', 'plus', 'data-member-new="agent"', true))}
   ${list}
   ${schedPanel()}`;
 }
@@ -1007,8 +983,6 @@ function renderProjects() {
   return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'проект', 'проекта', 'проектов')} · у каждого своя папка и история` : 'Проекты', btn('Новый проект', 'plus', 'data-member-new="project"', true))}
   ${need(['projects'], () => (ps.length ? `<div class="mlist">${ps.map(memberRow).join('')}</div>` : emptyBox('briefcase', 'Проектов нет', 'Создай проект: у него будет своя папка и свой чат')) + archiveList('project'), skRows(3, 64))}`;
 }
-
-/* ================= Charts moved from the old «Отчёты» ================= */
 
 /* ================= Память ================= */
 function renderMemory() {
@@ -1032,8 +1006,6 @@ function renderMemory() {
   <section class="panel">${need(['memory'], () => (list.length ? `<div class="scrollbox" style="max-height:none">${list.slice(0, S.ui.notes).map((n) => `<button class="lrow ci" type="button" data-note="${esc(n.name)}" style="border-radius:0"><span class="p-ic" style="width:30px;height:30px">${I(n.type === 'feedback' ? 'check' : n.type === 'people' ? 'users' : n.type === 'project' ? 'briefcase' : n.type === 'reference' ? 'link' : 'brain', 13)}</span><span class="grow"><b>${txt(n.title || n.name)}</b><small>${txt(n.description)}</small></span>${n.always ? '<span class="chip gl hm">всегда</span>' : ''}<small class="muted" style="white-space:nowrap">${n.updated ? dayWord(n.updated) : ''}</small></button>`).join('')}</div>${list.length > S.ui.notes ? `<button class="btn sm gap" type="button" data-act="more-notes">Показать ещё ${Math.min(30, list.length - S.ui.notes)}</button>` : ''}` : emptyBox('brain', 'Заметок нет', 'Некит сам запоминает важное из разговоров')), skRows(6, 50))}</section>`;
 }
 
-/* ================= Люди и сообщения ================= */
-
 /* ================= Входящие ================= */
 // Everything people sent: Telegram chats and groups, mail, and later Zalo and WhatsApp. Since 11.11
 // the mainframe takes them in quietly (no cards in the bot), so the feed shows all of them, newest first.
@@ -1053,7 +1025,7 @@ function inboxBadge() {
   document.querySelectorAll('[data-nav="inbox"]').forEach((b) => {
     let c = b.querySelector('.cnt-b');
     if (!n) { c?.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt-b num'; b.appendChild(c); } c.textContent = n > 99 ? '99+' : String(n); }
-    if (!b.closest('#rail')) b.setAttribute('aria-label', lab);
+    b.setAttribute('aria-label', lab);
   });
 }
 function inbText(i) {
@@ -1171,7 +1143,7 @@ async function loadMsgHistory(id) {
 const NET = { instagram:['Instagram', 'camera'], youtube:['YouTube', 'chart'], threads:['Threads', 'chat'], telegram:['Telegram', 'send'], tiktok:['TikTok', 'megaphone'], linkedin:['LinkedIn', 'briefcase'], facebook:['Facebook', 'users'] };
 const netName = (n) => clean(D.content?.networks?.[n]) || (NET[n] || [n])[0] || 'Сеть';
 const netIc = (n) => (NET[n] || [0, 'doc'])[1];
-const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'по плану'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'не вышел'], metricool_draft:['free', 'черновик'] };
+const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'в плане'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'ошибка'], metricool_draft:['free', 'черновик'] };
 /* ================= Маркетинг: флоу ================= */
 // The marketing conveyor from an idea to a lead in the CRM (Kai, 27.11.2026). Live: whoever runs now glows
 // and work runs along the lines to the next stage; the gate glows while posts wait for Kai's «да».
@@ -1336,7 +1308,7 @@ function riverHtml() {
     <div class="rv-kpi">
       <div><b class="num">${r.all.length}</b><small>${plural(r.all.length, 'человек пришёл', 'человека пришли', 'человек пришли')}${r.srcs[0] ? `, больше всего: ${esc(r.srcs[0].name)}` : ''}</small></div>
       <div><b class="num">${r.inWork.length}</b><small>в работе</small></div>
-      <div><b class="num">${r.inWork.length ? money(r.pipe.v, r.pipe.cur) : '0'}</b><small>может прийти</small></div>
+      <div><b class="num">${r.inWork.length ? money(r.pipe.v, r.pipe.cur, { approx: r.pipe.mixed }) : '0'}</b><small>может прийти</small></div>
       <div><b class="num">${r.hidePaid && r.paid.length ? '•••' : r.paid.length ? money(r.got.v, r.got.cur) : '0'}</b><small>${r.paid.length ? `оплатили ${r.paid.length}` : 'оплат пока нет'}</small></div>
     </div>
     <div class="rv-board" data-river><svg class="rv-svg" role="img" aria-label="Потоки людей от источников к этапам и деньгам"></svg></div>
@@ -1499,7 +1471,7 @@ function renderSMM() {
   const nets = [...new Set(posts.map((p) => p.network))];
   const byNet = posts.filter((p) => S.ui.smmNet === 'all' || p.network === S.ui.smmNet);
   const gCount = (g) => byNet.filter((p) => g.has(p.status)).length;
-  const head = phPlace(c ? `Посты: ${gCount(SMM_GROUPS[0])} в черновиках, ${gCount(SMM_GROUPS[1])} по плану, ${gCount(SMM_GROUPS[2])} вышли` : 'Посты, идеи и конкуренты');
+  const head = phPlace(c ? `Посты: ${gCount(SMM_GROUPS[0])} в черновиках, ${gCount(SMM_GROUPS[1])} в плане, ${gCount(SMM_GROUPS[2])} вышли` : 'Посты, идеи и конкуренты');
   const filt = c ? `<div class="filters" role="group" aria-label="Сеть">${[['all', 'Все сети', posts.length], ...nets.map((n) => [n, netName(n), posts.filter((p) => p.network === n).length])].map(([id, name, n]) => `<button class="fp" type="button" data-net="${esc(id)}" aria-pressed="${S.ui.smmNet === id}">${esc(name)}<span class="num">${n}</span></button>`).join('')}</div>
     <div class="toolbar"><div class="seg" role="group" aria-label="Статус">${[['all', 'Все'], ...SMM_GROUPS.map((g) => [g.id, g.name])].map(([id, name]) => `<button type="button" data-pst="${id}" aria-pressed="${S.ui.smmSt === id}">${name}</button>`).join('')}</div></div>` : '';
   const gen = c?.generating ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Пишу посты</b><small>${txt(c.generating.topic)}, это около минуты</small></span></div>` : '';
@@ -1528,7 +1500,7 @@ function ideasPanels() {
   }, skRows(3, 70));
   const rivals = need(['content'], () => {
     const list = c.competitors || [];
-    if (!list.length) return emptyBox('users', 'Список пуст', 'Попроси СММщика подобрать похожие каналы');
+    if (!list.length) return emptyBox('users', 'Список пуст', 'Попроси Лизу подобрать похожие каналы');
     return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''); const link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null; return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}</div>`; }).join('')}</div>`;
   }, skRows(4, 44));
   return `<div class="fin-b gap" id="fac-ideas">
@@ -1547,10 +1519,21 @@ function lampsList(st) {
   L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(st.bot?.status || '')]);
   if (st.mail) L.push([st.mail.error ? 'bad' : st.mail.status === 'running' ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : esc(st.mail.status || '')]);
   if (st.voice) L.push([st.voice.status === 'running' ? 'ok' : 'free', 'Голос', st.voice.status === 'running' ? 'работает' : 'выключен']);
-  const BR = { apple:'Apple', computer:'Компьютер', chrome:'Chrome', jev:'Jev', cua:'Cua' };
-  for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', `Мост ${BR[k] || txt(k)}`, b.up ? 'на связи' : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
-  if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Доступ снаружи', st.tunnel.status === 'static' ? 'постоянный адрес' : esc(st.tunnel.status || '')]);
+  const BR = { apple:'Почта и календарь Apple', computer:'Управление Mac', chrome:'Браузер', jev:'Подбор инструментов', cua:'Управление экраном' };
+  for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', BR[k] || txt(k), b.up ? 'на связи' : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
+  if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Пульт из интернета', ['static', 'running', 'up'].includes(st.tunnel.status) ? 'открывается' : esc(st.tunnel.status || '')]);
   return L;
+}
+// The owner needs one answer: does everything work, and if not, what broke.
+function sysSummary(L) {
+  const bad = L.filter((x) => x[0] === 'bad'), warn = L.filter((x) => x[0] === 'wait');
+  const names = (xs) => xs.map((x) => x[1]).join(', ');
+  const why = (xs) => xs.map((x) => `${x[1]}: ${x[2]}`).join(' · ');
+  const on = L.filter((x) => x[0] === 'ok').length;
+  const [k, h, p] = bad.length ? ['bad', `Сломалось: ${names(bad)}`, why(bad)]
+    : warn.length ? ['wait', `Работает, но: ${names(warn)}`, why(warn)]
+      : ['ok', 'Всё работает', `${on} ${plural(on, 'подключение', 'подключения', 'подключений')} на связи`];
+  return `<section class="panel sys-sum ${k}" role="status"><i aria-hidden="true"></i><div><h2>${esc(h)}</h2><p>${p}</p></div></section>`;
 }
 const LOG_K = { system:'система', run:'сессия', tool:'инструмент', cron:'расписание', telegram:'Telegram', error:'ошибка', mail:'почта' };
 function renderSystem() {
@@ -1559,16 +1542,17 @@ function renderSystem() {
   const log = need(['log'], () => { const rows = (Array.isArray(D.log) ? D.log : []).filter((l) => l.kind !== 'tool' && !isCmd(l.message) && !/\bssh\b|\bscp\b|@[\w.-]+\.[a-z]{2,}/i.test(String(l.message || ''))).slice(0, 30); return rows.length ? `<div class="scrollbox">${rows.map((l) => `<div class="lrow"><small class="num" style="width:44px;flex:none">${hm(l.created_at)}</small><span class="chip gl" style="flex:none">${LOG_K[l.kind] || txt(l.kind)}</span><span class="grow"><b style="font-weight:500;white-space:normal" class="clamp2">${txt(l.message) || '…'}</b></span></div>`).join('')}</div>` : emptyBox('doc', 'Журнал пуст', 'Здесь будут события мейнфрейма'); }, skRows(8, 34));
   const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
   return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
-  <section class="tiles" data-n="4" style="--n:4">
-    ${tile({ lab:'Запусков сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
-    ${tile({ lab:'Токенов', ic:'layers', icr:true, val: kv(['state'], () => `<span class="num">${((u.tokens || 0) / 1e6).toFixed(1).replace('.', ',')}${NB}млн</span>`), cap: kc(['state'], () => `ответы: ${Math.round((u.out || 0) / 1000)}${NB}тыс.`) })}
-    ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'по ценам API' })}
+  ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
+  <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
+  <section class="tiles" data-n="3" style="--n:3">
+    ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
+    ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'если бы платили за каждый запрос' })}
     ${tile({ lab:'Модель', ic:'settings', icr:true, val: kv(['state'], () => `<span style="font-size:17px">${txt(st.model?.name) || 'не указано'}</span>`), cap: kc(['state'], () => esc(st.model?.main || '')) })}
   </section>
   <div class="more-a">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Подключения</h2><div class="sub">Что работает прямо сейчас</div></div></div>${lamps}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Журнал</h2><div class="sub">Последние 30 событий</div></div></div>${log}</section>
-  </div>`;
+  </div></details>`;
 }
 
 /* ================= Приложение и уведомления ================= */
@@ -1693,7 +1677,7 @@ function renderTrading() {
   const acc = (t?.accuracy || []).reduce((a, x) => ({ n: a.n + (Number(x.n) || 0), hit: a.hit + (Number(x.hit) || 0) }), { n:0, hit:0 });
   const tiles = [
     tile({ lab:'Баланс', ic:'wallet', icr:true, dark:true, val: kv(['trading'], () => (t.balance ? usd(t.balance.total) : '<span class="muted">нет</span>')), cap: kc(['trading'], () => `${t.settings?.mode === 'demo' ? 'демо-счёт' : 'реальный счёт'}${(t.balance?.coins || []).length ? `, ${t.balance.coins.length} ${plural(t.balance.coins.length, 'монета', 'монеты', 'монет')}` : ''}`), spark: (t?.balanceHistory || []).length > 2 ? t.balanceHistory.map((x) => x[1]) : null, c:'#9a8bff' }),
-    tile({ lab:'Итог сделок', ic:'chart', icr:true, val: kv(['trading'], () => usd(tot.pnl || 0)), cap: kc(['trading'], () => `${n} ${plural(n, 'сделка', 'сделки', 'сделок')} закрыто`) }),
+    tile({ lab:'Итог сделок', ic:'chart', icr:true, val: kv(['trading'], () => usd(tot.pnl || 0)), cap: kc(['trading'], () => `${n} ${plural(n, 'позиция закрыта', 'позиции закрыто', 'позиций закрыто')}`) }),
     tile({ lab:'В плюс', ic:'target', icr:true, val: kv(['trading'], () => `<span class="num">${n ? Math.round(wins / n * 100) : 0}%</span>`), cap: kc(['trading'], () => `${wins} из ${n}`) }),
     tile({ lab:'Точность прогнозов', ic:'up', icr:true, val: kv(['trading'], () => `<span class="num">${acc.n ? Math.round(acc.hit / acc.n * 100) : 0}%</span>`), cap: kc(['trading'], () => `${acc.hit} из ${acc.n} сбылись`) }),
   ].join('');
@@ -1707,19 +1691,19 @@ function renderTrading() {
     const byS = Object.fromEntries((t.byStrategy || []).map((x) => [x.strategy, x]));
     const bt = (k) => { const rs = (t.backtest?.rows || []).map((r) => r.strat?.[k]?.year).filter(Boolean); return rs.length ? rs.reduce((a, r) => a + (Number(r.retPct) || 0), 0) / rs.length : null; };
     const strats = [...new Set([...(t.settings?.strategies || []), ...Object.keys(byS)])].map((k) => { const x = byS[k], b = bt(k);
-      return `<div class="lrow"><span class="p-ic" style="width:30px;height:30px">${I('target', 13)}</span><span class="grow"><b>${esc(sName(k))}</b><small>${x ? `${Number(x.n) || 0} ${plural(Number(x.n) || 0, 'сделка', 'сделки', 'сделок')}, в плюс ${x.n ? Math.round((Number(x.wins) || 0) / x.n * 100) : 0}%` : 'сделок пока нет'}${b == null ? '' : ` · проверка на истории за год ${pctS(b)}`}</small></span>${x ? `<span class="m ${Number(x.pnl) >= 0 ? 'up' : 'down'}">${usd(x.pnl || 0)}</span>` : stChip((t.settings?.strategies || []).includes(k) ? 'ok' : 'free', (t.settings?.strategies || []).includes(k) ? 'включена' : 'выключена')}</div>`; }).join('');
+      return `<div class="lrow"><span class="p-ic" style="width:30px;height:30px">${I('target', 13)}</span><span class="grow"><b>${esc(sName(k))}</b><small>${x ? `${Number(x.n) || 0} ${plural(Number(x.n) || 0, 'позиция', 'позиции', 'позиций')}, в плюс ${x.n ? Math.round((Number(x.wins) || 0) / x.n * 100) : 0}%` : 'сделок пока нет'}${b == null ? '' : ` · проверка на истории за год ${pctS(b)}`}</small></span>${x ? `<span class="m ${Number(x.pnl) >= 0 ? 'up' : 'down'}">${usd(x.pnl || 0)}</span>` : stChip((t.settings?.strategies || []).includes(k) ? 'ok' : 'free', (t.settings?.strategies || []).includes(k) ? 'включена' : 'выключена')}</div>`; }).join('');
     const last = {}; for (const f of t.forecasts || []) if (!last[f.symbol] || f.made_at > last[f.symbol].made_at) last[f.symbol] = f;
     const accOf = (sym) => (t.accuracy || []).find((a) => a.symbol === sym);
     const fc = Object.values(last).sort((a, b) => a.symbol.localeCompare(b.symbol)).map((f) => { const [k, lab] = DIR[f.direction] || ['free', clean(f.direction)]; const a = accOf(f.symbol);
       return `<tr><td><b>${esc(f.symbol)}</b><small>до ${when(f.due_at)}</small></td><td>${stChip(k, lab)}</td><td class="r num">${Math.round((Number(f.prob_up) || 0) * 100)}%</td><td class="r num hm">${a?.n ? `${Math.round(a.hit / a.n * 100)}%` : 'нет'}</td></tr>`; }).join('');
     const st = t.settings || {};
-    return `<p class="muted trade-set">${st.mode === 'demo' ? 'Демо-счёт' : 'Реальный счёт'} · монеты: ${esc((st.symbols || []).map((x) => x.replace(/USDT$/, '')).join(', ')) || 'не заданы'} · на сделку ${usd(st.perTrade || 0)} · одновременно до ${Number(st.maxOpen) || 0} · стоп на день ${usd(st.dailyLoss || 0)}${t.nextCheck ? ` · следующая проверка ${when(t.nextCheck)}` : ''}</p>
+    return `<p class="muted trade-set">${st.mode === 'demo' ? 'Демо-счёт' : 'Реальный счёт'} · монеты: ${esc((st.symbols || []).map((x) => x.replace(/USDT$/, '')).join(', ')) || 'не заданы'} · на позицию ${usd(st.perTrade || 0)} · одновременно до ${Number(st.maxOpen) || 0} · стоп на день ${usd(st.dailyLoss || 0)}${t.nextCheck ? ` · следующая проверка ${when(t.nextCheck)}` : ''}</p>
     <div class="fin-b">
       <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Открытые позиции</h2><div class="sub">Что держим сейчас</div></div><div class="right"><span class="cnt num">${(t.open || []).length}</span></div></div>${open || emptyBox('check', 'Открытых позиций нет', t.nextCheck ? `Следующая проверка ${when(t.nextCheck)}` : 'Бот ждёт сигнала')}</section>
       <section class="panel"><div class="p-h"><span class="p-ic">${I('target', 12)}</span><div><h2>Стратегии</h2><div class="sub">Итоги и проверка на истории</div></div></div>${strats || emptyBox('target', 'Стратегий нет', 'Их задаёт Трейдер')}</section>
     </div>
     <div class="fin-b gap">
-      <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Закрытые сделки</h2><div class="sub">Последние 20, изменение цены в процентах</div></div></div>${closed ? `<div class="scrollbox">${closed}</div>` : emptyBox('history', 'Сделок пока нет', 'Они появятся после первой продажи')}</section>
+      <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Закрытые позиции</h2><div class="sub">Последние 20, изменение цены в процентах</div></div></div>${closed ? `<div class="scrollbox">${closed}</div>` : emptyBox('history', 'Сделок пока нет', 'Они появятся после первой продажи')}</section>
       <section class="panel"><div class="p-h"><span class="p-ic">${I('up', 12)}</span><div><h2>Прогнозы</h2><div class="sub">Куда пойдёт цена и как часто прогноз сбывается</div></div></div>${fc ? `<table class="tbl static"><thead><tr><th>Монета</th><th>Прогноз</th><th class="r">За рост</th><th class="r hm">Сбылось</th></tr></thead><tbody>${fc}</tbody></table>` : emptyBox('up', 'Прогнозов нет', 'Они строятся на каждой новой свече')}</section>
     </div>`;
   }, skRows(4, 70));
@@ -1760,7 +1744,7 @@ function calItems(scope, layers = S.ui.cal[scope].layers) {
   return out.sort((a, b) => a.at - b.at);
 }
 const groupDays = (items) => items.reduce((m, x) => { (m[isoDay(x.at)] ||= []).push(x); return m; }, {});
-const layerName = (k, scope) => (k === 'ai' && scope === 'plan' ? 'Расписание СММ' : LAYERS[k].name);
+const layerName = (k, scope) => (k === 'ai' && scope === 'plan' ? 'Расписание постов' : LAYERS[k].name);
 // A full row (today strip, day drawer, phone agenda) and a short pill (month and week cells).
 function calRow(x) {
   const time = x.k === 'todo' && x.late ? `просрочено, ${dayWord(x.at)}` : x.time;
@@ -1838,13 +1822,13 @@ function postDrawer(id) {
       ${p.status === 'failed' && p.error ? `<div class="err" style="margin-top:14px"><span class="e-ic">${I('alert', 15)}</span><b>Не вышел</b><span>${txt(p.error)}</span></div>` : ''}
       <section class="dr-s"><h3>Текст</h3><div class="prose" style="padding:0">${(S.money || S.ui.postRaw === p.id ? esc(clean(p.text, true)) : txtLines(p.text)) || '<span class="muted">Текста нет</span>'}</div>${!S.money && S.ui.postRaw !== p.id && String(p.text || '').search(MONEY_RE) >= 0 ? `<button class="linkbtn" type="button" data-post-raw="${esc(p.id)}">${I('eye', 13)} Суммы в тексте скрыты, показать текст полностью</button>` : ''}</section>
       ${p.notes ? `<section class="dr-s"><details class="fold"><summary>Сценарий и заметки</summary><div class="prose">${txtLines(p.notes)}</div></details></section>` : ''}
-      ${canPlan ? `<section class="dr-s"><h3>Поставить в план</h3><form class="form" data-form="sched" data-id="${esc(p.id)}"><label class="fld">Когда выйдет<input class="inp" id="schedAt" type="datetime-local" name="at" required data-keep="ps-${esc(p.id)}" value="${localInput(p.scheduled_at && p.scheduled_at > Date.now() ? p.scheduled_at : Date.now() + 3600e3)}"></label><div><button class="btn pri sm" type="submit">${I('calendar', 14)}В план</button></div></form></section>` : ''}
+      ${canPlan ? `<section class="dr-s"><h3>Когда выйдет</h3><form class="form" data-form="sched" data-id="${esc(p.id)}"><label class="fld">Когда выйдет<input class="inp" id="schedAt" type="datetime-local" name="at" required data-keep="ps-${esc(p.id)}" value="${localInput(p.scheduled_at && p.scheduled_at > Date.now() ? p.scheduled_at : Date.now() + 3600e3)}"></label><div><button class="btn pri sm" type="submit">${I('calendar', 14)}Поставить в план</button></div></form></section>` : ''}
     </div>
   </aside>`;
 }
 function todoDrawer(id) {
   const t = (D.todos?.items || []).find((x) => String(x.id) === String(id)); if (!t || S.gone.has(`t${t.id}`)) return '';
-  const grp = TGROUPS.find((g) => g.id === t.status)?.name || 'Входящие';
+  const grp = TGROUPS.find((g) => g.id === t.status)?.name || 'Без срока';
   const late = t.due && String(t.due).slice(0, 10) < isoDay(Date.now());
   return `<aside class="drawer g-teal" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I('tasks', 12)}Задача</span></span>${drClose}</div>
@@ -1853,7 +1837,7 @@ function todoDrawer(id) {
     <div class="dr-body"><section class="dr-s"><div class="kv">
       <span class="k">${I('calendar', 14)}Срок</span><span>${t.due ? dayWord(t.due) : 'не указан'}</span>
       <span class="k">${I('layers', 14)}Список</span><span>${esc(grp)}</span>
-      <span class="k">${I('users', 14)}Кто делает</span><span>${t.who === 'assistant' ? 'помощник' : 'ты'}</span>
+      <span class="k">${I('users', 14)}Кто делает</span><span>${t.who === 'assistant' ? 'ИИ' : 'ты'}</span>
       ${t.notes ? `<span class="k">${I('doc', 14)}Заметки</span><span>${txt(t.notes)}</span>` : ''}
     </div></section></div>
   </aside>`;
@@ -1885,9 +1869,6 @@ function itemDrawer(d) {
 
 /* ================= Маркетинг: Видео ================= */
 const VF = {
-  fmt:[['reels', 'Рилс 9:16'], ['youtube', 'Ролик для YouTube 16:9'], ['cut', 'Нарезка из длинного видео']],
-  style:[['head', 'Говорящая голова'], ['faceless', 'Без лица, с озвучкой и субтитрами'], ['broll', 'Монтаж из кадров']],
-  dur:[['15', '15 с'], ['30', '30 с'], ['60', '60 с']],
   nets:[['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts'], ['telegram', 'Telegram'], ['threads', 'Threads'], ['linkedin', 'LinkedIn']],
 };
 // The task the Видеомонтажёр gets: every field in plain Russian, the tool to use and what to send back.
@@ -1979,20 +1960,20 @@ function facBelt(f) {
   const st = [
     { step:'1', t:'Идеи', who:'Некит, каждое утро', ic:'bulb', c:'#ad92ff', n:`${num(k.ideas)} новых`, jump:'fac-ideas' },
     { step:'2', t:'Вход', who:inputs, ic:'film', c:'#ffd27a', n: c.record ? 'запись раз в неделю' : 'из идей', kai: c.record },
-    { step:'3', t:'Цеха', who:'Марк и Лиза', ic:'layers', c:'#ffa0d8', n: busy ? `${num(busy)} в работе` : 'ждут сырьё', tone: busy ? 'wait' : '' },
+    { step:'3', t:'Сборка', who:'Марк и Лиза', ic:'layers', c:'#ffa0d8', n: busy ? `${num(busy)} в работе` : 'ждут сырьё', tone: busy ? 'wait' : '' },
     { step:'4', t:'Твоё «да»', who:`пачка в ${c.batchHour}:00`, ic:'check', c:'#ffd27a', n:`${num(k.drafts)} ждут`, tone: k.drafts > c.batchSize * 2 ? 'bad' : '', kai:true },
-    { step:'5', t:'В сетке', who:`до ${c.perDay} в день в сеть`, ic:'calendar', c:'#86aaff', n:`${num(k.planned)} в плане`, nav:'marketing/plan' },
+    { step:'5', t:'В плане', who:`до ${c.perDay} в день в сеть`, ic:'calendar', c:'#86aaff', n:`${num(k.planned)} в плане`, nav:'marketing/plan' },
     { step:'6', t:'Вышло', who:'за 30 дней', ic:'send', c:'#82ecdf', n:`${num(k.published30)}${k.failed30 ? `, упало ${num(k.failed30)}` : ''}`, tone: k.failed30 ? 'bad' : 'ok', nav:'marketing/smm' },
     { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в Продажах', tone:'ok', nav:'crm' },
   ];
-  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2><div class="sub">Жёлтый пунктир: тут нужен ты. Остальное делают агенты</div></div></div>
+  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2><div class="sub">Жёлтый пунктир: тут нужен ты. Остальное делают сотрудники</div></div></div>
     <div class="fac-belt">${st.map(facStation).join('')}</div>
     <div class="fac-loop" aria-hidden="true"><i></i><span>цифры обратно в выбор тем</span></div>
   </section>`;
 }
 function facBatch(f) {
   const u = facUI(), c = f.config, list = f.batch || [];
-  if (!list.length) return `<section class="panel"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня</h2><div class="sub">Черновиков нет</div></div></div>${emptyBox('doc', 'Проверять нечего', 'Запусти завод справа, и куски появятся здесь')}</section>`;
+  if (!list.length) return `<section class="panel"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня</h2><div class="sub">Черновиков нет</div></div></div>${emptyBox('doc', 'Проверять нечего', 'Запусти завод справа, и части появятся здесь')}</section>`;
   const yes = list.filter((p) => !u.no.has(p.id)).length, inC = new Set((D.content?.posts || []).map((p) => String(p.id)));
   const tiles = list.map((p) => {
     const no = u.no.has(p.id), vid = FAC_TXT.includes(p.network);
@@ -2005,10 +1986,10 @@ function facBatch(f) {
     </div>`;
   }).join('');
   const rest = Math.max(0, f.counts.drafts - list.length);
-  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2><div class="sub">Всё отмечено «да». Нажми на кусок, чтобы убрать, глаз открывает текст для правки</div></div></div>
+  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2><div class="sub">Всё отмечено «да». Нажми на часть, чтобы убрать, глаз открывает текст для правки</div></div></div>
     <div class="fac-grid">${tiles}</div>
     <div class="fac-acts"><button class="btn pri" type="button" data-fac-go ${yes || u.no.size ? '' : 'disabled'}>${I('send', 15)}${yes ? `Одобрить ${yes}` : 'Убрать отмеченное'}${u.no.size ? `, убрать ${u.no.size}` : ''}</button>${u.no.size ? `<button class="btn" type="button" data-fac-all>Вернуть всё в «да»</button>` : ''}</div>
-    <p class="muted fac-note">Одобренное встанет в сетку само: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
+    <p class="muted fac-note">Одобренное само встанет в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
   </section>`;
 }
 function facInputs(f) {
@@ -2018,7 +1999,7 @@ function facInputs(f) {
       <div class="p-h"><span class="p-ic">${I('camera', 12)}</span><div><h2>С записью</h2><div class="sub">Ты записываешь, Марк режет рилсы, Лиза пишет посты из расшифровки</div></div></div>
       <label class="fld">Ссылка на запись или путь к файлу на Mac<input class="inp" name="link" data-keep="fac-link" maxlength="1000" placeholder="https://youtube.com/watch?v=… или ~/Movies/запись.mov"></label>
       <label class="fld">О чём запись, если хочешь подсказать<input class="inp" name="about" data-keep="fac-about" maxlength="500" placeholder="5 тем недели, главное про агентов в продажах"></label>
-      <button class="btn pri" type="submit">${I('send', 15)}Отдать в цеха</button>
+      <button class="btn pri" type="submit">${I('send', 15)}Отдать в сборку</button>
       <small class="muted">Ролики: ${vn.map(netName).join(', ') || 'сети не выбраны'}. Посты: ${tn.map(netName).join(', ') || 'сети не выбраны'}. Всё придёт в пачку</small>
     </form>` : '';
   const ready = (v?.models || []).filter((m) => v.keys[m.provider]);
@@ -2044,9 +2025,9 @@ function facSetup(f) {
     'Некит каждое утро собирает идеи: вопросы из заявок, конкуренты, что зашло раньше.',
     c.record && 'Раз в неделю ты записываешь одно видео до часа и кидаешь ссылку сюда. Марк режет рилсы с субтитрами, Лиза пишет посты из расшифровки.',
     c.gen && `Без записи: ${c.autoPosts ? `каждый день ${c.autoPosts === 1 ? 'одна лучшая идея' : `${c.autoPosts} лучшие идеи`} сами становятся постами` : 'по кнопке тема становится постами'}${c.clip === 'montage' ? ', ролик Марк собирает монтажом' : c.clip === 'scenes' ? ', ролик делает генерация видео в пределах лимита' : ''}.`,
-    `В ${c.batchHour}:00 приходит пачка до ${c.batchSize} кусков${c.notify ? ' в бот и сюда' : ' сюда'}. Убираешь лишнее, жмёшь одну кнопку.`,
-    `Одобренное встаёт в сетку: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}.`,
-    'Цифры по заявкам видно в «Реке» на Воронке. Темы, которые привели людей, идут в следующую неделю.',
+    `В ${c.batchHour}:00 приходит пачка до ${c.batchSize} частей${c.notify ? ' в бот и сюда' : ' сюда'}. Убираешь лишнее, жмёшь одну кнопку.`,
+    `Одобренное встаёт в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}.`,
+    'Какие посты приносят заявки, видно в «Цифрах». Темы, которые привели людей, идут в следующую неделю.',
   ].filter(Boolean);
   return `<div class="fac-set">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Как настроен завод</h2><div class="sub">Меняется сразу, сохранять не нужно</div></div></div>
@@ -2109,7 +2090,7 @@ function fkKit(k) {
   const bg = !face ? `<div class="fk-bg"><div class="fk-ch"><b>Фоновые кадры</b><span class="num muted">${k.bg.length}</span></div>
       ${k.bg.length ? `<div class="fk-bgl">${k.bg.map((b, i) => `<span class="chip gl">кадр ${i + 1} · ${fkSec(b.dur)}<button class="fk-x" type="button" data-fk-bgdrop="${esc(b.f)}" aria-label="Убрать кадр ${i + 1}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Сними от 5 до 10 обычных кадров, каждый от 5 до 15 секунд: идёшь по улице, кофе, ноутбук, рабочий стол.</p>'}
       <label class="btn sm fk-upall">${I('download', 13)}Добавить кадры<input type="file" accept="video/*" multiple data-fk-files="bg" hidden></label></div>`
-    : `<p class="muted fk-hint">Каждый кусок отдельным вертикальным дублем. «Загрузить все по порядку» раскладывает файлы по именам: назови их 01, 02, 03… ${need ? `Не хватает дублей: ${need}.` : 'Все дубли на месте.'}</p>`;
+    : `<p class="muted fk-hint">Каждую часть отдельным вертикальным дублем. «Загрузить все по порядку» раскладывает файлы по именам: назови их 01, 02, 03… ${need ? `Не хватает дублей: ${need}.` : 'Все дубли на месте.'}</p>`;
   // Music: one library for every kit, a switch per kit. Under Kai's voice it plays quietly.
   const lib = D.factory?.music || [], mOn = k.music !== false;
   const mus = `<div class="fk-bg fk-mus"><div class="fk-ch"><b>Музыка</b><span class="num muted">${lib.length}</span>
@@ -2213,7 +2194,7 @@ document.addEventListener('change', (e) => {
   if (t.matches('[data-fk-files]')) { const files = [...t.files].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric:true })); return fkUpload(k.id, t.dataset.fkFiles, files, 0); }
 });
 function renderFactory() {
-  const head = phPlace('Идеи → куски → твоё «да» → соцсети → цифры');
+  const head = phPlace('Идеи → части → твоё «да» → соцсети → цифры');
   return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}${facKits(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${ideasPanels()}${facSetup(f)}`; }, skRows(4, 120));
 }
 // Clicks and changes of the factory screen.
@@ -2229,7 +2210,7 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-fac-go]')) {
     const u = facUI(), list = D.factory?.batch || [];
     const approve = list.filter((p) => !u.no.has(p.id)).map((p) => p.id), drop = list.filter((p) => u.no.has(p.id)).map((p) => p.id);
-    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), approve.length ? `Одобрено ${approve.length}, встают в сетку` : 'Убрал', ['factory', 'content'], () => u.no.clear()));
+    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), approve.length ? `Одобрено ${approve.length}, встают в план` : 'Убрал', ['factory', 'content'], () => u.no.clear()));
   }
 });
 document.addEventListener('click', (e) => {
@@ -2256,7 +2237,7 @@ document.addEventListener('change', (e) => {
 function facRecPrompt(c, link, about) {
   const vn = facNets(c, true), tn = facNets(c, false);
   return [
-    'Задача из пульта, Маркетинг → Завод: запись владельца в цеха.',
+    'Задача из пульта, Маркетинг → Завод: запись владельца в сборку.',
     '',
     `Исходник: ${link}`,
     about ? `О чём запись: ${about}` : '',
@@ -2269,14 +2250,12 @@ function facRecPrompt(c, link, about) {
   ].filter((x) => x !== '').join('\n');
 }
 function renderVideo() {
-  const v = S.ui.video, vp = videoProj();
-  const opt = (group, type, [val, lab]) => { const on = type === 'checkbox' ? v.nets.includes(val) : v[group] === val; return `<label class="opt"><input type="${type}" name="${group}" value="${val}" ${on ? 'checked' : ''} data-vf="${group}" id="vf-${group}-${val}"><span>${lab}</span></label>`; };
-  const fs = (legend, group, type) => `<fieldset class="opts"><legend>${legend}</legend><div class="opt-l">${VF[group].map((o) => opt(group, type, o)).join('')}</div></fieldset>`;
+  const vp = videoProj();
   // Ordering a reel lives in «Завод» (audit 4.12.2026); this tab keeps the history, the limit and the keys.
   const toFac = `<button class="banner link" type="button" data-nav="marketing/factory"><span class="xi">${I('film', 18)}</span><span><b>Заказать ролик</b><small>В «Заводе»: с твоей записью или без неё, ролики придут в пачку</small></span>${I('chevR', 16)}</button>`;
   const tl = vp ? S.tl[vp.id] : null;
   const runs = !D.projects ? need(['projects'], () => '', skRows(3, 80))
-    : !vp ? emptyBox('film', 'Видеомонтажёра нет', 'Нужен проект «Видео» в мейнфрейме')
+    : !vp ? emptyBox('film', 'Марка нет', 'Нужен проект «Видео» в мейнфрейме')
       : tl ? ((() => { const jobs = [...tl].reverse().filter((r) => !isCmd(r.prompt) && !isCmd(runTitle(r.prompt))); return jobs.length ? jobs.slice(0, 12).map(videoRun).join('') : emptyBox('film', 'Роликов пока нет', 'Закажи ролик в «Заводе», и задача появится здесь'); })())
         : S.tlErr[vp.id] ? errBox(['tl'], S.tlErr[vp.id]).replace('data-retry="tl"', `data-tl="${esc(vp.id)}"`) : skRows(3, 80);
   const tools = `<section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><h2>Чем делаем</h2></div>
@@ -2469,9 +2448,9 @@ function openMemberEdit(p, kind = 'agent') {
         { k:'place', label:'Отдел', type:'select', value: e.place || 'other', options: DEPT_OPTS }];
   fields.push({ k:'description', label: k === 'project' ? 'Что ИИ знает о проекте' : 'Что ИИ знает о своей работе', type:'textarea', value: p?.description || '', hint:'По этому тексту мейнфрейм решает, кому отдать задачу' });
   if (!isNew && !isNekit(p)) fields.push({ k:'kind', label:'Это', type:'select', value: k, options: KIND_OPTS });
-  if (isNew && k === 'agent') fields.push({ k:'cwd', label:'Папка', value:'/Users/kulmashev/Assistant', hint:'Где агент работает. Обычно общая папка' });
+  if (isNew && k === 'agent') fields.push({ k:'cwd', label:'Папка', value:'/Users/kulmashev/Assistant', hint:'Где сотрудник работает. Обычно общая папка' });
   openEdit({
-    title: isNew ? (k === 'project' ? 'Новый проект' : 'Новый агент') : `Изменить: ${empName(p)}`, chip: k === 'project' ? 'Проект' : 'Агент', ic: k === 'project' ? 'briefcase' : 'ai', g: k === 'project' ? 'teal' : 'indigo',
+    title: isNew ? (k === 'project' ? 'Новый проект' : 'Новый сотрудник') : `Изменить: ${empName(p)}`, chip: k === 'project' ? 'Проект' : 'Агент', ic: k === 'project' ? 'briefcase' : 'ai', g: k === 'project' ? 'teal' : 'indigo',
     fields, reload:['projects', 'team'], ok: isNew ? (k === 'project' ? 'Проект создан' : 'Агент добавлен') : 'Сохранено',
     async save(v) {
       let id = p?.id;
@@ -2929,7 +2908,7 @@ async function openNotif() {
 }
 function nfAsk(a) {
   const t = clean(a.title), q0 = clean(a.question), q = (q0 && q0 !== t ? `${t ? `${t}. ` : ''}${q0}` : t || q0) || 'Открой, чтобы посмотреть вопрос';
-  return `<button class="nf" type="button" data-askopen="${esc(a.id)}"><span class="nf-ic k-ask">${I('help', 15)}</span><span class="nf-t"><b>${txt(a.project || 'ИИ')}</b><small>${esc(q.slice(0, 160))}</small></span><span class="nf-w">${when(a.finished_at)}</span></button>`;
+  return `<button class="nf" type="button" data-askopen="${esc(a.id)}"><span class="nf-ic k-ask">${I('help', 15)}</span><span class="nf-t"><b>${(() => { const ap = projById(a.project_id); return ap ? esc(empName(ap)) : txt(a.project || 'ИИ'); })()}</b><small>${esc(q.slice(0, 160))}</small></span><span class="nf-w">${when(a.finished_at)}</span></button>`;
 }
 function nfRow(n, seen) {
   const to = String(n.url || '').split('#')[1] || 'home';
@@ -2999,7 +2978,7 @@ function stream() {
 function showLogin() {
   if (S.authShown) return; S.authShown = true;
   closeDrawer();
-  $('#scroll').style.visibility = 'hidden'; $('#tabbar').style.visibility = 'hidden'; $('#rail').style.visibility = 'hidden';
+  $('#scroll').style.visibility = 'hidden'; $('#tabbar').style.visibility = 'hidden'; const rl = $('#rail'); if (rl) rl.style.visibility = 'hidden';
   $('#loginHost').innerHTML = `<div class="login"><div class="login-card" role="dialog" aria-labelledby="lg-t">
     <div class="logo" aria-hidden="true">К</div>
     <h1 id="lg-t">Вход в пульт</h1>
@@ -3166,7 +3145,6 @@ document.addEventListener('click', async (e) => {
   const nd = t.closest('[data-note-del]'); if (nd) { const name = nd.dataset.noteDel; if (await ask('Удалить эту заметку из памяти? ИИ перестанет её помнить.')) { const ok = await act(() => api(`/api/memory/${encodeURIComponent(name)}`, { method:'DELETE' }), 'Заметка удалена', ['memory']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-edit-del]') && EDIT?.del) { const d0 = EDIT.del, keys = EDIT.reload || []; if (await ask(d0.ask)) { const ok = await act(d0.run, d0.ok || 'Удалено', keys); if (ok) closeDrawer(); } return; }
   const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
-  if (t.closest('[data-askfirst]')) { e.preventDefault(); const a = asked()[0]; if (a) { openDrawer({ type:'ask', id:a.id }); loadAskPhotos(a); } else toast('Новых вопросов нет'); return; }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
@@ -3282,7 +3260,6 @@ document.addEventListener('click', async (e) => {
     return once(sel, () => act(() => api(`/api/content/posts/${id}/publish`, { method:'POST' }), 'Отправил в публикацию', ['content']));
   }
   const pm = t.closest('[data-past]'); if (pm) return loadPast(Number(pm.dataset.past));
-  const cf = t.closest('[data-cf]'); if (cf) { S.ui.cf = cf.dataset.cf; return render({ calm:true }); }
   const dv = t.closest('[data-dview]'); if (dv) { S.ui.dview = dv.dataset.dview; return render({ calm:true }); }
   const dy = t.closest('[data-day]'); if (dy) { S.ui.tday = S.ui.tday === dy.dataset.day ? null : dy.dataset.day; return render({ calm:true }); }
 });
@@ -3298,9 +3275,6 @@ function changeStage(id, stage) {
   });
 }
 document.addEventListener('change', (e) => {
-  // The video form keeps its choices in state, so a live re-render never resets them.
-  const vf = e.target.closest?.('[data-vf]');
-  if (vf) { const v = S.ui.video, g = vf.dataset.vf; if (g === 'nets') v.nets = [...document.querySelectorAll('[data-vf="nets"]:checked')].map((x) => x.value); else { v[g] = vf.value; if (g === 'fmt') render({ calm:true }); } return; }
   const cb = e.target.closest('.cb[data-todo]'); if (!cb) return;
   const id = cb.dataset.todo;
   if (!cb.checked) { cb.checked = true; return; } // a done task cannot be unticked here
@@ -3349,8 +3323,8 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'fac-rec') {
       const link = str(fd.link), vp = videoProj(), c = D.factory?.config;
       if (!link) { toast('Вставь ссылку на запись или путь к файлу', true); $('[data-keep="fac-link"]')?.focus(); return; }
-      if (!vp || !c) { toast('Видеомонтажёр не найден', true); return; }
-      await act(() => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: facRecPrompt(c, link, str(fd.about)) } }), 'Запись ушла в цеха, куски придут в пачку', ['factory'], clear);
+      if (!vp || !c) { toast('Марк не найден', true); return; }
+      await act(() => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: facRecPrompt(c, link, str(fd.about)) } }), 'Запись ушла в сборку, части придут в пачку', ['factory'], clear);
     } else if (kind === 'fac-gen') {
       const c = D.factory?.config; if (!c) return;
       const clip = fd.clip || c.clip, tn = facNets(c, false), vn = facNets(c, true);
@@ -3400,13 +3374,6 @@ document.addEventListener('submit', async (e) => {
       const end = to <= from ? `${isoDay(addDays(new Date(`${id}T12:00`), 1))}T${to}:00` : `${id}T${to}:00`;
       await act(() => api('/api/events', { method:'POST', body:{ title, start:`${id}T${from}:00`, end, location: str(fd.location) } }), 'Встреча в календаре', ['agenda'],
         () => document.querySelectorAll('[data-keep^="qm-t-"],[data-keep^="qm-l-"]').forEach((el) => { el.value = ''; }));
-    } else if (kind === 'video') {
-      const vp = videoProj(), v = S.ui.video, topic = str(fd.topic), link = str(fd.link);
-      if (!vp) { toast('Видеомонтажёр не найден', true); return; }
-      if (v.fmt === 'cut' && !link) { toast('Вставь ссылку на длинное видео или путь к файлу', true); $('[data-keep="vf-link"]')?.focus(); return; }
-      if (v.fmt !== 'cut' && !topic) { toast('Напиши тему или текст ролика', true); $('[data-keep="vf-topic"]')?.focus(); return; }
-      if (!v.nets.length) { toast('Выбери хотя бы одну сеть', true); return; }
-      await act(() => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: videoPrompt(v, topic, link) } }), 'Задача ушла Видеомонтажёру', [], () => { clear(); loadTimeline(vp.id); });
     } else if (kind === 'deal') {
       const amount = fd.amount === '' || fd.amount == null ? null : Number(fd.amount);
       const body = { name: str(fd.name), company: str(fd.company), contact: str(fd.contact), stage: fd.stage, amount: Number.isFinite(amount) ? amount : null, currency: fd.currency || 'RUB', source: str(fd.source), next_step: str(fd.next_step), next_at: fd.next_at ? Date.parse(`${fd.next_at}T10:00`) : null };
@@ -3486,7 +3453,10 @@ document.addEventListener('dragstart', (e) => { const c = e.target.closest?.('.d
 document.addEventListener('dragend', (e) => { e.target.closest?.('.dc')?.classList.remove('dragging'); document.querySelectorAll('.col.over').forEach((x) => x.classList.remove('over')); });
 document.addEventListener('dragover', (e) => { const col = e.target.closest?.('.col[data-stage]'); if (!col) return; e.preventDefault(); document.querySelectorAll('.col.over').forEach((x) => x !== col && x.classList.remove('over')); col.classList.add('over'); });
 document.addEventListener('drop', (e) => { const col = e.target.closest?.('.col[data-stage]'); if (!col) return; e.preventDefault(); col.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) changeStage(id, col.dataset.stage); });
+// On the phone the field is narrow: a short placeholder instead of «Поиск по г…» (audit 4.12.2026).
+if (matchMedia('(max-width:760px)').matches) $('#q').placeholder = 'Поиск';
 $('#q').addEventListener('input', (e) => search(e.target.value));
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('sys-more')) S.ui.sysMore = e.target.open; }, true);
 $('#q').addEventListener('focus', () => { const miss = ['crm', 'projects', 'todos'].filter((k) => !S.data[k]); if (miss.length) load(miss).then(() => search($('#q').value)); });
 window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || 'home', true));
 

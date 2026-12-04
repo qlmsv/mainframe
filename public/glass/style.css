@@ -62,9 +62,6 @@ h1,h2,h3,p{margin:0}
 /* ---------- Деньги ---------- */
 
 /* ---------- Рейка ---------- */
-.rail{position:fixed;z-index:5;left:16px;top:50%;transform:translateY(-50%);width:46px;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:999px;background:rgba(52,43,37,.62);backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);border:1px solid var(--line-2);box-shadow:0 20px 50px rgba(30,18,10,.32),inset 0 1px 0 rgba(255,255,255,.1)}
-.rail .sep{width:18px;height:1px;background:var(--line-2);margin:6px 0}
-.rail .logo{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#1b1512;font-weight:800;font-size:14px;letter-spacing:-.04em;margin-bottom:6px}
 .rbtn{position:relative;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:0;background:transparent;color:var(--ink-2);cursor:pointer;transition:background .2s,color .2s}
 .rbtn:hover{background:var(--glass-2);color:#fff}
 .rbtn[aria-current="page"]{background:rgba(255,255,255,.22);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
@@ -162,35 +159,12 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 .st.free{color:#d4ccc6;background:rgba(255,255,255,.1)}
 
 /* ---------- Градиентные карточки ---------- */
-.gcard{position:relative;display:flex;flex-direction:column;border-radius:var(--r-lg);padding:12px;overflow:hidden;isolation:isolate;min-width:0;
-  background:
-    radial-gradient(110% 55% at 88% -8%, color-mix(in oklab,var(--c1) 72%,white 22%) 0%, transparent 60%),
-    linear-gradient(180deg,var(--c1) 0%,var(--c2) 42%,#151014 76%,#100d0f 100%);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),0 14px 30px rgba(14,8,4,.32);cursor:pointer;transition:transform .4s var(--ease),box-shadow .4s var(--ease)}
-.gcard:hover{transform:translateY(-4px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 24px 44px rgba(14,8,4,.45)}
-.gc-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.gc-ic{width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;flex:none}
-.gc-vis{flex:1;display:grid;place-items:center;min-height:104px;margin:8px 0 6px}
-.gc-b h3{font-size:14px;margin:7px 0 3px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gc-b p{font-size:11.5px;color:rgba(255,255,255,.74);line-height:1.42;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding-right:36px;min-height:2.84em}
-.gc-m{font-size:11px;color:rgba(255,255,255,.6);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:36px}
 .go{position:absolute;right:11px;bottom:11px;width:32px;height:32px;border-radius:50%;background:#fff;color:#151012;border:0;display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.35);transition:transform .3s var(--ease)}
 .go .i{stroke-width:2.2}
-.gcard:hover .go,.mini:hover .go{transform:translateX(2px)}
-.gcard.compact .gc-vis{min-height:78px;margin:4px 0}
-.gcard.compact .gauge{--sz:86px}
-.gcard.compact .g-n small{font-size:9px}
+.mini:hover .go{transform:translateX(2px)}
 
 /* Индикаторы */
-.gauge{position:relative;width:var(--sz,96px);height:var(--sz,96px)}
-.gauge svg{width:100%;height:100%;display:block;overflow:visible}
-.g-in{fill:rgba(0,0,0,.26)}
-.g-tr{fill:none;stroke:rgba(255,255,255,.16);stroke-width:8}
-.g-pr{fill:none;stroke:var(--acc,#fff);stroke-width:8;stroke-linecap:round;stroke-dasharray:100;transform:rotate(-90deg);transform-origin:50% 50%;animation:ring 1.4s var(--ease) both;filter:drop-shadow(0 0 6px color-mix(in oklab,var(--acc,#fff) 45%,transparent))}
 
-.g-n{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.g-n b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1}
-.g-n small{font-size:10px;color:rgba(255,255,255,.78);margin-top:3px}
 
 .hbars{display:flex;align-items:flex-end;gap:5px;width:100%;height:96px;padding:0 2px}
 .hbars i{flex:1;border-radius:6px 6px 3px 3px;background:linear-gradient(180deg,var(--acc),color-mix(in oklab,var(--acc) 40%,transparent));transform-origin:50% 100%;animation:grow 1s var(--ease) both;animation-delay:var(--d,0ms);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
@@ -252,9 +226,6 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 .cont .p-h{padding:0 2px;margin-bottom:6px}
 .ci{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:12px;border:0;background:none;text-align:left;cursor:pointer;width:100%;color:#fff}
 .ci:hover{background:var(--glass-2)}
-.ci .gauge{--sz:38px;flex:none}
-.ci .g-tr,.ci .g-pr{stroke-width:11}
-.ci .g-n b{font-size:10px}
 .ci b.t{display:block;font-size:12.5px;font-weight:600;line-height:1.25}
 .ci small{display:block;font-size:11px;color:var(--ink-3);margin-top:2px}
 .ci > .i{margin-left:auto;color:var(--ink-3)}
@@ -399,19 +370,11 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 
 /* ---------- ИИ ---------- */
 .agrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.agrid .gcard{min-height:286px}
 
 .agrid .st{background:rgba(0,0,0,.34);height:24px}
 .agrid .st.ok{color:#a5f3c4}.agrid .st.wait{color:#ffd98a}
 .ai-b{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px}
 .dec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.dq{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid var(--line);transition:opacity .35s,transform .35s var(--ease)}
-.dq.gone{opacity:0;transform:scale(.96)}
-.dq .r1{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
-.dq .r1 b{color:#fff;font-weight:600}
-.dq p{font-size:12.5px;line-height:1.45;flex:1}
-.dq .r2{display:flex;gap:6px}
-.dq .btn{flex:1}
 /* ---------- Отчёты ---------- */
 
 /* ---------- Прочее ---------- */
@@ -453,7 +416,6 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 }
 @media (max-width:760px){
   body{font-size:13.5px}
-  .rail{display:none}
   .win{inset:8px;border-radius:24px}
   .scroll{padding:10px 12px 104px}
   .top{gap:8px;margin-bottom:14px}
@@ -497,9 +459,6 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
   .board .col{flex:0 0 84%;scroll-snap-align:start}
   .dc{min-height:44px}
 
-  .gcard{padding:11px}
-  .gc-b p{padding-right:0}
-  .gc-m{padding-right:40px}
   .go{width:36px;height:36px}
   .go::after{content:"";position:absolute;inset:-6px}
   .fp{height:40px}
@@ -513,8 +472,6 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
   .cols{gap:4px}
   .xl{font-size:9.5px}
   .agrid{grid-template-columns:1fr 1fr;gap:10px}
-  .agrid .gcard{min-height:268px}
-  .agrid .gcard:first-child{grid-column:1/-1}
 
   .tbl .hm{display:none}
   .drawer{inset:0;width:auto;border-radius:24px;top:0;right:0;bottom:0}
@@ -611,7 +568,6 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
 .ci b.t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* AI employees */
-.agrid .gc-b p{min-height:2.84em}
 .agrid .ava mf-spark{--s:100%}
 .ava.spark{background:linear-gradient(140deg,#c98a1e,#62400f);display:grid;place-items:center}
 .drawer .run{padding:12px 0;border-bottom:1px solid var(--line)}
@@ -686,7 +642,6 @@ details.fold[open] summary::before{transform:rotate(45deg)}
 details.fold summary:hover{background:var(--glass)}
 button.lrow{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:#fff;font:inherit;cursor:pointer}
 button.lrow:hover{background:var(--glass-2)}
-.dq form .r2{flex-wrap:wrap}
 @media (max-width:760px){
   .lrow .hm{display:none}
   .lrow{flex-wrap:wrap}
@@ -701,15 +656,13 @@ button.lrow:hover{background:var(--glass-2)}
 .lrow:focus-visible,.ci:focus-visible,.sres button:focus-visible,.tbl tr:focus-visible,details.fold summary:focus-visible,.task:focus-within{outline:2px solid #fff;outline-offset:-2px}
 /* Long Russian words and URLs from the data wrap instead of pushing the page sideways. */
 #page,.drawer,.toast{overflow-wrap:break-word}
-.h-t,.h-q,.h-d,.dq p,.tl li,.dr-hero h2,.dr-hero p,.task .tt,.kv > span,.err span,.empty span,.banner small,.mini h3,.ci b.t,.login-card p{overflow-wrap:anywhere}
+.h-t,.h-q,.h-d,.tl li,.dr-hero h2,.dr-hero p,.task .tt,.kv > span,.err span,.empty span,.banner small,.mini h3,.ci b.t,.login-card p{overflow-wrap:anywhere}
 .kv > span{min-width:0}
 .tbl td{overflow-wrap:anywhere}
 a.btn{text-decoration:none}
 /* Answer buttons in «Ждёт твоего решения»: long choices wrap inside the card. */
-.dq .r2.choices{flex-wrap:wrap}
-.dq .r2.choices .btn{flex:1 1 auto;white-space:normal;height:auto;min-height:32px;padding:6px 12px;max-width:100%}
 @media (max-width:760px){
-  .dq .r2.choices .btn,.inp{min-height:44px}
+  .inp{min-height:44px}
   /* iOS zooms into any field under 16px on focus. */
   .inp,.search input,.addbar .inp,select.inp,textarea.inp{font-size:16px}
   /* 44px touch targets on the phone. */
@@ -947,7 +900,7 @@ a.btn{text-decoration:none}
 .linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 
 /* ================= Аудит 2 ================= */
-/* No rail: the top pills and the avatar menu are the only navigation (the rail repeated both). */
+/* No rail: the top pills and the avatar menu are the only navigation; index.html still has an empty <nav id="rail">. */
 .rail{display:none!important}
 @media (min-width:761px){.win{left:20px}}
 /* KPI tiles that open their place */
@@ -1225,7 +1178,6 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .top{top:-10px;margin:-10px -12px 14px;padding:10px 12px 10px}
 }
 /* Under the agent's name: what it answers for. */
-.gc-b .gc-role{min-height:0;padding-right:0;font-size:12px;font-weight:500;line-height:1.35;color:rgba(255,255,255,.86);margin:0 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* ---------- Команда и Проекты: a list, one row per member ---------- */
 .mlist{display:flex;flex-direction:column;gap:6px}
@@ -1536,3 +1488,34 @@ button.fac-st:hover{background:var(--glass-2)}
 .pl-n b{font-size:13px}
 .pl-n .ok{color:var(--ok)}
 .pl-r .lnk{color:#fff;text-decoration:none;font-weight:600}.pl-r .lnk:hover{text-decoration:underline}
+
+/* Audit 4.12.2026 (phone): no caption under 12px, tap targets of 44px. Each selector was measured on every
+   page at 375px and only ever matches text that is smaller than 12px, so nothing here shrinks. */
+@media (max-width:760px){
+  .tb span,.cnt,.cnt-b,.fp .num,.dayh,.chip,.pill-sm,.st:not(.err),
+  .fl-col h3,.fl-t small,.fl-leg span,.fac-t small,.fac-t span,.fac-n,.fk-i,.fk-step small,.fac-th,.fac-tile small,
+  .panel > p.muted,.panel .fld,.opts legend,.r2 small.muted,.pcard > small.muted,li > small.clamp1,.vg-key,.cr-b small,
+  th,.col-h small,.rv-kpi small,.dc .nx,.dc .ft,.dc .prod,.col-add span,.day small,.tm span,.acc small,.panel > .sub,
+  .p-h .legend span,td small,.mrow-l,.mgroup .num,.lamp small,.ci small,.tbl th,.tbl td small,.fin-b .panel > .sub{font-size:12px}
+  .tb{gap:3px}
+  .tb span{letter-spacing:-.02em;white-space:nowrap}
+  /* Small icon buttons get a 44px hit area without growing the icon. */
+  .col-h .ibtn.xs,.task .ibtn.xs,.fac-open{position:relative}
+  .col-h .ibtn.xs::after,.task .ibtn.xs::after,.fac-open::after{content:"";position:absolute;inset:-9px}
+  .task .cb{width:24px;height:24px}
+  .linkbtn{min-height:44px;display:inline-flex;align-items:center}
+}
+
+/* Система: one answer on top (audit 4.12.2026, item 19). */
+.sys-sum{display:flex;align-items:center;gap:14px;padding:16px 18px;--c:var(--ok)}
+.sys-sum.bad{--c:var(--bad)}.sys-sum.wait{--c:var(--wait)}
+.sys-sum > i{width:14px;height:14px;border-radius:50%;flex:none;background:var(--c);box-shadow:0 0 0 5px color-mix(in oklab,var(--c) 22%,transparent),0 0 16px color-mix(in oklab,var(--c) 60%,transparent)}
+.sys-sum h2{font-size:18px;font-weight:650;letter-spacing:-.01em}
+.sys-sum p{font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.45}
+.sys-more{margin-top:14px}
+.sys-more > summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink-2)}
+.sys-more > summary::-webkit-details-marker{display:none}
+.sys-more > summary::after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.sys-more[open] > summary::after{transform:rotate(-135deg) translateY(-1px)}
+.sys-more > summary:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:2px}
+.sys-more > .tiles{margin-top:14px}
