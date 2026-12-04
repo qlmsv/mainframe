@@ -2007,6 +2007,13 @@ function fkKit(k) {
       ${k.bg.length ? `<div class="fk-bgl">${k.bg.map((b, i) => `<span class="chip gl">кадр ${i + 1} · ${fkSec(b.dur)}<button class="fk-x" type="button" data-fk-bgdrop="${esc(b.f)}" aria-label="Убрать кадр ${i + 1}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Сними от 5 до 10 обычных кадров, каждый от 5 до 15 секунд: идёшь по улице, кофе, ноутбук, рабочий стол.</p>'}
       <label class="btn sm fk-upall">${I('download', 13)}Добавить кадры<input type="file" accept="video/*" multiple data-fk-files="bg" hidden></label></div>`
     : `<p class="muted fk-hint">Каждый кусок отдельным вертикальным дублем. «Загрузить все по порядку» раскладывает файлы по именам: назови их 01, 02, 03… ${need ? `Не хватает дублей: ${need}.` : 'Все дубли на месте.'}</p>`;
+  // Music: one library for every kit, a switch per kit. Under Kai's voice it plays quietly.
+  const lib = D.factory?.music || [], mOn = k.music !== false;
+  const mus = `<div class="fk-bg fk-mus"><div class="fk-ch"><b>Музыка</b><span class="num muted">${lib.length}</span>
+      <div class="seg" role="group" aria-label="Музыка в этом комплекте">${[[1, 'С музыкой'], [0, 'Без музыки']].map(([v, l]) => `<button type="button" data-fk-music="${v}" aria-pressed="${mOn === Boolean(v)}">${l}</button>`).join('')}</div></div>
+      ${lib.length ? `<div class="fk-bgl">${lib.map((m) => `<span class="chip gl" title="${esc(m.name)}"><span class="fk-mn">${esc(m.name)}</span> · ${fkSec(m.dur)}<button class="fk-x" type="button" data-fk-musdrop="${esc(m.f)}" aria-label="Убрать трек ${esc(m.name)}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Треков пока нет. Без них ролики собираются без музыки.</p>'}
+      <p class="muted">${face ? 'Под твоим голосом музыка звучит тихо, в паузах её слышно.' : 'В роликах с текстом музыка главный звук.'} Треки общие для всех комплектов, в каждом ролике по очереди. Только треки, на которые есть права: Instagram глушит чужую музыку.</p>
+      <label class="btn sm fk-upall">${I('download', 13)}Добавить треки<input type="file" accept="audio/*,video/*" multiple data-fk-files="music" hidden></label></div>`;
   const steps = [
     ['hooks', `1. Хуки`, `${k.hooks.length} роликов: каждый хук с ★ серединой и ★ концовкой`],
     ['mids', `2. Середины`, `${k.mids.length}: ★ хук с каждой серединой`],
@@ -2015,7 +2022,7 @@ function fkKit(k) {
   const vids = [...k.renders].reverse().slice(0, u.fkMore ? 400 : 24).map((r) => {
     const [sk, sl] = FK_ST[r.status] || ['free', r.status];
     return `<div class="fk-r ${r.status}"><button class="fk-play" type="button" ${r.status === 'done' ? `data-fk-play="${esc(r.id)}"` : 'disabled'} aria-label="Смотреть: хук ${r.h + 1}, середина ${r.m + 1}, концовка ${r.e + 1}">${r.status === 'done' ? I('film', 18) : r.status === 'work' ? '<span class="spin" aria-hidden="true"></span>' : I(r.status === 'failed' ? 'alert' : 'clock', 16)}</button>
-      <span class="fk-rl"><b>Х${r.h + 1} · С${r.m + 1} · К${r.e + 1}</b>${stChip(sk, sl)}<small class="muted">${r.mode === 'face' ? 'в кадре' : 'текст'}${r.size ? ` · ${(r.size / 1e6).toFixed(1).replace('.', ',')}${NB}МБ` : ''}${r.err ? ` · ${esc(r.err.slice(0, 80))}` : ''}</small></span></div>`;
+      <span class="fk-rl"><b>Х${r.h + 1} · С${r.m + 1} · К${r.e + 1}</b>${stChip(sk, sl)}<small class="muted">${r.mode === 'face' ? 'в кадре' : 'текст'}${r.music ? ' · с музыкой' : ''}${r.size ? ` · ${(r.size / 1e6).toFixed(1).replace('.', ',')}${NB}МБ` : ''}${r.err ? ` · ${esc(r.err.slice(0, 80))}` : ''}</small></span></div>`;
   }).join('');
   return `<div class="fk-head">
       <div class="fk-t"><b>${txt(k.topic)}</b><span class="muted">${k.hooks.length} × ${k.mids.length} × ${k.ends.length} = <b class="num">${n}</b> роликов</span></div>
@@ -2026,7 +2033,7 @@ function fkKit(k) {
     ${k.writing ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Лиза пишет комплект</b><small>Это около минуты</small></span></div>` : ''}
     ${k.error ? `<p class="fk-err">${esc(k.error)}</p>` : ''}
     <div class="fk-cols">${fkCol(k, 'hooks')}${fkCol(k, 'mids')}${fkCol(k, 'ends')}</div>
-    ${bg}
+    ${bg}${mus}
     <div class="fk-steps">${steps.map(([s, t, d]) => `<button class="fk-step" type="button" data-fk-run="${s}" ${k.ready ? 'disabled' : ''}><b>${t}</b><small>${d}</small></button>`).join('')}
       <button class="fk-step all" type="button" data-fk-run="all" ${k.ready ? 'disabled' : ''}><b>Собрать все ${n}</b><small>примерно ${Math.max(1, Math.round(n * 12 / 60))} мин, по одному</small></button></div>
     ${k.ready ? `<p class="muted fk-hint">Пока нельзя собрать: ${esc(k.ready)}.</p>` : ''}
@@ -2079,6 +2086,8 @@ document.addEventListener('click', async (e) => {
   const bs = t.closest('[data-fk-best]'); if (bs) { const [key, i] = bs.dataset.fkBest.split(':'); return act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ best:{ [key]: Number(i) } } }), null, ['factory']); }
   if (t.closest('[data-fk-rewrite]')) return once('[data-fk-rewrite]', () => act(() => api(`/api/factory/kits/${k.id}/rewrite`, { method:'POST' }), 'Лиза переписывает комплект', ['factory']));
   if (t.closest('[data-fk-del]')) { if (!(await ask(`Удалить комплект «${k.topic.slice(0, 60)}» вместе с дублями и роликами? Вернуть не получится.`))) return; return act(() => api(`/api/factory/kits/${k.id}`, { method:'DELETE' }), 'Комплект удалён', ['factory'], () => { u.kit = null; }); }
+  const mu = t.closest('[data-fk-music]'); if (mu) { const on = mu.dataset.fkMusic === '1'; if (on !== (k.music !== false)) await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ music: on } }), on ? 'Ролики будут с музыкой' : 'Ролики будут без музыки', ['factory']); return; }
+  const md2 = t.closest('[data-fk-musdrop]'); if (md2) { if (!(await ask('Убрать этот трек из библиотеки? Он пропадёт из всех комплектов, собранные ролики останутся.'))) return; return act(() => api('/api/factory/music/drop', { method:'POST', body:{ f: md2.dataset.fkMusdrop } }), 'Трек убран', ['factory']); }
   const bd = t.closest('[data-fk-bgdrop]'); if (bd) return act(() => api(`/api/factory/kits/${k.id}/bg-drop`, { method:'POST', body:{ f: bd.dataset.fkBgdrop } }), 'Кадр убран', ['factory']);
   const run = t.closest('[data-fk-run]');
   if (run) {
