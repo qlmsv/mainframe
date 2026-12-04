@@ -297,11 +297,11 @@ const S = {
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content', 'factory'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -1378,7 +1378,7 @@ function renderMktOverview() {
 
 /* ================= Маркетинг: СММ ================= */
 const SMM_GROUPS = [
-  { id:'draft', name:'Черновики', has:(st) => !['scheduled', 'sending', 'published'].includes(st) },
+  { id:'draft', name:'Черновики', has:(st) => !['scheduled', 'sending', 'published', 'skipped'].includes(st) },
   { id:'plan', name:'По плану', has:(st) => ['scheduled', 'sending'].includes(st) },
   { id:'pub', name:'Вышли', has:(st) => st === 'published' },
 ];
@@ -1853,6 +1853,169 @@ function vgenPanel() {
     </section>`;
   }, skRows(3, 60));
 }
+/* ================= Завод ================= */
+// The content factory (Kai 4.12.2026): one screen from ideas to the numbers. Two inputs: with Kai's
+// recording and without it (ideas → posts, clips by montage or by the video models). Kai approves
+// one batch a day; the approved pieces go to the slots by themselves. Kai also shows this screen
+// to other people, so the setup is written as a recipe in plain words.
+const FAC_TXT = ['instagram', 'tiktok', 'youtube'];
+const facUI = () => (S.ui.fac ||= { no: new Set(), clip: null });
+const facNets = (c, video) => c.nets.filter((n) => FAC_TXT.includes(n) === video);
+const facHours = (c) => c.hours.map((h) => `${h}:00`).join(', ');
+function facStation(o) {
+  return `<${o.nav ? `button type="button" data-nav="${o.nav}"` : 'div'} class="fac-st ${o.kai ? 'kai' : ''}" style="--c:${o.c}">
+    <span class="fac-dot">${I(o.ic, 18)}</span>
+    <span class="fac-t"><small>${o.step}</small><b>${o.t}</b><span>${o.who}</span></span>
+    <span class="fac-n ${o.tone || ''}">${o.n}</span>
+  </${o.nav ? 'button' : 'div'}>`;
+}
+function facBelt(f) {
+  const c = f.config, k = f.counts, v = D.vgen;
+  const busy = (v?.jobs || []).filter((j) => ['pending', 'in_progress'].includes(j.status)).length + (f.generating ? 1 : 0);
+  const inputs = [c.record && 'с записью', c.gen && 'без записи'].filter(Boolean).join(' и ');
+  const st = [
+    { step:'1', t:'Идеи', who:'Некит, каждое утро', ic:'bulb', c:'#ad92ff', n:`${num(k.ideas)} новых`, nav:'marketing/smm' },
+    { step:'2', t:'Вход', who:inputs, ic:'film', c:'#ffd27a', n: c.record ? 'запись раз в неделю' : 'из идей', kai: c.record },
+    { step:'3', t:'Цеха', who:'Марк и Лиза', ic:'layers', c:'#ffa0d8', n: busy ? `${num(busy)} в работе` : 'ждут сырьё', tone: busy ? 'wait' : '' },
+    { step:'4', t:'Твоё «да»', who:`пачка в ${c.batchHour}:00`, ic:'check', c:'#ffd27a', n:`${num(k.drafts)} ждут`, tone: k.drafts > c.batchSize * 2 ? 'bad' : '', kai:true },
+    { step:'5', t:'В сетке', who:`до ${c.perDay} в день в сеть`, ic:'calendar', c:'#86aaff', n:`${num(k.planned)} в плане`, nav:'marketing/plan' },
+    { step:'6', t:'Вышло', who:'за 30 дней', ic:'send', c:'#82ecdf', n:`${num(k.published30)}${k.failed30 ? `, упало ${num(k.failed30)}` : ''}`, tone: k.failed30 ? 'bad' : 'ok', nav:'marketing/smm' },
+    { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в «Реке»', tone:'ok', nav:'crm' },
+  ];
+  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2><div class="sub">Жёлтый пунктир: тут нужен ты. Остальное делают агенты</div></div></div>
+    <div class="fac-belt">${st.map(facStation).join('')}</div>
+    <div class="fac-loop" aria-hidden="true"><i></i><span>цифры обратно в выбор тем</span></div>
+  </section>`;
+}
+function facBatch(f) {
+  const u = facUI(), c = f.config, list = f.batch || [];
+  if (!list.length) return `<section class="panel"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня</h2><div class="sub">Черновиков нет</div></div></div>${emptyBox('doc', 'Проверять нечего', 'Запусти завод справа, и куски появятся здесь')}</section>`;
+  const yes = list.filter((p) => !u.no.has(p.id)).length, inC = new Set((D.content?.posts || []).map((p) => String(p.id)));
+  const tiles = list.map((p) => {
+    const no = u.no.has(p.id), vid = FAC_TXT.includes(p.network);
+    return `<div class="fac-tile ${no ? 'no' : ''} ${vid ? 'vid' : ''}" role="checkbox" tabindex="0" aria-checked="${!no}" data-fac-tile="${esc(p.id)}" aria-label="${esc(netName(p.network))}: ${txt(firstLine(p.text))}">
+      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? '<small>сценарий</small>' : ''}</span>
+      <b class="clamp2">${txt(firstLine(p.text)) || 'Без текста'}</b>
+      <small class="clamp2">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</small>
+      <span class="fac-mk" aria-hidden="true">${I(no ? 'x' : 'check', 12)}</span>
+      ${inC.has(String(p.id)) ? `<button class="fac-open" type="button" data-post="${esc(p.id)}" aria-label="Открыть и поправить">${I('eye', 13)}</button>` : ''}
+    </div>`;
+  }).join('');
+  const rest = Math.max(0, f.counts.drafts - list.length);
+  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2><div class="sub">Всё отмечено «да». Нажми на кусок, чтобы убрать, глаз открывает текст для правки</div></div></div>
+    <div class="fac-grid">${tiles}</div>
+    <div class="fac-acts"><button class="btn pri" type="button" data-fac-go ${yes || u.no.size ? '' : 'disabled'}>${I('send', 15)}${yes ? `Одобрить ${yes}` : 'Убрать отмеченное'}${u.no.size ? `, убрать ${u.no.size}` : ''}</button>${u.no.size ? `<button class="btn" type="button" data-fac-all>Вернуть всё в «да»</button>` : ''}</div>
+    <p class="muted fac-note">Одобренное встанет в сетку само: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
+  </section>`;
+}
+function facInputs(f) {
+  const c = f.config, u = facUI(), clip = u.clip || c.clip, v = D.vgen;
+  const tn = facNets(c, false), vn = facNets(c, true);
+  const rec = c.record ? `<form class="panel form fac-in" data-form="fac-rec" autocomplete="off">
+      <div class="p-h"><span class="p-ic">${I('camera', 12)}</span><div><h2>С записью</h2><div class="sub">Ты записываешь, Марк режет рилсы, Лиза пишет посты из расшифровки</div></div></div>
+      <label class="fld">Ссылка на запись или путь к файлу на Mac<input class="inp" name="link" data-keep="fac-link" maxlength="1000" placeholder="https://youtube.com/watch?v=… или ~/Movies/запись.mov"></label>
+      <label class="fld">О чём запись, если хочешь подсказать<input class="inp" name="about" data-keep="fac-about" maxlength="500" placeholder="5 тем недели, главное про агентов в продажах"></label>
+      <button class="btn pri" type="submit">${I('send', 15)}Отдать в цеха</button>
+      <small class="muted">Ролики: ${vn.map(netName).join(', ') || 'сети не выбраны'}. Посты: ${tn.map(netName).join(', ') || 'сети не выбраны'}. Всё придёт в пачку</small>
+    </form>` : '';
+  const ready = (v?.models || []).filter((m) => v.keys[m.provider]);
+  const gen = c.gen ? `<form class="panel form fac-in" data-form="fac-gen" autocomplete="off">
+      <div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Без записи</h2><div class="sub">Из темы или лучшей идеи: посты пишет Лиза, ролик собирает Марк или генерация</div></div></div>
+      <label class="fld">Тема<textarea class="inp" name="topic" data-keep="fac-topic" maxlength="2000" placeholder="Пусто: возьму лучшую идею Некита"></textarea></label>
+      <fieldset class="opts"><legend>Ролик</legend><div class="opt-l">${[['none', 'Без ролика'], ['montage', 'Монтаж, бесплатно'], ['scenes', 'Генерация, платно']].map(([k, l]) => `<label class="opt"><input type="radio" name="clip" value="${k}" ${clip === k ? 'checked' : ''} data-fac-clip><span>${l}</span></label>`).join('')}</div></fieldset>
+      ${clip === 'scenes' ? (ready.length ? `<label class="fld">Что в кадре<textarea class="inp" name="scene" data-keep="fac-scene" maxlength="2000" placeholder="Пусто: опишу кадр по теме сам"></textarea></label>
+        <div class="two"><label class="fld">Модель<select class="inp" name="model">${ready.map((m) => `<option value="${m.id}">${esc(m.name)}, ${vgUsd(m.sample10 / 2)} за 5 с</option>`).join('')}</select></label><label class="fld">Длительность<select class="inp" name="duration">${[5, 8, 10].map((d) => `<option value="${d}">${d} с</option>`).join('')}</select></label></div>
+        <small class="muted">Из лимита ${vgUsd(v.limit)} в месяц, осталось ${vgUsd(v.limit - v.spent - v.reserved)}</small>` : `<small class="muted">Для генерации нужен ключ и деньги на счёте провайдера: Маркетинг → Видео</small>`) : ''}
+      <button class="btn pri" type="submit">${I('bulb', 15)}Запустить</button>
+      <small class="muted">Посты: ${tn.map(netName).join(', ') || 'сети не выбраны'}. Сам завод берёт ${c.autoPosts ? `${c.autoPosts} идею в день, пока в очереди мало` : 'идеи только по кнопке'}</small>
+    </form>` : '';
+  const off = [!c.record && ['record', 'С записью'], !c.gen && ['gen', 'Без записи']].filter(Boolean);
+  return `<div class="fac-ins">${rec}${gen}${off.map(([k, l]) => `<section class="panel fac-off"><b>${l}</b><span class="muted">выключено</span><button class="btn sm" type="button" data-fac-set="${k}" data-v="1">Включить</button></section>`).join('')}</div>`;
+}
+function facSetup(f) {
+  const c = f.config;
+  const chk = (key, val, on, lab) => `<label class="opt"><input type="checkbox" ${on ? 'checked' : ''} data-fac-cfg="${key}" value="${val}"><span>${lab}</span></label>`;
+  const rad = (key, vals, cur, fmt) => `<div class="opt-l">${vals.map((x) => `<label class="opt"><input type="radio" name="fac-${key}" ${String(cur) === String(x) ? 'checked' : ''} data-fac-cfg="${key}" value="${x}"><span>${fmt(x)}</span></label>`).join('')}</div>`;
+  const nets = Object.keys(f.networks || {});
+  const steps = [
+    'Некит каждое утро собирает идеи: вопросы из заявок, конкуренты, что зашло раньше.',
+    c.record && 'Раз в неделю ты записываешь одно видео до часа и кидаешь ссылку сюда. Марк режет рилсы с субтитрами, Лиза пишет посты из расшифровки.',
+    c.gen && `Без записи: ${c.autoPosts ? `каждый день ${c.autoPosts === 1 ? 'одна лучшая идея' : `${c.autoPosts} лучшие идеи`} сами становятся постами` : 'по кнопке тема становится постами'}${c.clip === 'montage' ? ', ролик Марк собирает монтажом' : c.clip === 'scenes' ? ', ролик делает генерация видео в пределах лимита' : ''}.`,
+    `В ${c.batchHour}:00 приходит пачка до ${c.batchSize} кусков${c.notify ? ' в бот и сюда' : ' сюда'}. Убираешь лишнее, жмёшь одну кнопку.`,
+    `Одобренное встаёт в сетку: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}.`,
+    'Цифры по заявкам видно в «Реке» на Воронке. Темы, которые привели людей, идут в следующую неделю.',
+  ].filter(Boolean);
+  return `<div class="fac-set">
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Как настроен завод</h2><div class="sub">Меняется сразу, сохранять не нужно</div></div></div>
+      <div class="fac-form">
+        <fieldset class="opts"><legend>Откуда берётся контент</legend><div class="opt-l">${chk('record', 1, c.record, 'С записью')}${chk('gen', 1, c.gen, 'Без записи')}</div></fieldset>
+        <fieldset class="opts"><legend>Соцсети</legend><div class="opt-l">${nets.map((n) => chk('nets', n, c.nets.includes(n), netName(n))).join('')}</div></fieldset>
+        <fieldset class="opts"><legend>Ролики без записи</legend>${rad('clip', ['none', 'montage', 'scenes'], c.clip, (x) => ({ none:'не делать', montage:'монтаж, бесплатно', scenes:'генерация, платно' }[x]))}</fieldset>
+        <fieldset class="opts"><legend>Постов по идеям в день</legend>${rad('autoPosts', [0, 1, 2, 3], c.autoPosts, (x) => (x ? `${x}` : 'только по кнопке'))}</fieldset>
+        <fieldset class="opts"><legend>В день в каждую сеть</legend>${rad('perDay', [1, 2, 3], c.perDay, (x) => `${x}`)}</fieldset>
+        <fieldset class="opts"><legend>Пачка приходит</legend>${rad('batchHour', [9, 10, 12, 18], c.batchHour, (x) => `в ${x}:00`)}</fieldset>
+        <fieldset class="opts"><legend>Размер пачки</legend>${rad('batchSize', [8, 12, 20], c.batchSize, (x) => `${x}`)}</fieldset>
+        <fieldset class="opts"><legend>Пачка в бот</legend><div class="opt-l">${chk('notify', 1, c.notify, 'присылать')}</div></fieldset>
+      </div>
+    </section>
+    <section class="panel fac-rec"><div class="p-h"><span class="p-ic">${I('doc', 12)}</span><div><h2>Рецепт завода</h2><div class="sub">Так это работает. Можно показать кому угодно</div></div></div>
+      <ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+      <p class="muted">Твоё время: ${c.record ? 'запись до часа в неделю и ' : ''}5 минут в день на пачку.</p>
+    </section>
+  </div>`;
+}
+function renderFactory() {
+  const head = phPlace('Идеи → куски → твоё «да» → соцсети → цифры');
+  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facSetup(f)}`; }, skRows(4, 120));
+}
+// Clicks and changes of the factory screen.
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (!t.closest || !t.closest('.fac-bat, .fac-ins')) return;
+  if (t.closest('[data-post]')) return;
+  const tile = t.closest('[data-fac-tile]');
+  if (tile) { const u = facUI(), id = Number(tile.dataset.facTile); u.no.has(id) ? u.no.delete(id) : u.no.add(id); return render({ calm:true }); }
+  if (t.closest('[data-fac-all]')) { facUI().no.clear(); return render({ calm:true }); }
+  const on = t.closest('[data-fac-set]');
+  if (on) return act(() => api('/api/factory/config', { method:'POST', body:{ [on.dataset.facSet]: true } }), 'Включил', ['factory']);
+  if (t.closest('[data-fac-go]')) {
+    const u = facUI(), list = D.factory?.batch || [];
+    const approve = list.filter((p) => !u.no.has(p.id)).map((p) => p.id), drop = list.filter((p) => u.no.has(p.id)).map((p) => p.id);
+    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), approve.length ? `Одобрено ${approve.length}, встают в сетку` : 'Убрал', ['factory', 'content'], () => u.no.clear()));
+  }
+});
+document.addEventListener('keydown', (e) => {
+  const tile = e.target.closest?.('[data-fac-tile]');
+  if (tile && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); tile.click(); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.matches?.('[data-fac-clip]')) { facUI().clip = t.value; return render({ calm:true }); }
+  if (!t.matches?.('[data-fac-cfg]')) return;
+  const k = t.dataset.facCfg, c = D.factory?.config; if (!c) return;
+  let v;
+  if (k === 'nets') v = [...document.querySelectorAll('[data-fac-cfg="nets"]:checked')].map((x) => x.value);
+  else if (t.type === 'checkbox') v = t.checked;
+  else v = ['clip'].includes(k) ? t.value : Number(t.value);
+  if (k === 'clip') facUI().clip = null;
+  act(() => api('/api/factory/config', { method:'POST', body:{ [k]: v } }), 'Сохранил', ['factory'], null).then((ok) => { if (!ok) render({ calm:true }); });
+});
+// The Video agent's task for Kai's recording: cut, transcribe, write posts, everything as drafts for the batch.
+function facRecPrompt(c, link, about) {
+  const vn = facNets(c, true), tn = facNets(c, false);
+  return [
+    'Задача из пульта, Маркетинг → Завод: запись владельца в цеха.',
+    '',
+    `Исходник: ${link}`,
+    about ? `О чём запись: ${about}` : '',
+    '',
+    `1. OpenShorts: нарежь от 8 до 12 коротких роликов 9:16 по самым сильным моментам, с субтитрами и обложкой. Сети: ${(vn.length ? vn : ['instagram']).map(netName).join(', ')}.`,
+    '2. Сделай расшифровку записи.',
+    tn.length ? `3. Из расшифровки напиши посты для ${tn.map(netName).join(', ')}: по одной сильной мысли на пост, до 10 постов, словами владельца, простыми словами, без длинных тире и без выдуманных цифр.` : '',
+    '4. Сохрани всё черновиками через mainframe content_save_drafts: посты в их сети; каждый ролик отдельным черновиком в сеть instagram, подпись к рилсу в text, путь к файлу и таймкоды в notes.',
+    '5. Ничего не публикуй: всё уходит владельцу в пачку на проверку. Если content_save_drafts недоступен, пришли расшифровку и пути к роликам ответом.',
+  ].filter((x) => x !== '').join('\n');
+}
 function renderVideo() {
   const v = S.ui.video, vp = videoProj();
   const opt = (group, type, [val, lab]) => { const on = type === 'checkbox' ? v.nets.includes(val) : v[group] === val; return `<label class="opt"><input type="${type}" name="${group}" value="${val}" ${on ? 'checked' : ''} data-vf="${group}" id="vf-${group}-${val}"><span>${lab}</span></label>`; };
@@ -2318,7 +2481,7 @@ function openChats() { S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row
 const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
-  marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Обзор'], ['marketing/smm', 'СММ'], ['marketing/video', 'Видео'], ['marketing/plan', 'Контент-план']] },
+  marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Обзор'], ['marketing/factory', 'Завод'], ['marketing/smm', 'СММ'], ['marketing/video', 'Видео'], ['marketing/plan', 'Контент-план']] },
   crm:{ t:'CRM', ic:'deals', subs:[['crm', 'Воронка'], ['crm/tasks', 'Задачи'], ['crm/calendar', 'Календарь']] },
   finance:{ t:'Финансы и трейдинг', short:'Финансы', ic:'finance', subs:[['finance', 'Финансы'], ['finance/trading', 'Трейдинг']] },
   memory:{ t:'Память', ic:'brain' },
@@ -2336,6 +2499,7 @@ const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
   marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
+  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'Контент-план', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
@@ -2881,6 +3045,28 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'vgen') {
       const prompt = str(fd.prompt); if (!prompt) return;
       await act(() => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt, duration: Number(fd.duration), aspect_ratio:'9:16' } }), 'Ролик делается, пришлю в бот', ['vgen'], clear);
+    } else if (kind === 'fac-rec') {
+      const link = str(fd.link), vp = videoProj(), c = D.factory?.config;
+      if (!link) { toast('Вставь ссылку на запись или путь к файлу', true); $('[data-keep="fac-link"]')?.focus(); return; }
+      if (!vp || !c) { toast('Видеомонтажёр не найден', true); return; }
+      await act(() => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: facRecPrompt(c, link, str(fd.about)) } }), 'Запись ушла в цеха, куски придут в пачку', ['factory'], clear);
+    } else if (kind === 'fac-gen') {
+      const c = D.factory?.config; if (!c) return;
+      const clip = fd.clip || c.clip, tn = facNets(c, false), vn = facNets(c, true);
+      let topic = str(fd.topic), idea = null;
+      if (!topic) { idea = (D.content?.ideas || []).find((i) => i.status === 'new'); if (!idea) { toast('Напиши тему: новых идей сейчас нет', true); return; } topic = [idea.title, idea.angle].filter(Boolean).map((x) => clean(x)).join('. '); }
+      const jobs = [];
+      if (tn.length) jobs.push(['посты', () => api('/api/content/generate', { method:'POST', body:{ topic, networks: tn, link:true, idea_id: idea?.id || null } })]);
+      if (clip === 'montage') { const vp = videoProj(); if (vp) jobs.push(['ролик', () => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: videoPrompt({ fmt:'reels', style:'faceless', dur:'30', nets: vn.length ? vn : ['instagram'] }, topic, '') } })]); }
+      if (clip === 'scenes' && fd.model) jobs.push(['генерация', () => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt: str(fd.scene) || topic, duration: Number(fd.duration) || 5, aspect_ratio:'9:16' } })]);
+      if (!jobs.length) { toast('Выбери соцсети или ролик в настройках завода', true); return; }
+      await act(async () => {
+        const r = await Promise.allSettled(jobs.map(([, fn]) => fn()));
+        const bad = r.map((x, i) => [x, jobs[i][0]]).filter(([x]) => x.status === 'rejected');
+        if (bad.length === r.length) throw bad[0][0].reason;
+        if (bad.length) setTimeout(() => toast(`Не запустилось: ${bad.map(([x, n]) => `${n}, ${x.reason?.message || 'ошибка'}`).join('; ')}`, true), 1600);
+        return r;
+      }, `Запустил: ${jobs.map(([n]) => n).join(', ')}. Всё придёт в пачку`, ['factory', 'content', 'vgen'], () => { clear(); if (idea) S.gone.add(`idea${idea.id}`); });
     } else if (kind === 'todo-add') {
       const title = str(fd.title); if (!title) return;
       if (await act(() => api('/api/todos', { method:'POST', body:{ title } }), 'Записал', ['todos'], clear)) $('#todoNew')?.focus();
