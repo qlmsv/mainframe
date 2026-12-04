@@ -1527,3 +1527,12 @@ button.fac-st:hover{background:var(--glass-2)}
   .why{min-height:44px}
 }
 .sec-h .sec-r{margin-left:auto}
+
+/* ===== Пост → заявка (аудит 4.12.2026) ===== */
+.pc-lead{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;font-size:12px;font-weight:500;color:var(--ok);background:rgba(126,230,168,.14);padding:3px 9px;border-radius:999px}
+.panel.pl{margin-top:12px}
+.pl-r{border-radius:12px;align-items:center}
+.pl-n{display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap}
+.pl-n b{font-size:13px}
+.pl-n .ok{color:var(--ok)}
+.pl-r .lnk{color:#fff;text-decoration:none;font-weight:600}.pl-r .lnk:hover{text-decoration:underline}

@@ -297,7 +297,7 @@ const S = {
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -1442,7 +1442,8 @@ function renderMktOverview() {
     <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Итоги недели</h2><div class="sub">${rep?.generated_at ? `собрано ${when(rep.generated_at)}` : 'Сводка по соцсетям'}</div></div></div>${summary}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Заявки</h2><div class="sub">Сайт, Instagram, WhatsApp</div></div></div>${need(['crm'], () => { const L = clients().filter((c) => /^(сайт|instagram|whatsapp)/i.test(c.source || '')), wk = L.filter((c) => (toTs(c.created_at) || 0) > Date.now() - 7 * 864e5).length, work = L.filter((c) => !CLOSED.includes(c.stage)).length, won = L.filter((c) => ['won', 'paid'].includes(c.stage)).length;
       return `<div class="lead-sum"><div><b class="num">${wk}</b><small>за неделю</small></div><div><b class="num">${work}</b><small>в работе</small></div><div><b class="num">${won}</b><small>оплатили</small></div></div><button class="btn gap" type="button" data-nav="crm">${I('clients', 15)}Открыть воронку</button>`; }, skRows(2, 60))}</section>
-  </div>`;
+  </div>
+  ${need(['crm', 'crmPosts'], postLeadsPanel, skRows(2, 60))}`;
 }
 
 /* ================= Маркетинг: СММ ================= */
@@ -1456,6 +1457,31 @@ const postAt = (p) => (p.status === 'published' ? toTs(p.published_at) : toTs(p.
 // two batches of drafts the factory stops writing new posts from ideas.
 const oldDrafts = (list) => list.filter((p) => p.status === 'draft' && (toTs(p.created_at) || Date.now()) < Date.now() - 7 * DAY);
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null);
+// Post → lead (audit 4.12.2026): a deal keeps the post it came from (post_id: the link's mark or Kai's choice).
+function postLeads() {
+  const m = new Map();
+  for (const c of clients()) { const k = Number(c.post_id); if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push(c); } }
+  return m;
+}
+const leadWord = (n) => `${n} ${plural(n, 'заявка', 'заявки', 'заявок')}`;
+// Posts as the CRM gives them ({ id, network, title, published_at, url, marked }): the content list holds only 80.
+const postLabel = (p) => `${netName(p.network)} · ${p.published_at ? dShort(toTs(p.published_at)) : 'не вышел'} · ${clean(p.title || firstLine(p.text)).slice(0, 60) || 'без текста'}`;
+// A post opens in the pult when the content list has it, else on its network, else it is just text.
+function postRef(p, label, cls = 'lnk') {
+  if ((D.content?.posts || []).some((x) => Number(x.id) === Number(p.id))) return `<button class="${cls}" type="button" data-post="${esc(p.id)}">${label}</button>`;
+  const u = safeUrl(p.url);
+  return u ? `<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener">${label}</a>` : `<span>${label}</span>`;
+}
+function postLeadsPanel() {
+  const m = postLeads(), pub = D.crmPosts?.posts || [];
+  const top = [...m].map(([id, ds]) => ({ id, p: ds.find((c) => c.post)?.post, n: ds.length, paid: ds.filter(isWon).length })).sort((a, b) => b.paid - a.paid || b.n - a.n).slice(0, 3);
+  const marked30 = pub.filter((p) => p.marked && (toTs(p.published_at) || 0) > Date.now() - 30 * DAY).length;
+  const last = pub.find((p) => p.marked);
+  const rows = top.map((x) => `<div class="lrow pl-r"><span class="grow"><b class="clamp1">${x.p ? postRef(x.p, txt(x.p.title) || 'Без текста') : `Пост №${x.id}, удалён`}</b><small>${x.p ? esc(netName(x.p.network)) : ''}${x.p?.published_at ? ` · ${dShort(toTs(x.p.published_at))}` : ''}</small></span><span class="pl-n"><b class="num">${leadWord(x.n)}</b>${x.paid ? `<small class="ok">оплатили ${x.paid}</small>` : ''}</span></div>`).join('');
+  return `<section class="panel pl" aria-labelledby="pl-h"><div class="p-h"><span class="p-ic">${I('link', 12)}</span><div><h2 id="pl-h">Посты, которые приводят заявки</h2><div class="sub">Метка ставится сама, если в посте есть ссылка. Постов со ссылкой за 30 дней: ${marked30}</div></div></div>
+    ${rows ? `<div class="mlist">${rows}</div>` : emptyBox('link', 'Пока ни одна заявка не пришла с поста', last ? `Последний пост со ссылкой вышел ${dShort(toTs(last.published_at))}. Если человек пришёл с поста без ссылки, отметь пост в сделке: «Изменить» → «С какого поста»` : 'Добавь ссылку в пост, и заявки с него будут видны здесь')}
+  </section>`;
+}
 function postCard(p) {
   const [k, lab] = POST_ST[p.status] || ['free', p.status];
   const at = postAt(p), url = safeUrl(p.url);
@@ -1464,7 +1490,7 @@ function postCard(p) {
     <div class="pc-top"><span class="chip gl">${I(netIc(p.network), 12)}${esc(netName(p.network))}</span>${stChip(k, lab)}</div>
     <button class="pc-body" type="button" data-post="${esc(p.id)}"><span class="pc-t clamp2">${txt(firstLine(p.text)) || 'Без текста'}</span>${p.topic ? `<span class="chip gl pc-topic clamp1">${esc(topicName(p.topic))}</span>` : ''}<span class="pc-text">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</span></button>
     ${p.status === 'failed' && p.error ? `<small class="down clamp2">${txt(p.error)}</small>` : ''}
-    <small class="muted">${time}</small>
+    <small class="muted">${time}</small>${(() => { const ds = postLeads().get(Number(p.id)) || [], paid = ds.filter(isWon).length; return ds.length ? `<span class="pc-lead">${I('deals', 12)}${leadWord(ds.length)}${paid ? `, оплатили ${paid}` : ''}</span>` : ''; })()}
     <div class="pc-acts">${p.status === 'published' ? (url ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">${I('link', 13)}Открыть пост</a>` : '') : p.status === 'failed' ? `<button class="btn sm" type="button" data-publish="${esc(p.id)}">${I('send', 13)}Опубликовать снова</button>` : ''}</div>
   </article>`;
 }
@@ -2391,6 +2417,7 @@ function dealDrawer(id) {
         <span class="k">${I('wallet', 14)}Сумма</span><span>${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'не указано'}</span>
         <span class="k">${I(SRC_IC(c.source), 14)}Источник</span><span>${txt(c.source) || 'не указано'}</span>
         <span class="k">${I('calendar', 14)}Следующий шаг</span><span>${txt(c.next_step) || 'не указано'}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}${CLOSED.includes(c.stage) ? '' : ` <button class="lnk" type="button" data-step="${esc(c.id)}">${c.next_at ? 'перенести' : 'назначить'}</button>`}</span>
+        ${c.post_id ? `<span class="k">${I('link', 14)}С поста</span><span>${c.post ? postRef(c.post, esc(postLabel(c.post))) : `пост №${esc(c.post_id)}, удалён`}</span>` : ''}
         <span class="k">${I('clock', 14)}Создана</span><span>${when(c.created_at) || 'не указано'}</span>
       </div></section>
       <section class="dr-s"><h3>Заметки · ${notes.length}</h3>
@@ -2509,6 +2536,12 @@ function stagesDrawer() {
     <div class="dr-body"><section class="dr-s">${STAGE_KINDS.map(([k, name]) => { const l = st.filter((x) => x.kind === k); return l.length ? `<h3>${name}</h3><div class="mlist">${l.map((x) => { const n = clients().filter((c) => c.stage === x.id).length; return `<button class="lrow ci" type="button" data-stage-edit="${esc(x.id)}" style="border-radius:12px"><span class="st-dot" style="--c:${x.c}"></span><span class="grow"><b>${esc(x.name)}</b><small>${n} ${plural(n, 'сделка', 'сделки', 'сделок')}${x.system ? ' · нужен автоматике' : ''}</small></span>${I('chevR', 15)}</button>`; }).join('')}</div>` : ''; }).join('')}</section></div>
   </aside>`;
 }
+// Published posts, newest first (and the deal's own post, whatever its state), for «С какого поста».
+function postOpts(cur) {
+  const list = (D.crmPosts?.posts || []).slice(0, 80), own = clients().find((c) => Number(c.post_id) === Number(cur))?.post;
+  if (own && !list.some((p) => p.id === own.id)) list.push(own);
+  return [['', 'Не с поста или не знаю'], ...list.map((p) => [String(p.id), postLabel(p)]), ...(cur && !own && !list.some((p) => Number(p.id) === Number(cur)) ? [[String(cur), `Пост №${cur}`]] : [])];
+}
 function openDealEdit(id) {
   const c = clients().find((x) => String(x.id) === String(id)); if (!c) return;
   const d = c.next_at ? isoDay(toTs(c.next_at)) : '';
@@ -2516,8 +2549,9 @@ function openDealEdit(id) {
     title: `Сделка: ${clean(c.name)}`, chip:'Сделка', ic:'deals', g:'indigo', reload:['crm'], ok:'Сделка сохранена',
     fields: [{ k:'name', label:'Имя или название', value: c.name, req:true }, { k:'company', label:'Компания', value: c.company || '' }, { k:'contact', label:'Контакт', value: c.contact || '', ph:'@telegram или телефон' },
       { k:'amount', label:'Сумма', type:'number', value: c.amount ?? '' }, { k:'currency', label:'Валюта', type:'select', value: c.currency || 'RUB', options: ['RUB', 'USD', 'EUR', 'KZT', 'VND', 'USDT'].map((x) => [x, x]) },
-      { k:'source', label:'Источник', value: c.source || '' }, { k:'next_step', label:'Следующий шаг', value: c.next_step || '' }, { k:'next_at', label:'Когда', type:'date', value: d }],
-    save: (v) => api(`/api/crm/${c.id}`, { method:'POST', body:{ ...v, amount: v.amount === '' ? null : v.amount, next_at: v.next_at || null } }),
+      { k:'source', label:'Источник', value: c.source || '' }, { k:'next_step', label:'Следующий шаг', value: c.next_step || '' }, { k:'next_at', label:'Когда', type:'date', value: d },
+      { k:'post_id', label:'С какого поста', type:'select', value: c.post_id ? String(c.post_id) : '', options: postOpts(c.post_id), hint:'Ставится сам, если человек пришёл по ссылке из поста' }],
+    save: (v) => api(`/api/crm/${c.id}`, { method:'POST', body:{ ...v, amount: v.amount === '' ? null : v.amount, next_at: v.next_at || null, post_id: v.post_id || null } }),
     del: { label:'Удалить сделку', ask:`Удалить сделку «${clean(c.name)}» вместе с заметками? Это не отменить.`, ok:'Сделка удалена', run: () => api(`/api/crm/${c.id}`, { method:'DELETE' }) },
   });
 }
@@ -2754,9 +2788,9 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
-  marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
+  marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
-  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', ...TEAMK] },
+  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
@@ -3135,7 +3169,7 @@ document.addEventListener('click', async (e) => {
   const se = t.closest('[data-stage-edit]'); if (se) { openStageEdit(se.dataset.stageEdit); return; }
   if (t.closest('[data-stage-add]')) { openStageEdit(null); return; }
   if (t.closest('[data-stage-list]')) { openDrawer({ type:'stages' }); return; }
-  const de = t.closest('[data-deal-edit]'); if (de) { openDealEdit(de.dataset.dealEdit); return; }
+  const de = t.closest('[data-deal-edit]'); if (de) { if (!D.crmPosts) await load(['crmPosts']).catch(() => {}); openDealEdit(de.dataset.dealEdit); return; }
   const sp = t.closest('[data-step]'); if (sp) { openStepEdit(sp.dataset.step); return; }
   const wo = t.closest('[data-why-open]'); if (wo) { openDrawer({ type:'why', id: wo.dataset.whyOpen, back: S.drawer }); return; }
   const wy = t.closest('[data-why]'); if (wy) { setWhy(wy.dataset.id, wy.dataset.why, wy.dataset.whyT); return; }
@@ -3208,7 +3242,7 @@ document.addEventListener('click', async (e) => {
   const qa = t.closest('[data-qadd]'); if (qa) { S.ui.qadd = qa.dataset.qadd; return renderDrawer(); }
   const nf = t.closest('[data-net]'); if (nf) { S.ui.smmNet = nf.dataset.net; S.ui.posts = 12; return render({ calm:true }); }
   const ps = t.closest('[data-pst]'); if (ps) { S.ui.smmSt = ps.dataset.pst; S.ui.posts = 12; return render({ calm:true }); }
-  const po = t.closest('[data-post]'); if (po) return openDrawer({ type:'post', id: po.dataset.post });
+  const po = t.closest('[data-post]'); if (po) { if (!D.content) await load(['content']).catch(() => {}); return openDrawer({ type:'post', id: po.dataset.post, back: S.drawer?.type === 'deal' ? S.drawer : null }); }
   const pl = t.closest('[data-plan]'); if (pl) return openDrawer({ type:'post', id: pl.dataset.plan, focus:'#schedAt' });
   const up = t.closest('[data-unplan]'); if (up) { const id = up.dataset.unplan; return once(`[data-unplan="${CSS.escape(id)}"]`, () => act(() => api(`/api/content/posts/${id}/unschedule`, { method:'POST' }), 'Вернул в черновики', ['content'])); }
   const iu = t.closest('[data-idea-use]'); if (iu) {
