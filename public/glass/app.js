@@ -1964,9 +1964,145 @@ function facSetup(f) {
     </section>
   </div>`;
 }
+// Reels from parts (Kai 4.12.2026): hooks × middles × endings, two modes with a switch per kit.
+const FK_PART = { hooks:['Хуки', 'хук', 'h'], mids:['Середины', 'середина', 'm'], ends:['Концовки', 'концовка', 'e'] };
+const FK_ST = { queued:['free', 'в очереди'], work:['wait', 'собирается'], done:['ok', 'готов'], failed:['bad', 'не вышло'] };
+const fkSec = (s) => `${(Math.round((Number(s) || 0) * 10) / 10).toString().replace('.', ',')}${NB}с`;
+function facKits(f) {
+  const u = facUI(), list = f.kits || [];
+  const k = u.kit === 'new' ? null : list.find((x) => x.id === u.kit) || list[0];
+  const chips = `<div class="filters" role="group" aria-label="Комплекты">${list.map((x) => `<button class="fp" type="button" data-fk-kit="${esc(x.id)}" aria-pressed="${k?.id === x.id}">${esc(x.topic.slice(0, 40))}<span class="num">${x.hooks.length * x.mids.length * x.ends.length}</span></button>`).join('')}<button class="fp" type="button" data-fk-kit="new" aria-pressed="${!k}">${I('plus', 13)}Новый комплект</button></div>`;
+  return `<section class="panel fk" aria-labelledby="fk-h"><div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="fk-h">Сборка рилсов: хуки × середины × концовки</h2><div class="sub">Из 10 хуков, 5 середин и 3 концовок выходит 150 роликов. Сборка бесплатная, на сервере</div></div></div>
+    ${chips}${k ? fkKit(k) : fkNew()}</section>`;
+}
+function fkNew() {
+  const u = facUI(), mode = u.newMode || 'text', nm = u.newMids || 5;
+  return `<form class="form fk-new" data-form="fk-new" autocomplete="off">
+    <label class="fld">Тема комплекта<textarea class="inp" name="topic" data-keep="fk-topic" maxlength="300" placeholder="Как я отдал продажи ИИ-агенту"></textarea></label>
+    <fieldset class="opts"><legend>Как снимаем</legend><div class="opt-l">${[['face', 'Я в кадре'], ['text', 'Текст на фоне']].map(([v, l]) => `<label class="opt"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''} data-fk-newmode><span>${l}</span></label>`).join('')}</div></fieldset>
+    <fieldset class="opts"><legend>Середин</legend><div class="opt-l">${[5, 6, 7].map((n) => `<label class="opt"><input type="radio" name="nm" value="${n}" ${nm === n ? 'checked' : ''} data-fk-newmids><span>${n}</span></label>`).join('')}</div></fieldset>
+    <p class="muted fk-math">10 хуков × ${nm} середин × 3 концовки = <b class="num">${10 * nm * 3}</b> роликов. ${mode === 'face' ? 'Ты запишешь 10 + ' + nm + ' + 3 = ' + (13 + nm) + ' коротких дублей.' : 'Нужно от 5 до 10 обычных кадров с телефона, снимать себя не надо.'}</p>
+    <button class="btn pri" type="submit">${I('bulb', 15)}Написать комплект</button>
+  </form>`;
+}
+function fkCol(k, part) {
+  const u = facUI(), [title, one, key] = FK_PART[part], items = k[part], face = k.mode === 'face';
+  if (u.edit === `${k.id}:${part}`) return `<form class="fk-col" data-form="fk-part" data-id="${esc(part)}"><div class="fk-ch"><b>${title}</b><span class="muted">по одному в строке</span></div>
+    <textarea class="inp fk-ta" name="lines" rows="${Math.max(5, items.length + 1)}">${esc(items.map((x) => x.t).join('\n'))}</textarea>
+    <div class="fk-ea"><button class="btn sm pri" type="submit">${I('check', 13)}Сохранить</button><button class="btn sm" type="button" data-fk-edit="">Отмена</button></div></form>`;
+  const rows = items.map((x, i) => {
+    const best = k.best[key] === i;
+    return `<li class="${best ? 'best' : ''}"><span class="fk-i num">${i + 1}</span><span class="fk-tx">${txt(x.t) || '<span class="muted">пишется…</span>'}${face ? `<span class="fk-clip">${x.clip ? stChip('ok', `дубль ${fkSec(x.dur)}`) : stChip('free', 'нет дубля')}<label class="btn sm fk-up">${I('download', 12)}${x.clip ? 'Заменить' : 'Загрузить'}<input type="file" accept="video/*" data-fk-file="${part}:${i}" hidden></label></span>` : ''}</span>
+      <button class="ibtn sm fk-star" type="button" data-fk-best="${key}:${i}" aria-pressed="${best}" aria-label="${best ? `Лучший ${one}` : `Сделать лучшим: ${one} ${i + 1}`}" title="${best ? 'лучший, идёт в сборку' : 'сделать лучшим'}">${best ? '★' : '☆'}</button></li>`;
+  }).join('');
+  return `<div class="fk-col"><div class="fk-ch"><b>${title}</b><span class="num muted">${items.length}</span><button class="btn sm" type="button" data-fk-edit="${k.id}:${part}" ${k.writing ? 'disabled' : ''}>Править</button></div>
+    <ol class="fk-list">${rows}</ol>
+    ${face ? `<label class="btn sm fk-upall">${I('download', 13)}Загрузить все по порядку<input type="file" accept="video/*" multiple data-fk-files="${part}" hidden></label>` : ''}</div>`;
+}
+function fkKit(k) {
+  const u = facUI(), n = k.hooks.length * k.mids.length * k.ends.length, face = k.mode === 'face';
+  const done = k.renders.filter((r) => r.status === 'done').length, open = k.renders.filter((r) => ['queued', 'work'].includes(r.status)).length;
+  const need = face ? ['hooks', 'mids', 'ends'].reduce((a, p) => a + k[p].filter((x) => !x.clip).length, 0) : 0;
+  const bg = !face ? `<div class="fk-bg"><div class="fk-ch"><b>Фоновые кадры</b><span class="num muted">${k.bg.length}</span></div>
+      ${k.bg.length ? `<div class="fk-bgl">${k.bg.map((b, i) => `<span class="chip gl">кадр ${i + 1} · ${fkSec(b.dur)}<button class="fk-x" type="button" data-fk-bgdrop="${esc(b.f)}" aria-label="Убрать кадр ${i + 1}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Сними от 5 до 10 обычных кадров, каждый от 5 до 15 секунд: идёшь по улице, кофе, ноутбук, рабочий стол.</p>'}
+      <label class="btn sm fk-upall">${I('download', 13)}Добавить кадры<input type="file" accept="video/*" multiple data-fk-files="bg" hidden></label></div>`
+    : `<p class="muted fk-hint">Каждый кусок отдельным вертикальным дублем. «Загрузить все по порядку» раскладывает файлы по именам: назови их 01, 02, 03… ${need ? `Не хватает дублей: ${need}.` : 'Все дубли на месте.'}</p>`;
+  const steps = [
+    ['hooks', `1. Хуки`, `${k.hooks.length} роликов: каждый хук с ★ серединой и ★ концовкой`],
+    ['mids', `2. Середины`, `${k.mids.length}: ★ хук с каждой серединой`],
+    ['ends', `3. Концовки`, `${k.ends.length}: ★ хук и ★ середина с каждой концовкой`],
+  ];
+  const vids = [...k.renders].reverse().slice(0, u.fkMore ? 400 : 24).map((r) => {
+    const [sk, sl] = FK_ST[r.status] || ['free', r.status];
+    return `<div class="fk-r ${r.status}"><button class="fk-play" type="button" ${r.status === 'done' ? `data-fk-play="${esc(r.id)}"` : 'disabled'} aria-label="Смотреть: хук ${r.h + 1}, середина ${r.m + 1}, концовка ${r.e + 1}">${r.status === 'done' ? I('film', 18) : r.status === 'work' ? '<span class="spin" aria-hidden="true"></span>' : I(r.status === 'failed' ? 'alert' : 'clock', 16)}</button>
+      <span class="fk-rl"><b>Х${r.h + 1} · С${r.m + 1} · К${r.e + 1}</b>${stChip(sk, sl)}<small class="muted">${r.mode === 'face' ? 'в кадре' : 'текст'}${r.size ? ` · ${(r.size / 1e6).toFixed(1).replace('.', ',')}${NB}МБ` : ''}${r.err ? ` · ${esc(r.err.slice(0, 80))}` : ''}</small></span></div>`;
+  }).join('');
+  return `<div class="fk-head">
+      <div class="fk-t"><b>${txt(k.topic)}</b><span class="muted">${k.hooks.length} × ${k.mids.length} × ${k.ends.length} = <b class="num">${n}</b> роликов</span></div>
+      <div class="seg" role="group" aria-label="Как снимаем">${[['face', 'Я в кадре'], ['text', 'Текст на фоне']].map(([v, l]) => `<button type="button" data-fk-mode="${v}" aria-pressed="${k.mode === v}">${l}</button>`).join('')}</div>
+      <button class="btn sm" type="button" data-fk-rewrite ${k.writing ? 'disabled' : ''}>${I('refresh', 13)}Переписать тексты</button>
+      <button class="btn sm" type="button" data-fk-del>${I('x', 13)}Удалить</button>
+    </div>
+    ${k.writing ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Лиза пишет комплект</b><small>Это около минуты</small></span></div>` : ''}
+    ${k.error ? `<p class="fk-err">${esc(k.error)}</p>` : ''}
+    <div class="fk-cols">${fkCol(k, 'hooks')}${fkCol(k, 'mids')}${fkCol(k, 'ends')}</div>
+    ${bg}
+    <div class="fk-steps">${steps.map(([s, t, d]) => `<button class="fk-step" type="button" data-fk-run="${s}" ${k.ready ? 'disabled' : ''}><b>${t}</b><small>${d}</small></button>`).join('')}
+      <button class="fk-step all" type="button" data-fk-run="all" ${k.ready ? 'disabled' : ''}><b>Собрать все ${n}</b><small>примерно ${Math.max(1, Math.round(n * 12 / 60))} мин, по одному</small></button></div>
+    ${k.ready ? `<p class="muted fk-hint">Пока нельзя собрать: ${esc(k.ready)}.</p>` : ''}
+    ${k.renders.length ? `<div class="fk-rh"><b>Ролики</b><span class="muted">готово ${done}${open ? `, в работе ${open}` : ''}</span>${done ? `<button class="btn sm" type="button" data-fk-send>${I('send', 13)}Последние ${Math.min(10, done)} в бот</button><button class="btn sm" type="button" data-fk-clear>Убрать готовые</button>` : ''}</div>
+      <div class="fk-rs">${vids}</div>${k.renders.length > 24 && !u.fkMore ? `<button class="btn sm gap" type="button" data-fk-more>Показать все ${k.renders.length}</button>` : ''}` : ''}`;
+}
+// Uploads go in pieces: the server takes 30 MB per request.
+const fkB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+async function fkUpload(kit, part, files, start = 0) {
+  const CH = 6_000_000, list = [...files];
+  if (!list.length) return;
+  try {
+    for (const [i, file] of list.entries()) {
+      const total = Math.max(1, Math.ceil(file.size / CH)), up = Math.random().toString(36).slice(2, 12);
+      for (let s = 0; s < total; s++) {
+        toast(`Загружаю ${list.length > 1 ? `${i + 1} из ${list.length}, ` : ''}${Math.round((s / total) * 100)}%`);
+        await api('/api/upload/factory', { method:'POST', body:{ kit, part, index: start + i, name: file.name, up, seq: s, total, data: await fkB64(file.slice(s * CH, (s + 1) * CH)) } });
+      }
+    }
+    toast(list.length > 1 ? `Загружено: ${list.length}` : 'Загружено');
+  } catch (e) { if (!(e instanceof AuthError)) toast(e.message || 'Не загрузилось', true); }
+  await load(['factory']); render({ calm:true });
+}
+// The player sits outside the page, so live updates do not restart the clip.
+async function fkPlay(kit, id) {
+  document.querySelector('.fk-player')?.remove();
+  const host = document.createElement('div');
+  host.className = 'fk-player';
+  host.innerHTML = `<div class="fk-pv" role="dialog" aria-modal="true" aria-label="Ролик"><button class="ibtn sm" type="button" data-fk-close aria-label="Закрыть">${I('x', 16)}</button><div class="fk-pw">${skRows(1, 400)}</div></div>`;
+  document.body.appendChild(host);
+  const close = () => { const v = host.querySelector('video'); if (v?.src) URL.revokeObjectURL(v.src); host.remove(); document.removeEventListener('keydown', esc1, true); };
+  const esc1 = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  host.addEventListener('click', (e) => { if (e.target === host || e.target.closest('[data-fk-close]')) close(); });
+  try {
+    const res = await fetch(`/api/factory/kits/${encodeURIComponent(kit)}/reel/${encodeURIComponent(id)}`, { headers: headers(false), credentials:'same-origin' });
+    if (!res.ok) throw new Error('Ролик не открылся');
+    const url = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type:'video/mp4' }));
+    if (!host.isConnected) return URL.revokeObjectURL(url);
+    host.querySelector('.fk-pw').innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
+  } catch (e) { host.querySelector('.fk-pw').innerHTML = `<p class="fk-err">${esc(e.message)}</p>`; }
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target; if (!t.closest?.('.fk')) return;
+  const u = facUI(), k = (D.factory?.kits || []).find((x) => x.id === u.kit) || (u.kit === 'new' ? null : D.factory?.kits?.[0]);
+  const kc = t.closest('[data-fk-kit]'); if (kc) { u.kit = kc.dataset.fkKit; u.edit = null; u.fkMore = false; return render({ calm:true }); }
+  if (!k) return;
+  const ed = t.closest('[data-fk-edit]'); if (ed) { u.edit = ed.dataset.fkEdit || null; return render({ calm:true }); }
+  const md = t.closest('[data-fk-mode]'); if (md) { if (md.dataset.fkMode !== k.mode) await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ mode: md.dataset.fkMode } }), md.dataset.fkMode === 'face' ? 'Теперь ты в кадре' : 'Теперь текст на фоне', ['factory']); return; }
+  const bs = t.closest('[data-fk-best]'); if (bs) { const [key, i] = bs.dataset.fkBest.split(':'); return act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ best:{ [key]: Number(i) } } }), null, ['factory']); }
+  if (t.closest('[data-fk-rewrite]')) return once('[data-fk-rewrite]', () => act(() => api(`/api/factory/kits/${k.id}/rewrite`, { method:'POST' }), 'Лиза переписывает комплект', ['factory']));
+  if (t.closest('[data-fk-del]')) { if (!(await ask(`Удалить комплект «${k.topic.slice(0, 60)}» вместе с дублями и роликами? Вернуть не получится.`))) return; return act(() => api(`/api/factory/kits/${k.id}`, { method:'DELETE' }), 'Комплект удалён', ['factory'], () => { u.kit = null; }); }
+  const bd = t.closest('[data-fk-bgdrop]'); if (bd) return act(() => api(`/api/factory/kits/${k.id}/bg-drop`, { method:'POST', body:{ f: bd.dataset.fkBgdrop } }), 'Кадр убран', ['factory']);
+  const run = t.closest('[data-fk-run]');
+  if (run) {
+    const st = run.dataset.fkRun, n = k.hooks.length * k.mids.length * k.ends.length;
+    if (st === 'all' && !(await ask(`Собрать все ${n} роликов? Это около ${Math.max(1, Math.round(n * 12 / 60))} минут работы сервера и ${Math.round(n * (k.mode === 'face' ? 3 : 0.5))} МБ места. Выпускать все сразу не стоит.`))) return;
+    return once(`[data-fk-run="${st}"]`, () => act(() => api(`/api/factory/kits/${k.id}/render`, { method:'POST', body:{ stage: st } }), null, ['factory'], (r) => toast(r?.added ? `В очереди ${r.added}, готовые появятся ниже` : 'Эти ролики уже собраны')));
+  }
+  const pl = t.closest('[data-fk-play]'); if (pl) return fkPlay(k.id, pl.dataset.fkPlay);
+  if (t.closest('[data-fk-send]')) { const ids = [...k.renders].reverse().filter((r) => r.status === 'done').slice(0, 10).map((r) => r.id); return once('[data-fk-send]', () => act(() => api(`/api/factory/kits/${k.id}/send`, { method:'POST', body:{ ids } }), `Отправил в бот: ${ids.length}`, [])); }
+  if (t.closest('[data-fk-clear]')) { if (!(await ask('Убрать все готовые ролики этого комплекта? Файлы удалятся, тексты и дубли останутся.'))) return; return act(() => api(`/api/factory/kits/${k.id}/drop`, { method:'POST', body:{ ids: k.renders.filter((r) => ['done', 'failed'].includes(r.status)).map((r) => r.id) } }), 'Убрал', ['factory']); }
+  if (t.closest('[data-fk-more]')) { u.fkMore = true; return render({ calm:true }); }
+});
+document.addEventListener('change', (e) => {
+  const t = e.target; if (!t.closest?.('.fk')) return;
+  const u = facUI();
+  if (t.matches('[data-fk-newmode]')) { u.newMode = t.value; return render({ calm:true }); }
+  if (t.matches('[data-fk-newmids]')) { u.newMids = Number(t.value); return render({ calm:true }); }
+  const k = (D.factory?.kits || []).find((x) => x.id === u.kit) || D.factory?.kits?.[0]; if (!k) return;
+  if (t.matches('[data-fk-file]')) { const [part, i] = t.dataset.fkFile.split(':'); return fkUpload(k.id, part, t.files, Number(i)); }
+  if (t.matches('[data-fk-files]')) { const files = [...t.files].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric:true })); return fkUpload(k.id, t.dataset.fkFiles, files, 0); }
+});
 function renderFactory() {
   const head = phPlace('Идеи → куски → твоё «да» → соцсети → цифры');
-  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facSetup(f)}`; }, skRows(4, 120));
+  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}${facKits(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facSetup(f)}`; }, skRows(4, 120));
 }
 // Clicks and changes of the factory screen.
 document.addEventListener('click', async (e) => {
@@ -3045,6 +3181,14 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'vgen') {
       const prompt = str(fd.prompt); if (!prompt) return;
       await act(() => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt, duration: Number(fd.duration), aspect_ratio:'9:16' } }), 'Ролик делается, пришлю в бот', ['vgen'], clear);
+    } else if (kind === 'fk-new') {
+      const topic = str(fd.topic); if (!topic) { toast('Напиши тему комплекта', true); return; }
+      await act(() => api('/api/factory/kits', { method:'POST', body:{ topic, mode: fd.mode || 'text', nh:10, nm: Number(fd.nm) || 5, ne:3 } }), 'Лиза пишет комплект, это около минуты', ['factory'], (k) => { clear(); facUI().kit = k?.id || null; });
+    } else if (kind === 'fk-part') {
+      const u = facUI(), k = (D.factory?.kits || []).find((x) => x.id === u.kit) || D.factory?.kits?.[0]; if (!k) return;
+      const lines = String(fd.lines || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      if (!lines.length) { toast('Нужна хотя бы одна строка', true); return; }
+      await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ [id]: lines } }), 'Сохранил', ['factory'], () => { u.edit = null; });
     } else if (kind === 'fac-rec') {
       const link = str(fd.link), vp = videoProj(), c = D.factory?.config;
       if (!link) { toast('Вставь ссылку на запись или путь к файлу', true); $('[data-keep="fac-link"]')?.focus(); return; }
