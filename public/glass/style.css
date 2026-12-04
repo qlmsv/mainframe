@@ -1556,3 +1556,11 @@ button.fac-st:hover{background:var(--glass-2)}
 /* Входящие: Instagram comments connection. */
 .igc-b{margin:0 0 12px}
 .igc-l{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 12px;font-size:12px}
+
+/* Check pass 4.12.2026: the batch label never runs under the check mark; inbox notes stay one tidy block on the phone. */
+.fac-tile .fac-th{padding-right:24px;flex-wrap:wrap;row-gap:0}
+.igc-l{display:block;line-height:1.5}
+.igc-l > .i{vertical-align:-2px;margin-right:4px}
+.igc-l .linkbtn,.inb-note .linkbtn{display:inline;min-height:0;padding:0;position:relative}
+.igc-l .linkbtn::after,.inb-note .linkbtn::after{content:"";position:absolute;inset:-14px -6px}
+@media (max-width:760px){ .t-c{white-space:normal;flex-wrap:wrap;line-height:1.35} }
