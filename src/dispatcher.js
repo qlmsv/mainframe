@@ -146,7 +146,8 @@ async function runFeedHooks(msg) {
 const chatSenders = {};
 export const registerChatSender = (source, fn) => { chatSenders[source] = fn; };
 const QUIET = JSON.stringify({ action: 'note', summary: 'Тихо: входящие только по запросу владельца (11.11.2026)', confidence: 1, auto: true });
-export function handleChatMessage({ source, chatId, name, username = null, text, externalId = null, meta = {} }) {
+// `at`: when the message was written, if the source knows it (an Instagram comment read 10 minutes later).
+export function handleChatMessage({ source, chatId, name, username = null, text, externalId = null, meta = {}, at = null }) {
   const body = String(text || '').trim();
   if (!source || !chatId || !body) return null;
   if (externalId && get('SELECT id FROM inbox WHERE source = ? AND external_id = ?', source, String(externalId))) return null;
@@ -157,7 +158,7 @@ export function handleChatMessage({ source, chatId, name, username = null, text,
   else if (name && contact.name !== name) run('UPDATE contacts SET name = ?, updated_at = ? WHERE chat_id = ?', name, now(), cid);
   const res = run(
     'INSERT INTO inbox (source, chat_id, name, username, text, external_id, meta, status, decision, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    source, cid, name || 'Без имени', username, body.slice(0, 8000), externalId ? String(externalId) : null, JSON.stringify(meta || {}), 'noted', QUIET, contact?.project_id ?? null, now(), now(),
+    source, cid, name || 'Без имени', username, body.slice(0, 8000), externalId ? String(externalId) : null, JSON.stringify(meta || {}), 'noted', QUIET, contact?.project_id ?? null, Number(at) > 0 && at < now() ? Number(at) : now(), now(),
   );
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);

@@ -3544,7 +3544,7 @@ document.addEventListener('dragend', (e) => { e.target.closest?.('.dc')?.classLi
 document.addEventListener('dragover', (e) => { const col = e.target.closest?.('.col[data-stage]'); if (!col) return; e.preventDefault(); document.querySelectorAll('.col.over').forEach((x) => x !== col && x.classList.remove('over')); col.classList.add('over'); });
 document.addEventListener('drop', (e) => { const col = e.target.closest?.('.col[data-stage]'); if (!col) return; e.preventDefault(); col.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) changeStage(id, col.dataset.stage); });
 // On the phone the field is narrow: a short placeholder instead of «Поиск по г…» (audit 4.12.2026).
-if (matchMedia('(max-width:760px)').matches) $('#q').placeholder = 'Поиск';
+{ const mq = matchMedia('(max-width:760px)'), ph = () => { $('#q').placeholder = mq.matches ? 'Поиск' : 'Поиск по пульту'; }; ph(); mq.addEventListener('change', ph); addEventListener('resize', ph, { passive:true }); }
 $('#q').addEventListener('input', (e) => search(e.target.value));
 document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('sys-more')) S.ui.sysMore = e.target.open; }, true);
 $('#q').addEventListener('focus', () => { const miss = ['crm', 'projects', 'todos'].filter((k) => !S.data[k]); if (miss.length) load(miss).then(() => search($('#q').value)); });
