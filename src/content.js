@@ -31,10 +31,10 @@ export const NETWORKS = {
   telegram: 'Telegram', linkedin: 'LinkedIn', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube Shorts', facebook: 'Facebook',
 };
 const DIRECT = new Set(['telegram', 'linkedin']);
-// Networks a module publishes itself (Instagram reels through the official API, 4.12.2026). `can(p)` says
-// whether this post can go that way (a reel needs its video); if not, it goes through Metricool as before.
-// A post the mainframe itself scheduled for such a network is marked ext_id 'mf-scheduled', so a post that
-// Metricool holds is never published a second time from here.
+// Networks a module publishes itself (Instagram reels and Threads through the official APIs, 4.12.2026). `can(p)`
+// says whether this post can go that way (a reel needs its video). Metricool is not used since 18.11.2026 (Kai):
+// a post with no way out stays a draft and the pult says why. A post the mainframe itself scheduled for such a
+// network is marked ext_id 'mf-scheduled', so an old post that Metricool holds is never published a second time.
 const PUBLISHERS = {};
 export const registerPublisher = (network, pub) => { PUBLISHERS[network] = pub; };
 export const isDirect = (p) => DIRECT.has(p.network) || Boolean(PUBLISHERS[p.network]?.can(p));
@@ -166,28 +166,18 @@ async function notifyOwner(text, extra) {
 }
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function viaMetricool(p, at) {
-  const { pid } = ensureSocialTask();
-  const when = new Date(at || Date.now() + 10 * 60000);
-  startRun({ projectId: pid, origin: 'system', prompt: `Владелец подтвердил публикацию кнопкой в пульте. Поставь пост в Metricool, больше ничего не публикуй и не меняй.
-1. getBrandSettings: brand и часовой пояс.
-2. createScheduledPost в сеть ${p.network} на ${when.toISOString()} (переведи в часовой пояс бренда). Текст ниже без изменений.${p.notes ? ' Сценарий из заметок не публикуй, это подсказка для съёмки.' : ''}
-   Если сеть требует фото или видео (Instagram, TikTok, YouTube), а их нет, создай пост черновиком на эту дату, чтобы владелец добавил медиа в Metricool.
-3. Вызови mainframe content_mark: id ${p.id}, status "scheduled" (или "metricool_draft", если черновик), при ошибке status "failed" и error.
-
-Текст:
-"""
-${p.text}
-"""` });
-  run("UPDATE content_posts SET status = 'sending', scheduled_at = ?, updated_at = ? WHERE id = ?", when.getTime(), now(), p.id);
-  change();
+// Why a post cannot go out by itself (Metricool is not used since 18.11.2026).
+export function noWay(p) {
+  if (p.network === 'threads') return 'Threads не подключён: Маркетинг → Завод → «Подключить Threads»';
+  if (p.network === 'instagram') return 'В Instagram пост выходит сам только с видео: добавь в заметки ссылку https://….mp4';
+  return `В ${NETWORKS[p.network] || p.network} пульт сам не публикует: выложи вручную и отметь «Вышел»`;
 }
 
 export async function publishNow(id) {
   const p = get('SELECT * FROM content_posts WHERE id = ?', id);
   if (!p) throw new Error('Пост не найден');
   if (['published', 'sending'].includes(p.status)) throw new Error('Пост уже ушёл');
-  if (!isDirect(p)) { viaMetricool(p, null); return { ok: true, via: 'metricool' }; }
+  if (!isDirect(p)) throw new Error(noWay(p));
   run("UPDATE content_posts SET status = 'sending', updated_at = ? WHERE id = ?", now(), id);
   change();
   try {
@@ -225,7 +215,7 @@ export function schedule(id, at) {
   if (!p) throw new Error('Пост не найден');
   if (['published', 'sending'].includes(p.status)) throw new Error('Пост уже ушёл');
   if (!(at > Date.now() + 60000)) throw new Error('Выбери время в будущем');
-  if (!isDirect(p)) { viaMetricool(p, at); return { ok: true, via: 'metricool' }; }
+  if (!isDirect(p)) throw new Error(noWay(p));
   run("UPDATE content_posts SET status = 'scheduled', scheduled_at = ?, error = NULL, ext_id = ?, updated_at = ? WHERE id = ?", at, DIRECT.has(p.network) ? p.ext_id : 'mf-scheduled', now(), id);
   change();
   return { ok: true };
@@ -480,7 +470,7 @@ ${cnd.text.slice(0, 3500)}
           const post = get('SELECT * FROM content_posts WHERE id = ?', pid);
           if (!post) continue;
           const kb = { inline_keyboard: [[{ text: `🚀 Опубликовать в ${NETWORKS[post.network]}`, callback_data: `cpn:${post.id}` }, { text: '🗑 Не надо', callback_data: `cpd:${post.id}` }]] };
-          await notifyOwner(`<b>${NETWORKS[post.network]}</b>${isDirect(post) ? '' : ' · через Metricool'}\n\n${esc(post.text.slice(0, 3800))}`, { reply_markup: kb, disable_notification: true, link_preview_options: { is_disabled: true } });
+          await notifyOwner(`<b>${NETWORKS[post.network]}</b>${isDirect(post) ? '' : ' · сам не выйдет'}\n\n${esc(post.text.slice(0, 3800))}`, { reply_markup: kb, disable_notification: true, link_preview_options: { is_disabled: true } });
         }
       } catch (e) { addLog('error', `Автопосты: ${e.message.slice(0, 200)}`); }
     }

@@ -292,7 +292,7 @@ const S = {
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments' };
+const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments', thr:'/api/threads' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -1137,6 +1137,39 @@ function igcDrawer() {
   return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('camera', 12)}Instagram</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">${g.connected ? 'Комментарии Instagram' : 'Подключить комментарии Instagram'}</h2><p>Комментарии, заявки и выход рилсов</p></div>
+    <div class="dr-body"><section class="dr-s">${body}</section></div>
+  </aside>`;
+}
+// Threads through the official API (4.12.2026): Metricool is not used since 18.11, approved posts go out from the mainframe.
+function thrLine() {
+  const g = D.thr; if (!g) return '';
+  if (!g.connected) return `<button class="banner link igc-b" type="button" data-thr><span class="xi">${I('chat', 18)}</span><span><b>Подключить Threads</b><small>${g.waiting ? `${num(g.waiting)} ${plural(g.waiting, 'пост ждёт', 'поста ждут', 'постов ждут')}. ` : ''}Одобренные посты будут выходить сами, без Metricool и браузера</small></span>${I('chevR', 16)}</button>`;
+  return `<p class="muted igc-l">${I(g.error ? 'alert' : 'chat', 13)} Threads${g.username ? ` @${esc(g.username)}` : ''}: ${g.error ? `<span class="down">${esc(g.error)}</span>` : 'одобренные посты выходят сами'}. <button class="linkbtn" type="button" data-thr>Настройки</button></p>`;
+}
+function thrDrawer() {
+  const g = D.thr || {};
+  const back = g.redirect || `${location.origin}/app/`;
+  const appForm = `<form class="form" data-form="thr-app" autocomplete="off"><label class="fld">ID приложения Threads<input class="inp" name="app_id" inputmode="numeric" autocomplete="off" spellcheck="false"></label><label class="fld">Секрет приложения Threads<input class="inp" type="password" name="app_secret" autocomplete="off" spellcheck="false"></label><button class="btn pri" type="submit">${I('check', 14)}Сохранить</button><small class="muted">Секрет уйдёт на сервер и больше нигде не покажется</small></form>`;
+  const tokenForm = `<form class="form" data-form="thr-token" autocomplete="off"><label class="fld">Токен Threads<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false"></label><button class="btn" type="submit">${I('check', 14)}Подключить токеном</button></form>`;
+  const body = g.connected
+    ? `${okLine(g.error ? 'alert' : 'check', g.error ? `Не получилось: ${esc(g.error)}` : `Подключено${g.username ? `: @${esc(g.username)}` : ''}`, g.last_check ? `Сверяю каждые 30 минут, последний раз ${when(g.last_check)}` : 'Первая проверка через минуту')}
+      <p class="ps-p">Пост в Threads выходит сам, когда ты его одобрил: в пачке завода, кнопкой «Опубликовать» или по плану. Без твоего «да» ничего не уходит. Если выложил пост сам, пульт найдёт его в Threads и отметит «Вышел».</p>
+      ${g.quota ? `<p class="muted" style="font-size:12.5px;margin:0 0 12px">За сутки вышло ${num(g.quota.used)} из ${num(g.quota.total)} возможных</p>` : ''}
+      <div class="r2 gap" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-thr-check>${I('refresh', 14)}Проверить сейчас</button><button class="btn danger" type="button" data-thr-off>${I('x', 14)}Отключить</button></div>`
+    : `<p class="ps-p">Threads подключается через официальный API Meta, бесплатно. Нужно то же приложение Meta, что и для Instagram, и минут 5.</p>
+      <ol class="ps-steps">
+        ${step(1, 'Открой <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a>, своё приложение, <b>Варианты использования → Добавить</b> и выбери доступ к API Threads (Access the Threads API). Отметь разрешения <b>threads_basic</b>, <b>threads_content_publish</b>, <b>threads_read_replies</b>, <b>threads_manage_replies</b>')}
+        ${step(2, `В настройках Threads в этом же приложении вставь адрес возврата во все поля с адресами (Redirect Callback, Uninstall, Delete): <b>${esc(back)}</b>`)}
+        ${step(3, '<b>Роли приложения → Роли → Добавить людей → Тестировщик Threads</b>, впиши свой ник. Потом в Threads: <b>Настройки → Аккаунт → Разрешения сайтов → Приглашения</b> и прими')}
+        ${step(4, 'Скопируй <b>ID приложения Threads</b> и <b>секрет приложения Threads</b> из настроек Threads и вставь ниже')}
+        ${step(5, 'Нажми «Войти через Threads» с компьютера, в браузере, где открыт пульт, и разреши доступ')}
+      </ol>
+      ${g.error ? `<p class="down" style="font-size:12.5px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
+      ${g.app ? `${okLine('check', 'Приложение сохранено', 'Осталось войти')}<button class="btn pri" type="button" data-thr-login>${I('chat', 14)}Войти через Threads</button><details class="fold gap"><summary>Поменять ID и секрет</summary>${appForm}</details>` : appForm}
+      <details class="fold gap"><summary>Уже есть токен Threads</summary>${tokenForm}</details>`;
+  return `<aside class="drawer g-indigo" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="chip">${I('chat', 12)}Threads</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">${g.connected ? 'Threads подключён' : 'Подключить Threads'}</h2><p>Одобренные посты выходят сами</p></div>
     <div class="dr-body"><section class="dr-s">${body}</section></div>
   </aside>`;
 }
@@ -2074,7 +2107,7 @@ function facBatch(f) {
   const tiles = list.map((p) => {
     const no = u.no.has(p.id), vid = FAC_TXT.includes(p.network);
     return `<div class="fac-tile ${no ? 'no' : ''} ${vid ? 'vid' : ''}" role="checkbox" tabindex="0" aria-checked="${!no}" data-fac-tile="${esc(p.id)}" aria-label="${esc(netName(p.network))}: ${txt(firstLine(p.text))}">
-      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? (/https:\/\/\S+\.mp4/i.test(p.notes || '') ? '<small class="ok-t">видео готово</small>' : '<small>сценарий</small>') : ''}</span>
+      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? (/https:\/\/\S+\.mp4/i.test(p.notes || '') ? '<small class="ok-t">видео готово</small>' : '<small>сценарий</small>') : p.direct === false ? '<small>сам не выйдет</small>' : ''}</span>
       <b class="clamp2">${txt(firstLine(p.text)) || 'Без текста'}</b>
       <small class="clamp2">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</small>
       <span class="fac-mk" aria-hidden="true">${I(no ? 'x' : 'check', 12)}</span>
@@ -2083,9 +2116,10 @@ function facBatch(f) {
   }).join('');
   const rest = Math.max(0, f.counts.drafts - list.length);
   return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2>${hint('Всё отмечено «да». Нажми на часть, чтобы убрать, глаз открывает текст для правки')}</div></div>
+    ${thrLine()}
     <div class="fac-grid">${tiles}</div>
     <div class="fac-acts"><button class="btn pri" type="button" data-fac-go ${yes || u.no.size ? '' : 'disabled'}>${I('send', 15)}${yes ? `Одобрить ${yes}` : 'Убрать отмеченное'}${u.no.size ? `, убрать ${u.no.size}` : ''}</button>${u.no.size ? `<button class="btn" type="button" data-fac-all>Вернуть всё в «да»</button>` : ''}</div>
-    <p class="muted fac-note">Одобренное само встанет в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
+    <p class="muted fac-note">Одобренное само встанет в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${list.some((p) => p.network === 'threads' && p.direct === false) ? ' Посты Threads останутся черновиками, пока Threads не подключён.' : ''}${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
   </section>`;
 }
 function facInputs(f) {
@@ -2306,7 +2340,11 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-fac-go]')) {
     const u = facUI(), list = D.factory?.batch || [];
     const approve = list.filter((p) => !u.no.has(p.id)).map((p) => p.id), drop = list.filter((p) => u.no.has(p.id)).map((p) => p.id);
-    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), approve.length ? `Одобрено ${approve.length}, встают в план` : 'Убрал', ['factory', 'content'], () => u.no.clear()));
+    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), null, ['factory', 'content', 'thr'], (r) => {
+      u.no.clear();
+      const n = r?.planned?.length || 0, w = r?.waiting || [];
+      toast(!approve.length ? 'Убрал' : !w.length ? `Одобрено ${n}, встают в план` : n ? `${n} встают в план, ${w.length} ждут: ${w[0].why}` : `Сами не выйдут: ${w[0].why}`, Boolean(approve.length && !n && w.length));
+    }));
   }
 });
 document.addEventListener('click', (e) => {
@@ -2458,7 +2496,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), igc:() => igcDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), igc:() => igcDrawer(), thr:() => thrDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2853,7 +2891,7 @@ const ROUTES = {
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'factory'] },
   marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
   // Rivals' week is slow to collect (two Telegram reads per channel, cached 6 h): it loads after the page.
-  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
+  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', 'thr', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
   'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
@@ -3259,6 +3297,10 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-igc]')) { openDrawer({ type:'igc' }); await load(['igc']); renderDrawer(); return; }
   if (t.closest('[data-igc-check]')) { const ok = await act(() => api('/api/igcomments/check', { method:'POST', body:{} }), 'Проверил', ['igc', 'inboxAll', 'crm']); if (ok) renderDrawer(); return; }
   if (t.closest('[data-igc-off]')) { if (await ask('Отключить комментарии Instagram? Токен удалится с сервера.')) { const ok = await act(() => api('/api/igcomments/token', { method:'DELETE' }), 'Отключено', ['igc']); if (ok) renderDrawer(); } return; }
+  if (t.closest('[data-thr]')) { openDrawer({ type:'thr' }); await load(['thr']); renderDrawer(); return; }
+  if (t.closest('[data-thr-login]')) { const r = await act(() => api('/api/threads/auth'), null); if (r?.url) location.href = r.url; return; }
+  if (t.closest('[data-thr-check]')) { const ok = await act(() => api('/api/threads/check', { method:'POST', body:{} }), 'Проверил', ['thr', 'content', 'factory']); if (ok) renderDrawer(); return; }
+  if (t.closest('[data-thr-off]')) { if (await ask('Отключить Threads? Токен удалится с сервера, посты перестанут выходить сами.')) { const ok = await act(() => api('/api/threads/token', { method:'DELETE' }), 'Отключено', ['thr', 'factory']); if (ok) renderDrawer(); } return; }
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
@@ -3492,6 +3534,14 @@ document.addEventListener('submit', async (e) => {
       const end = to <= from ? `${isoDay(addDays(new Date(`${id}T12:00`), 1))}T${to}:00` : `${id}T${to}:00`;
       await act(() => api('/api/events', { method:'POST', body:{ title, start:`${id}T${from}:00`, end, location: str(fd.location) } }), 'Встреча в календаре', ['agenda'],
         () => document.querySelectorAll('[data-keep^="qm-t-"],[data-keep^="qm-l-"]').forEach((el) => { el.value = ''; }));
+    } else if (kind === 'thr-app') {
+      const app_id = str(fd.app_id), app_secret = str(fd.app_secret); if (!app_id || !app_secret) return;
+      const ok = await act(() => api('/api/threads/app', { method:'POST', body:{ app_id, app_secret } }), 'Приложение сохранено', ['thr'], () => f.reset());
+      if (ok) renderDrawer();
+    } else if (kind === 'thr-token') {
+      const token = str(fd.token); if (!token) return;
+      const ok = await act(() => api('/api/threads/token', { method:'POST', body:{ token } }), 'Threads подключён', ['thr', 'factory'], () => f.reset());
+      if (ok) renderDrawer();
     } else if (kind === 'igc-token') {
       const token = str(fd.token); if (!token) return;
       const ok = await act(() => api('/api/igcomments/token', { method:'POST', body:{ token } }), 'Instagram подключён', ['igc'], () => f.reset());
@@ -3657,6 +3707,16 @@ addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
 buildNav();
 nekitFab();
 setEye(S.money, false);
+// Back from the Threads sign-in: Meta sends Kai to /app/?code=…&state=th_…; the code goes to the server once
+// and leaves the address bar.
+(() => {
+  const q = new URLSearchParams(location.search), st = q.get('state') || '';
+  if (!st.startsWith('th_')) return;
+  const code = q.get('code'), err = q.get('error_description') || q.get('error');
+  history.replaceState(null, '', `${location.pathname}#marketing/factory`);
+  if (!code) { toast(err ? `Threads: ${err}` : 'Threads не вернул код входа', true); return; }
+  act(() => api('/api/threads/callback', { method:'POST', body:{ code, state: st } }), 'Threads подключён', ['thr', 'factory']).then((ok) => { if (ok) { openDrawer({ type:'thr' }); renderDrawer(); } });
+})();
 setRoute(location.hash.slice(1) || 'home');
 stream();
 // The Входящие counter works on every page: the feed loads once at start, then with live events.
