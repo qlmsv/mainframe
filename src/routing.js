@@ -47,8 +47,10 @@ export const MAC_WORDS = [
   'музык', 'music', 'фото', 'photos', 'shortcut', 'быстрые команды', 'imessage', 'сообщения на маке', 'safari',
   'instagram', 'инстаграм', 'инсту', 'insta', 'директ', 'linkedin', 'линкедин', 'линкедн',
   'jev', 'cua', 'apple', 'icloud',
+  'телефон', 'андроид', 'android', 'смартфон',
 ];
-export const MAC_SERVERS = ['apple', 'computer', 'chrome', 'jev', 'cua', 'browser', 'windows'];
+// android: Kai's Android phone on Wi-Fi (Android-MCP on the Mac, 4.12.2026): Instagram goes out from its app.
+export const MAC_SERVERS = ['apple', 'computer', 'chrome', 'jev', 'cua', 'browser', 'windows', 'android'];
 // claude.ai connectors (Notion, Metricool, Claude docs...): only when named. Gmail, Google and Trello
 // count only without Composio (it covers them).
 export const CONNECTOR_WORDS = ['notion', 'ноушн', 'metricool', 'метрикул', 'claude docs', 'документ claude', 'соцсет'];
