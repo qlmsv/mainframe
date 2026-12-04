@@ -32,7 +32,7 @@ const DIRECT = new Set(['telegram', 'linkedin']);
 const contentModel = () => process.env.CONTENT_MODEL || 'sonnet';
 const change = () => bus.change('content');
 const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export const trackedLink = (network, track) => `${config.owner.siteUrl}?utm_source=${network}&utm_campaign=mf&utm_content=${track}`;
+export const trackedLink = (network, track) => `${config.owner.postUrl}?utm_source=${network}&utm_medium=post&utm_campaign=mf&utm_content=${track}`;
 
 const STYLE = () => `Ты пишешь посты от имени ${config.owner.name}${config.social.channel ? ` (Telegram-канал @${config.social.channel})` : ''}.${config.owner.about ? ` ${config.owner.about}` : ''} Кто он, что продаёт и как говорит, смотри в разделе «О владельце» ниже.
 Стиль: от первого лица, просто и живо, как владелец говорит. Короткие абзацы. Без длинных тире (символ — запрещён, ставь запятую, точку или двоеточие). Без канцелярита и штампов вроде «в современном мире», «давайте разберёмся», «погрузимся», «не просто X, а Y». Без лишних англицизмов. Только факты и цифры из исходных данных, ничего не выдумывай: ни кейсов, ни цифр, ни отзывов. Без обещаний и гарантий результата.
@@ -44,7 +44,7 @@ const STYLE = () => `Ты пишешь посты от имени ${config.owner
 - tiktok и youtube: в text подпись до 150 знаков; в notes сценарий 30–45 секунд: хук в первые 3 секунды, суть, призыв.
 - facebook: как telegram.
 Поле notes заполняй только для instagram, tiktok и youtube (сценарий или слайды), для остальных сетей оставь пустым.
-Ссылку (${config.owner.offerCta}) ставь меткой {{link}} (ровно одна на пост), только если её просят.`;
+Ссылку (${config.owner.postCta}) ставь меткой {{link}} (ровно одна на пост), только если её просят.`;
 
 const DRAFTS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['posts'],
@@ -132,7 +132,7 @@ export function generate({ topic, networks, link = false, ideaId = null, source 
   generating = { topic: String(topic || source).slice(0, 120), networks: nets, at: Date.now() };
   change();
   const prompt = `${source ? `Перепакуй этот пост владельца под другие сети. Сохрани мысль и факты, меняй форму под сеть.\n\nИсходный пост:\n"""\n${String(source).slice(0, 4000)}\n"""\n` : `Тема или черновик мысли от владельца:\n"""\n${String(topic).slice(0, 4000)}\n"""\n`}
-Сети: ${nets.join(', ')}. По одному посту на каждую сеть.${link ? ` В каждый пост поставь {{link}}: ${config.owner.offerCta}, с понятным призывом перед ней.` : ' Ссылку на продукт не ставь.'}`;
+Сети: ${nets.join(', ')}. По одному посту на каждую сеть.${link ? ` В каждый пост поставь {{link}}: ${config.owner.postCta}, с понятным призывом перед ней.` : ' Ссылку на продукт не ставь.'}`;
   writeClean(prompt)
     .then((out) => { saveDrafts({ topic: generating.topic, posts: out.posts, ideaId }); addLog('system', `Студия: ${out.posts.length} черновиков «${generating.topic.slice(0, 60)}»`); })
     .catch((e) => { addLog('error', `Студия: ${e.message}`); kvSet('content_gen_error', { message: e.message, at: Date.now() }); })

@@ -109,6 +109,9 @@ config.owner = {
   about: env('OWNER_ABOUT'),
   siteUrl: env('OFFER_URL').replace(/\/?$/, '/').replace(/^\/$/, ''),
   offerCta: env('OFFER_CTA', 'ссылка на мой продукт'),
+  // Kai 4.12.2026: posts lead to the page whose form lands in the CRM (POST_URL); ads and the course keep OFFER_URL.
+  postUrl: (env('POST_URL') || env('OFFER_URL')).replace(/\/?$/, '/').replace(/^\/$/, ''),
+  postCta: env('POST_CTA') || env('OFFER_CTA', 'ссылка на мой продукт'),
   // The owner's Telegram @username: work groups pass on messages that mention it.
   username: env('OWNER_TG_USERNAME').replace(/^@/, ''),
 };
