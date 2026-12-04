@@ -2814,11 +2814,12 @@ const PLACES = {
   system:{ t:'Система', ic:'settings' },
   app:{ t:'Приложение и уведомления', ic:'download' },
 };
-const MAIN = ['home', 'inbox', 'marketing', 'crm', 'tasks', 'finance', 'team'];
+// Kai's order (4.12.2026): Главная, Входящие, Дела, Маркетинг, Продажи, Команда, Деньги.
+const MAIN = ['home', 'inbox', 'tasks', 'marketing', 'crm', 'team', 'finance'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
 const MAIN_PHONE = ['home', 'inbox', 'marketing', 'crm'];
 const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['app', 'Приложение и уведомления', 'download']];
-const MORE_PHONE = [['tasks', 'Дела', 'tasks'], ['finance', 'Деньги', 'finance'], ['team', 'Команда', 'ai'], ...MENU];
+const MORE_PHONE = [['tasks', 'Дела', 'tasks'], ['team', 'Команда', 'ai'], ['finance', 'Деньги', 'finance'], ...MENU];
 const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
