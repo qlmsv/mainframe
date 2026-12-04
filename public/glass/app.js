@@ -288,9 +288,9 @@ const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { retur
 const S = {
   route:'home', data:{}, err:{}, busy:{}, money: LS.get('mf_money') === '1',
   ui:{ hero:0, dview:'board', cf:'all', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, smmNet:'all', smmSt:'all', qadd:'todo',
-    // Calendar state per place: CRM shows every layer, the content plan only publications.
+    // Calendar state per place: Дела show meetings, deals and tasks (publications one tap away), the plan only publications.
     cal:{
-      crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:true, ai:false } },
+      crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:false, ai:false } },
       plan:{ view:'month', at:null, layers:{ post:true, ai:true } },
     },
     inb:{ ch:'all', st:'all', promo:false },
@@ -531,7 +531,7 @@ function subnav() {
 // One line of chips: who leads the section, with a status dot. A tap opens the chat with them.
 function teamChip(p) {
   const g = empG(p, projIndex(p)), [k, lab] = empStatus(p);
-  return `<button class="tchip" type="button" data-proj="${esc(p.id)}" aria-label="${esc(empName(p))}, ${esc(scrub(roleOf(p)))}, ${lab}">${empAva(p, g, 28)}<span class="tch-t"><b>${esc(empName(p))}</b><small>${esc(scrub(roleOf(p)))}</small></span><i class="dot ${k}" aria-hidden="true" title="${lab}"></i></button>`;
+  return `<button class="tchip" type="button" data-proj="${esc(p.id)}" title="${esc(empName(p))}: ${esc(scrub(roleOf(p)))}" aria-label="${esc(empName(p))}, ${esc(scrub(roleOf(p)))}, ${lab}">${empAva(p, g, 28)}<span class="tch-t"><b>${esc(empName(p))}</b><small>${esc(scrub(roleOf(p)))}</small></span><i class="dot ${k}" aria-hidden="true" title="${lab}"></i></button>`;
 }
 function teamStrip(ps, label, all = true) {
   const sk = `<div class="tstrip">${[...Array(4)].map(() => '<div class="sk" style="height:48px;width:170px;border-radius:999px;flex:none"></div>').join('')}</div>`;
@@ -586,30 +586,18 @@ function teamMapHtml() {
 
 /* ================= Обзор ================= */
 function renderHome() {
-  const f = D.finance, h = D.home;
-  const spend = f ? perDayMoney(f.items, 14, 'out') : null;
+  const f = D.finance;
+  // Главная keeps one of each (audit 4.12.2026): money, tasks and deals are one tile each with a link,
+  // the team and the spending chart live in their own sections.
   const tiles = [
-    tile({ lab:'Выручка за месяц', nav:'finance', ic:'wallet', c:'#86e0a8', val: kv(['finance'], () => money(sumRub(f.incomeMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => { const n = countOps(f.incomeMonth); return n ? `${n} ${plural(n, 'поступление', 'поступления', 'поступлений')}` : 'поступлений пока нет'; }) }),
-    tile({ lab:'Расходы за месяц', nav:'finance', ic:'card', c:'#ffa3a3', val: kv(['finance'], () => money(sumRub(f.month), 'RUB', { approx:true })), cap: kc(['finance'], () => { const n = countOps(f.month); return `${n} ${plural(n, 'операция', 'операции', 'операций')}`; }), spark: spend?.vals }),
+    tile({ lab:'Деньги за месяц', nav:'finance', ic:'wallet', c:'#86e0a8', val: kv(['finance'], () => money(sumRub(f.incomeMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => `ушло ${money(sumRub(f.month), 'RUB', { approx:true })}`) }),
     tile({ lab:'Задачи на сегодня', nav:'tasks', ic:'calendar', c:'#7eeadb', val: kv(['todos'], () => num(D.todos.counts?.today)), cap: kc(['todos'], () => (D.todos.counts?.overdue ? `<span class="down">и ${Number(D.todos.counts.overdue)} просрочено</span>` : 'просроченных нет')) }),
+    tile({ lab:'Сделки в работе', nav:'crm', ic:'deals', c:'#f6b955', val: kv(['crm'], () => num(openDeals().length)), cap: kc(['crm'], () => { const late = openDeals().filter((d) => d.next_at && isoDay(d.next_at) < isoDay(Date.now())).length; return late ? `<span class="down">${late} ${plural(late, 'шаг просрочен', 'шага просрочены', 'шагов просрочено')}</span>` : 'просроченных шагов нет'; }) }),
   ].join('');
   return `<h1 class="vh">Главная</h1>
   <section class="tiles hrow-m" style="--n:3" aria-label="Главные цифры">${tiles}</section>
-  <div class="home-a">${heroHtml()}${aiPanel()}${moneyPanel()}</div>
-  <div class="home-c ${D.crm && !openDeals().length ? 'solo' : ''}">
-    ${D.crm && !openDeals().length ? '' : `<section class="panel hot" aria-labelledby="hot-h">
-      <div class="p-h"><span class="p-ic">${I('flame', 12)}</span><h2 id="hot-h">Горячие сделки</h2><div class="right"><button class="pill-sm" type="button" data-nav="crm">Все ${I('chevR', 12)}</button></div></div>
-      <div class="hot-list">${need(['crm'], hotList, skRows(3, 112))}</div>
-    </section>`}
-    ${todayStrip()}
-  </div>
-  <div class="home-b solo">
-    <section class="panel cont" aria-labelledby="cont-h">
-      <div class="p-h"><h2 id="cont-h">Что ИИ сделал последним</h2></div>
-      ${need(['worklog'], () => { const w = worklog().slice(0, 4); return w.length ? w.map(workRow).join('') : emptyBox('history', 'Журнал пуст', 'Здесь появится то, что ИИ сделал последним'); }, skRows(3, 50))}
-    </section>
-  </div>
-  <div class="team-map">${need(['projects', 'home'], teamMapHtml, '<div class="sk" style="height:520px;border-radius:24px"></div>')}</div>`;
+  <div class="home-a">${heroHtml()}${aiPanel()}</div>
+  <div class="home-c solo">${todayStrip()}</div>`;
 }
 // «Сегодня»: today's meetings, todos due today or overdue, and deals whose next step is today, by time.
 function todayStrip() {
@@ -667,7 +655,8 @@ function aiPanel() {
       <div class="h-chart"><svg class="draw" viewBox="0 0 400 150" preserveAspectRatio="none" role="img" aria-label="Работа ИИ по дням: всего ${total} за 14 дней, сегодня ${today}"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3a6ff" stop-opacity=".35"/><stop offset="1" stop-color="#b3a6ff" stop-opacity="0"/></linearGradient></defs><path d="${line} L400,150 L0,150Z" fill="url(#${gid})"/><path d="${line}" fill="none" stroke="#c9beff" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg><span class="h-dot" style="left:${last[0] / 4}%;top:${last[1] / 1.5}%"></span><div class="h-hit">${wv.keys.map((k, i) => `<i data-tip="${esc(`${dShort(Date.parse(`${k}T12:00`))}: ${wv.vals[i]} ${plural(wv.vals[i], 'дело', 'дела', 'дел')}`)}"></i>`).join('')}</div></div>
       <div class="h-x">${labels.map((x, i) => `<span class="${i === labels.length - 1 ? 'now' : ''}">${x}</span>`).join('')}</div>`;
   }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
-  return `<section class="panel chart-p" aria-labelledby="aip-h"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><h2 id="aip-h">Сделано ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Команда ${I('chevR', 12)}</button></div></div>${body}</section>`;
+  const last = need(['worklog'], () => { const w = worklog().slice(0, 3); return w.length ? `<div class="ai-last">${w.map(workRow).join('')}</div>` : ''; }, skRows(2, 44));
+  return `<section class="panel chart-p" aria-labelledby="aip-h"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><h2 id="aip-h">Сделано ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Команда ${I('chevR', 12)}</button></div></div>${body}${last}</section>`;
 }
 // Spending for 14 days by day, and where the money of the month went (shares stay visible, sums hidden).
 function moneyPanel() {
@@ -814,18 +803,21 @@ function renderTasks() {
     return `<div class="tcols" style="--cols:${full.length}">${full.map((x) => `<section class="col" style="--top:${x.c}" aria-label="${x.name}"><div class="col-h"><div class="r1"><h3>${x.name}</h3><span class="cnt num">${g[x.id].length}</span></div></div>
       <div class="col-list">${g[x.id].map(taskRow).join('')}</div></section>`).join('')}</div>${empty.length ? `<p class="muted t-empty">Пусто: ${empty.map((x) => x.name).join(', ')}</p>` : ''}`;
   }, `<div class="tcols">${[...Array(5)].map(() => '<div class="sk" style="height:260px;border-radius:20px"></div>').join('')}</div>`);
-  const sched = need(['tasks'], () => {
-    const ts = [...(D.tasks || [])].sort((a, b) => (b.enabled - a.enabled) || ((a.next_run || 9e15) - (b.next_run || 9e15)));
-    if (!ts.length) return emptyBox('clock', 'Расписание пустое', 'Попроси Некита в боте делать что-то по расписанию');
-    return `<div class="scrollbox">${ts.map((t) => { const p = projById(t.project_id); return `<button class="lrow ci" type="button" data-calitem="ai:${esc(t.id)}" style="border-radius:12px"><span class="p-ic" style="width:30px;height:30px">${I('clock', 14)}</span><span class="grow"><b>${txt(t.name)}</b><small>${txt(cronHuman(t.cron))}${p ? ` · ${esc(empName(p))}` : ''}</small></span>${t.enabled ? `<small style="white-space:nowrap;color:var(--ink-2)">${t.next_run ? when(t.next_run) : ''}</small>` : stChip('free', 'на паузе')}</button>`; }).join('')}</div>`;
-  });
   const dateStr = now.toLocaleDateString('ru', { weekday:'long', day:'numeric', month:'long' });
   return `${phPlace(D.todos ? `${dateStr[0].toUpperCase()}${dateStr.slice(1)} · сегодня ${Number(c.today) || 0}, просрочено ${Number(c.overdue) || 0}, готово за неделю ${Number(c.done) || 0}` : dateStr)}
   <form class="addbar" data-form="todo-add"><label class="vh" for="todoNew">Новая задача</label><input class="inp" id="todoNew" name="title" data-keep="todo-new" placeholder="Новая задача, например: позвонить бухгалтеру" autocomplete="off" maxlength="300"><button class="btn pri" type="submit">${I('plus', 15)}Добавить</button></form>
   <div class="week" role="group" aria-label="Неделя: задачи со сроком">${days.map(({ k, d, n }) => `<button class="day" type="button" data-day="${k}" aria-pressed="${S.ui.tday === k}"><small>${WD[d.getDay()]}${k === isoDay(now) ? ', сегодня' : ''}</small><b class="num">${d.getDate()}</b><span class="dots">${'<i></i>'.repeat(Math.min(n, 5))}</span><span class="vh">${n} задач</span></button>`).join('')}</div>
   ${S.ui.tday ? `<p class="muted" style="margin:-4px 2px 10px">Показаны задачи со сроком ${dayWord(S.ui.tday)}. <button class="linkbtn" type="button" data-day="${S.ui.tday}">Показать все</button></p>` : ''}
-  ${cols}
-  <section class="panel gap"><div class="p-h"><span class="p-ic">${I('clock', 12)}</span><div><h2>Расписание ИИ</h2><div class="sub">Что ИИ-сотрудники делают сами и когда</div></div><div class="right"><button class="pill-sm" type="button" data-sched-new>${I('plus', 12)}Задача по расписанию</button></div></div>${sched}</section>`;
+  ${cols}`;
+}
+// What the AI does by itself and when. It sits next to who does it, in «Команда» (audit 4.12.2026).
+function schedPanel() {
+  const sched = need(['tasks'], () => {
+    const ts = [...(D.tasks || [])].sort((a, b) => (b.enabled - a.enabled) || ((a.next_run || 9e15) - (b.next_run || 9e15)));
+    if (!ts.length) return emptyBox('clock', 'Расписание пустое', 'Попроси Некита в боте делать что-то по расписанию');
+    return `<div class="scrollbox">${ts.map((t) => { const p = projById(t.project_id); return `<button class="lrow ci" type="button" data-calitem="ai:${esc(t.id)}" style="border-radius:12px"><span class="p-ic" style="width:30px;height:30px">${I('clock', 14)}</span><span class="grow"><b>${txt(t.name)}</b><small>${txt(cronHuman(t.cron))}${p ? ` · ${esc(empName(p))}` : ''}</small></span>${t.enabled ? `<small style="white-space:nowrap;color:var(--ink-2)">${t.next_run ? when(t.next_run) : ''}</small>` : stChip('free', 'на паузе')}</button>`; }).join('')}</div>`;
+  });
+  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('clock', 12)}</span><div><h2>Расписание</h2><div class="sub">Что сотрудники делают сами и когда</div></div><div class="right"><button class="pill-sm" type="button" data-sched-new>${I('plus', 12)}Задача по расписанию</button></div></div>${sched}</section>`;
 }
 
 /* ================= Финансы ================= */
@@ -930,7 +922,7 @@ function renderAI() {
   const list = need(['projects'], () => `${nk ? `<div class="mlist">${memberRow(nk)}</div>` : ''}${groups.map(([name, l]) => `<h3 class="mgroup">${esc(name)} <span class="num">${l.length}</span></h3><div class="mlist">${l.map(memberRow).join('')}</div>`).join('')}${archiveList('agent')}`, skRows(6, 64));
   return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'агент', 'агента', 'агентов')} · ${running().length} работают · ${asked().length} ${plural(asked().length, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Сотрудники', btn('Новый агент', 'plus', 'data-member-new="agent"', true))}
   ${list}
-  ${asked().length ? `<section class="panel gap" aria-labelledby="dec-h"><div class="p-h"><span class="p-ic">${I('help', 12)}</span><h2 id="dec-h">Ждёт твоего решения</h2></div><div class="dec">${need(['home'], decsHtml, skRows(2, 120))}</div></section>` : ''}`;
+  ${schedPanel()}`;
 }
 
 /* ================= Проекты ================= */
@@ -1201,12 +1193,12 @@ function flowHtml() {
   const role = (r) => empName(shownProj(projById(r.project_id)) || { name: r.project });
   const lead = f.leads[0];
   return flowPanel({
-    key:'mkt', title:'Как работает маркетинг', sub:'От идеи до заявки в CRM. Горит тот, кто работает сейчас', edges: FLOW_EDGES, hot: flowHot(f),
+    key:'mkt', title:'Как работает маркетинг', sub:'От идеи до заявки в Продажах. Горит тот, кто работает сейчас', edges: FLOW_EDGES, hot: flowHot(f),
     bar: flowBar(now, role, f.asks, nextT ? `дальше: ${clean(nextT.name).slice(0, 60)}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'),
     cols: [
       flowCol('Идеи', flowNode('ideas', 'bulb', '#7a63c9', nekit() ? empName(nekit()) : 'Некит', sched(/конкурент/i, 'идеи и конкуренты'), { run: f.run.ideas, proj: pj('Мейнфрейм') }) + flowNode('report', 'chart', '#4f7bbf', nickOf('Соцсети'), `сводка соцсетей ${sched(/сводка по соцсетям/i, 'каждое утро')}`, { run: f.run.report, proj: pj('Соцсети') })),
       flowCol('Создание', flowNode('smm', 'chat', '#c9638a', nickOf('Соцсети'), `СММщик, посты ${sched(/скрин-пост/i, 'по плану')}`, { run: f.run.smm, proj: pj('Соцсети') }) + flowNode('video', 'film', '#c98a3a', nickOf('Видео'), 'видеомонтажёр, ролики по заказу', { run: f.run.video, proj: pj('Видео') }) + flowNode('sites', 'globe', '#3f9e86', nickOf('Сайты'), `разработчик, статья в блог ${sched(/блог/i, 'каждый день').replace('каждый день ', '')}`, { run: f.run.sites, proj: pj('Сайты') })),
-      flowCol('Твоё «да»', flowGate('gate', f.asks, 'посты и ролики выходят только после твоего «да»', { nav:'marketing/smm' })),
+      flowCol('Твоё «да»', flowGate('gate', f.asks, 'посты и ролики выходят только после твоего «да»', { nav:'marketing/factory' })),
       flowCol('Выход к людям', flowNode('threads', 'chat', '#5b5b5b', 'Threads', 'вышло сегодня', { cnt: f.out.threads }) + flowNode('linkedin', 'briefcase', '#2f6fb3', 'LinkedIn', 'вышло сегодня', { cnt: f.out.linkedin }) + flowNode('insta', 'camera', '#c0517a', 'Instagram', 'рилсы сегодня', { cnt: f.out.insta }) + flowNode('blog', 'doc', '#3f9e86', 'Блог', 'статьи сегодня', { cnt: f.out.blog, proj: pj('Сайты') }) + flowNode('ads', 'target', '#d0683f', nickOf('Реклама'), 'таргетолог, реклама Meta', { run: f.run.ads, proj: pj('Реклама') })),
       flowCol('Заявки', flowNode('form', 'inbox', '#6a5a4e', 'Форма на сайте', 'заявок сегодня', { cnt: f.leadsToday.length, nav:'crm' }) + flowNode('crm', 'clients', '#3f9e86', 'Продажи', lead ? `последняя: ${clean(lead.name)}` : 'заявки с сайта попадут сюда', { cnt: f.leads.length, nav:'crm' })),
     ],
@@ -1395,7 +1387,7 @@ function postCard(p) {
     <button class="pc-body" type="button" data-post="${esc(p.id)}"><span class="pc-t clamp2">${txt(firstLine(p.text)) || 'Без текста'}</span>${p.topic ? `<span class="chip gl pc-topic clamp1">${esc(topicName(p.topic))}</span>` : ''}<span class="pc-text">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</span></button>
     ${p.status === 'failed' && p.error ? `<small class="down clamp2">${txt(p.error)}</small>` : ''}
     <small class="muted">${time}</small>
-    <div class="pc-acts">${p.status === 'published' ? (url ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">${I('link', 13)}Открыть пост</a>` : '') : `<button class="btn sm" type="button" data-publish="${esc(p.id)}">${I('send', 13)}Опубликовать</button><button class="btn sm" type="button" data-plan="${esc(p.id)}">${I('calendar', 13)}В план</button>`}</div>
+    <div class="pc-acts">${p.status === 'published' ? (url ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">${I('link', 13)}Открыть пост</a>` : '') : p.status === 'failed' ? `<button class="btn sm" type="button" data-publish="${esc(p.id)}">${I('send', 13)}Опубликовать снова</button>` : ''}</div>
   </article>`;
 }
 function renderSMM() {
@@ -1407,16 +1399,24 @@ function renderSMM() {
   const filt = c ? `<div class="filters" role="group" aria-label="Сеть">${[['all', 'Все сети', posts.length], ...nets.map((n) => [n, netName(n), posts.filter((p) => p.network === n).length])].map(([id, name, n]) => `<button class="fp" type="button" data-net="${esc(id)}" aria-pressed="${S.ui.smmNet === id}">${esc(name)}<span class="num">${n}</span></button>`).join('')}</div>
     <div class="toolbar"><div class="seg" role="group" aria-label="Статус">${[['all', 'Все'], ...SMM_GROUPS.map((g) => [g.id, g.name])].map(([id, name]) => `<button type="button" data-pst="${id}" aria-pressed="${S.ui.smmSt === id}">${name}</button>`).join('')}</div></div>` : '';
   const gen = c?.generating ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Пишу посты</b><small>${txt(c.generating.topic)}, это около минуты</small></span></div>` : '';
+  // Approving lives in one place, the factory batch (audit 4.12.2026); here posts are read and edited.
+  const nBatch = D.factory?.batch?.length;
+  const toBatch = `<button class="banner link" type="button" data-nav="marketing/factory"><span class="xi">${I('check', 18)}</span><span><b>${nBatch ? `В пачке ждут ${nBatch}` : 'Одобрять посты в Заводе'}</b><small>Одобряй пачкой в «Заводе»: там видно, что и когда выйдет</small></span>${I('chevR', 16)}</button>`;
   const groups = need(['content'], () => {
     const gs = SMM_GROUPS.filter((g) => S.ui.smmSt === 'all' || g.id === S.ui.smmSt);
     const html = gs.map((g) => {
       const list = byNet.filter((p) => g.has(p.status)).sort((a, b) => (g.id === 'plan' ? (postAt(a) || 0) - (postAt(b) || 0) : (postAt(b) || b.created_at || 0) - (postAt(a) || a.created_at || 0)));
       if (!list.length && S.ui.smmSt === 'all' && g.id !== 'draft') return '';
       const lim = S.ui.posts;
-      return `<section class="pgroup"><div class="sec-h"><h2>${g.name}</h2><span class="cnt num">${list.length}</span></div>${list.length ? `<div class="pgrid">${list.slice(0, lim).map(postCard).join('')}</div>${list.length > lim ? `<button class="btn sm gap" type="button" data-act="more-posts">Показать ещё</button>` : ''}` : emptyBox('doc', g.id === 'draft' ? 'Черновиков нет' : 'Пусто', g.id === 'draft' ? 'Возьми идею в работу ниже, и ИИ напишет посты' : 'Здесь появятся посты')}</section>`;
+      return `<section class="pgroup"><div class="sec-h"><h2>${g.name}</h2><span class="cnt num">${list.length}</span></div>${list.length ? `<div class="pgrid">${list.slice(0, lim).map(postCard).join('')}</div>${list.length > lim ? `<button class="btn sm gap" type="button" data-act="more-posts">Показать ещё</button>` : ''}` : emptyBox('doc', g.id === 'draft' ? 'Черновиков нет' : 'Пусто', g.id === 'draft' ? 'Возьми идею в работу в «Заводе», и ИИ напишет посты' : 'Здесь появятся посты')}</section>`;
     }).join('');
-    return html || emptyBox('doc', 'Постов нет', 'Возьми идею в работу ниже');
+    return html || emptyBox('doc', 'Постов нет', 'Возьми идею в работу в «Заводе»');
   }, skRows(3, 140));
+  return `${head}${toBatch}${filt}${gen}${groups}`;
+}
+// Ideas and rivals are the factory's first step, so they live in «Завод» (audit 4.12.2026).
+function ideasPanels() {
+  const c = D.content;
   const ideas = need(['content'], () => {
     const list = (c.ideas || []).filter((i) => i.status === 'new' && !S.gone.has(`idea${i.id}`)).sort((a, b) => (b.score || 0) - (a.score || 0));
     if (!list.length) return emptyBox('bulb', 'Идей нет', 'Некит соберёт новые по расписанию');
@@ -1427,8 +1427,7 @@ function renderSMM() {
     if (!list.length) return emptyBox('users', 'Список пуст', 'Попроси СММщика подобрать похожие каналы');
     return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''); const link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null; return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}</div>`; }).join('')}</div>`;
   }, skRows(4, 44));
-  return `${head}${filt}${gen}${groups}
-  <div class="fin-b gap">
+  return `<div class="fin-b gap" id="fac-ideas">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2><div class="sub">«Взять в работу»: ИИ напишет посты под твои сети</div></div></div>${ideas}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Конкуренты</h2><div class="sub">Каналы, на которые смотрим</div></div></div>${rivals}</section>
   </div>`;
@@ -1701,7 +1700,7 @@ function calendarView(scope) {
   return `${bar}<div class="cal-m">${wdh}<div class="cal-g">${cells}</div></div>`;
 }
 function renderCalendar() {
-  return `${phPlace('Встречи, сделки, задачи и публикации на одном календаре')}${calendarView('crm')}`;
+  return `${phPlace('Встречи, сделки и задачи по дням. Публикации включаются слоем')}${calendarView('crm')}`;
 }
 function renderPlan() {
   return `${phPlace('Что выйдет и что уже вышло, по дням')}${calendarView('plan')}`;
@@ -1843,14 +1842,11 @@ function vgenPanel() {
     const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
     const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
     return `<section class="panel vg" aria-labelledby="vg-h">
-      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2><div class="sub">Ролики по описанию или из картинки. Готовое приходит в бот</div></div></div>
+      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2><div class="sub">Платная генерация по API. Запускается из «Завода», готовое приходит в бот</div></div></div>
       <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
       <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('atlas', 'Atlas')}${keyRow('openrouter', 'OpenRouter')}</span></div>
       <ul class="vg-models">${g.models.map((m) => `<li class="${g.keys[m.provider] ? '' : 'off'}"><b>${esc(m.name)}</b><span>${esc(m.note)}</span><span class="num">${vgUsd(m.sample10)} за 10 с</span></li>`).join('')}</ul>
       ${missing.length ? `<form class="form vg-keyf" data-form="vkey" autocomplete="off"><label class="fld">Ключ ${missing[0] === 'atlas' ? 'Atlas Cloud' : 'OpenRouter'}<input class="inp" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${missing[0] === 'atlas' ? 'apikey-…' : 'sk-or-…'}"></label><input type="hidden" name="which" value="${missing[0]}"><button class="btn" type="submit">${I('check', 14)}Сохранить ключ</button><small class="muted">Ключ уйдёт на сервер и больше нигде не покажется</small></form>` : ''}
-      ${ready.length ? `<form class="form vg-gen" data-form="vgen"><label class="fld">Что в кадре<textarea class="inp" name="prompt" data-keep="vg-prompt" maxlength="2000" placeholder="Ноутбук ночью на столе, из экрана всплывают карточки с графиками, камера медленно наезжает"></textarea></label>
-        <div class="two"><label class="fld">Модель<select class="inp" name="model">${ready.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="fld">Длительность<select class="inp" name="duration">${[5, 8, 10, 15].map((d) => `<option value="${d}">${d} с</option>`).join('')}</select></label></div>
-        <button class="btn pri" type="submit">${I('film', 14)}Сделать ролик</button></form>` : ''}
       ${jobs ? `<ul class="vg-jobs">${jobs}</ul>` : ''}
     </section>`;
   }, skRows(3, 60));
@@ -1865,18 +1861,19 @@ const facUI = () => (S.ui.fac ||= { no: new Set(), clip: null });
 const facNets = (c, video) => c.nets.filter((n) => FAC_TXT.includes(n) === video);
 const facHours = (c) => c.hours.map((h) => `${h}:00`).join(', ');
 function facStation(o) {
-  return `<${o.nav ? `button type="button" data-nav="${o.nav}"` : 'div'} class="fac-st ${o.kai ? 'kai' : ''}" style="--c:${o.c}">
+  const tag = o.nav || o.jump ? 'button' : 'div';
+  return `<${tag} ${o.nav ? `type="button" data-nav="${o.nav}"` : o.jump ? `type="button" data-jump="${o.jump}"` : ''} class="fac-st ${o.kai ? 'kai' : ''}" style="--c:${o.c}">
     <span class="fac-dot">${I(o.ic, 18)}</span>
     <span class="fac-t"><small>${o.step}</small><b>${o.t}</b><span>${o.who}</span></span>
     <span class="fac-n ${o.tone || ''}">${o.n}</span>
-  </${o.nav ? 'button' : 'div'}>`;
+  </${tag}>`;
 }
 function facBelt(f) {
   const c = f.config, k = f.counts, v = D.vgen;
   const busy = (v?.jobs || []).filter((j) => ['pending', 'in_progress'].includes(j.status)).length + (f.generating ? 1 : 0);
   const inputs = [c.record && 'с записью', c.gen && 'без записи'].filter(Boolean).join(' и ');
   const st = [
-    { step:'1', t:'Идеи', who:'Некит, каждое утро', ic:'bulb', c:'#ad92ff', n:`${num(k.ideas)} новых`, nav:'marketing/smm' },
+    { step:'1', t:'Идеи', who:'Некит, каждое утро', ic:'bulb', c:'#ad92ff', n:`${num(k.ideas)} новых`, jump:'fac-ideas' },
     { step:'2', t:'Вход', who:inputs, ic:'film', c:'#ffd27a', n: c.record ? 'запись раз в неделю' : 'из идей', kai: c.record },
     { step:'3', t:'Цеха', who:'Марк и Лиза', ic:'layers', c:'#ffa0d8', n: busy ? `${num(busy)} в работе` : 'ждут сырьё', tone: busy ? 'wait' : '' },
     { step:'4', t:'Твоё «да»', who:`пачка в ${c.batchHour}:00`, ic:'check', c:'#ffd27a', n:`${num(k.drafts)} ждут`, tone: k.drafts > c.batchSize * 2 ? 'bad' : '', kai:true },
@@ -2113,7 +2110,7 @@ document.addEventListener('change', (e) => {
 });
 function renderFactory() {
   const head = phPlace('Идеи → куски → твоё «да» → соцсети → цифры');
-  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}${facKits(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facSetup(f)}`; }, skRows(4, 120));
+  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}${facKits(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${ideasPanels()}${facSetup(f)}`; }, skRows(4, 120));
 }
 // Clicks and changes of the factory screen.
 document.addEventListener('click', async (e) => {
@@ -2130,6 +2127,10 @@ document.addEventListener('click', async (e) => {
     const approve = list.filter((p) => !u.no.has(p.id)).map((p) => p.id), drop = list.filter((p) => u.no.has(p.id)).map((p) => p.id);
     return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), approve.length ? `Одобрено ${approve.length}, встают в сетку` : 'Убрал', ['factory', 'content'], () => u.no.clear()));
   }
+});
+document.addEventListener('click', (e) => {
+  const j = e.target.closest?.('[data-jump]');
+  if (j) document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior:'smooth', block:'start' });
 });
 document.addEventListener('keydown', (e) => {
   const tile = e.target.closest?.('[data-fac-tile]');
@@ -2167,32 +2168,23 @@ function renderVideo() {
   const v = S.ui.video, vp = videoProj();
   const opt = (group, type, [val, lab]) => { const on = type === 'checkbox' ? v.nets.includes(val) : v[group] === val; return `<label class="opt"><input type="${type}" name="${group}" value="${val}" ${on ? 'checked' : ''} data-vf="${group}" id="vf-${group}-${val}"><span>${lab}</span></label>`; };
   const fs = (legend, group, type) => `<fieldset class="opts"><legend>${legend}</legend><div class="opt-l">${VF[group].map((o) => opt(group, type, o)).join('')}</div></fieldset>`;
-  const form = `<form class="panel vform" data-form="video" aria-labelledby="vf-h" novalidate>
-    <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vf-h">Сделать ролик</h2><div class="sub">Задача уйдёт Видеомонтажёру, он работает на Mac</div></div></div>
-    <label class="fld">Тема или текст<textarea class="inp" name="topic" data-keep="vf-topic" maxlength="4000" placeholder="О чём ролик, или готовый текст для озвучки"></textarea></label>
-    ${fs('Формат', 'fmt', 'radio')}
-    ${v.fmt === 'cut' ? `<label class="fld">Ссылка на длинное видео или путь к файлу на Mac<input class="inp" name="link" data-keep="vf-link" maxlength="1000" autocomplete="off" placeholder="https://youtube.com/watch?v=…"></label>` : ''}
-    ${fs('Стиль', 'style', 'radio')}
-    ${fs('Длительность', 'dur', 'radio')}
-    ${fs('Сети', 'nets', 'checkbox')}
-    <div class="vf-f"><button class="btn pri" type="submit" ${vp ? '' : 'disabled'}>${I('send', 15)}Отправить Видеомонтажёру</button>${vp ? '' : '<small class="muted">Сотрудник «Видео» не найден</small>'}</div>
-  </form>`;
+  // Ordering a reel lives in «Завод» (audit 4.12.2026); this tab keeps the history, the limit and the keys.
+  const toFac = `<button class="banner link" type="button" data-nav="marketing/factory"><span class="xi">${I('film', 18)}</span><span><b>Заказать ролик</b><small>В «Заводе»: с твоей записью или без неё, ролики придут в пачку</small></span>${I('chevR', 16)}</button>`;
   const tl = vp ? S.tl[vp.id] : null;
   const runs = !D.projects ? need(['projects'], () => '', skRows(3, 80))
     : !vp ? emptyBox('film', 'Видеомонтажёра нет', 'Нужен проект «Видео» в мейнфрейме')
-      : tl ? ((() => { const jobs = [...tl].reverse().filter((r) => !isCmd(r.prompt) && !isCmd(runTitle(r.prompt))); return jobs.length ? jobs.slice(0, 12).map(videoRun).join('') : emptyBox('film', 'Роликов пока нет', 'Заполни форму, и задача появится здесь'); })())
+      : tl ? ((() => { const jobs = [...tl].reverse().filter((r) => !isCmd(r.prompt) && !isCmd(runTitle(r.prompt))); return jobs.length ? jobs.slice(0, 12).map(videoRun).join('') : emptyBox('film', 'Роликов пока нет', 'Закажи ролик в «Заводе», и задача появится здесь'); })())
         : S.tlErr[vp.id] ? errBox(['tl'], S.tlErr[vp.id]).replace('data-retry="tl"', `data-tl="${esc(vp.id)}"`) : skRows(3, 80);
   const tools = `<section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><h2>Чем делаем</h2></div>
     <div class="tools">
       <div class="tool"><b>OpenMontage</b><span>ролики с нуля: сценарий, озвучка, субтитры, монтаж</span>${stChip('ok', 'готов')}</div>
       <div class="tool"><b>OpenShorts</b><span>нарезка длинных видео на короткие ролики</span>${stChip('ok', 'готов')}</div>
       <div class="tool"><b>MuseTalk</b><span>говорящая голова твоим лицом</span>${stChip('free', 'позже')}</div>
-    </div>
-    <p class="muted keys">Ключи: Gemini и Pexels бесплатные, добавь, чтобы открыть больше возможностей.</p></section>`;
-  return `${phPlace('Ролики для соцсетей: заказ, работа и готовые файлы')}
+    </div></section>`;
+  return `${phPlace('Мастерская: готовые ролики, лимит и ключи')}${toFac}
   <div class="vid-a">
-    <div class="vid-l">${vgenPanel()}${form}${tools}</div>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>В работе и готовые</h2><div class="sub">Последние задачи Видеомонтажёра</div></div>${vp ? `<div class="right"><button class="pill-sm" type="button" data-proj="${esc(vp.id)}">Чат ${I('chevR', 12)}</button></div>` : ''}</div><div class="vruns">${runs}</div></section>
+    <div class="vid-l">${vgenPanel()}${tools}</div>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>В работе и готовые</h2><div class="sub">Последние задачи Марка</div></div>${vp ? `<div class="right"><button class="pill-sm" type="button" data-proj="${esc(vp.id)}">Чат ${I('chevR', 12)}</button></div>` : ''}</div><div class="vruns">${runs}</div></section>
   </div>`;
 }
 
@@ -2584,7 +2576,7 @@ function messDrawer() {
     ? `${agents.map(row).join('')}${projs.length ? `<div class="ms-sec">Проекты</div>${projs.map(row).join('')}` : ''}`
     : `<p class="muted" style="padding:16px 4px">Никого не нашёл по «${esc(q)}»</p>`;
   return `<aside class="drawer ms ms-list" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="ms-top"><div class="ms-who"><h2 id="dr-t">Чаты</h2><small>${all.length} ${plural(all.length, 'чат', 'чата', 'чатов')} с командой</small></div><button class="ibtn sm" type="button" data-member-new="agent" aria-label="Новый агент" title="Новый агент">${I('plus', 16)}</button><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+    <div class="ms-top"><div class="ms-who"><h2 id="dr-t">Чаты</h2><small>${all.length} ${plural(all.length, 'чат', 'чата', 'чатов')} с командой</small></div><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
     <div class="ms-search"><label class="vh" for="msQ">Поиск по чатам</label><input class="inp" id="msQ" type="search" data-mess-q data-keep="mess-q" placeholder="Поиск" value="${esc(S.ui.messQ || '')}" autocomplete="off"></div>
     <div class="dr-body ms-body">${list}</div>
   </aside>`;
@@ -2648,20 +2640,20 @@ const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
-  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
+  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
   marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
-  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', ...TEAMK] },
+  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
-  tasks:{ t:'Задачи', r:renderTasks, needs:['todos', 'tasks', ...TEAMK] },
+  tasks:{ t:'Задачи', r:renderTasks, needs:['todos', ...TEAMK] },
   'tasks/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', 'content', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
   system:{ t:'Система', r:renderSystem, needs:['state', 'log'] },
-  team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state'] },
+  team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state', 'tasks'] },
   'team/projects':{ t:'Проекты', r:renderProjects, needs:['projects', 'home', 'worklog', 'state'] },
   app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };

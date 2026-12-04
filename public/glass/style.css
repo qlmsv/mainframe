@@ -587,6 +587,9 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
 .banner .xi{width:40px;height:40px;border-radius:50%;background:#fff;color:#1a1412;display:grid;place-items:center;flex:none}
 .banner b{display:block;font-size:14px;font-weight:600}
 .banner small{display:block;color:var(--ink-3);font-size:12px;margin-top:2px}
+.banner.link{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background .2s}
+.banner.link>span:nth-child(2){flex:1}
+.banner.link:hover{background:radial-gradient(80% 140% at 100% 0%,rgba(154,139,255,.36),transparent 70%),var(--glass-2,var(--glass))}
 .banner .btn{margin-left:auto}
 
 /* Lists: leads, schedule, operations, work log */
@@ -1051,8 +1054,9 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ================= Главная: компактное решение и графики рядом ================= */
 .home-a{grid-template-columns:minmax(0,1fr);align-items:stretch}
-@media (min-width:1101px){.home-a{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}}
-@media (min-width:761px) and (max-width:1100px){.home-a{grid-template-columns:1fr 1fr}.home-a .hero{grid-column:1/-1}}
+@media (min-width:1101px){.home-a{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
+@media (min-width:761px) and (max-width:1100px){.home-a{grid-template-columns:1fr 1fr}}
+.ai-last{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
 .home-c{display:grid;grid-template-columns:262px minmax(0,1fr);gap:12px;margin-bottom:16px}
 .home-c.solo{grid-template-columns:minmax(0,1fr)}
 @media (max-width:760px){.home-c{grid-template-columns:1fr;gap:14px}}
@@ -1477,3 +1481,7 @@ button.fac-st:hover{background:var(--glass-2)}
 
 /* The chat button would cover the last menu item on the phone. */
 .menu-open .nk-fab{opacity:0;pointer-events:none}
+
+/* The row of employees on a section is one short line (audit 4.12.2026): face and name, the role is in the tooltip and the chat. */
+.team-row .tch-t small{display:none}
+.team-row .tchip{padding-right:12px}
