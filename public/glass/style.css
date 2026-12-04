@@ -1321,3 +1321,24 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .rv-pick .chip{cursor:pointer;font:inherit;font-size:12px;display:inline-flex;gap:6px;align-items:baseline}
 .rv-pick .chip small{color:var(--ink-3);font-size:11px}
 @media (max-width:760px){.rv-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.rv-kpi b{font-size:19px}.rv-board{padding:10px 8px 6px;border-radius:18px}.rv-svg text{font-size:12px}.rv-svg .t2{font-size:11px}}
+
+/* Маркетинг → Видео: генерация по API (Kai 4.12.2026) */
+.vg .vg-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin:4px 0 8px}
+.vg .vg-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#86db8f,#ffd27a)}
+.vg-sum{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--ink-2);margin-bottom:12px}
+.vg-keys{display:flex;gap:6px}
+.vg-key{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11.5px;background:rgba(255,141,141,.14);color:#ffb3b3}
+.vg-key.on{background:rgba(134,219,143,.14);color:#a8e8ae}
+.vg-models{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.vg-models li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:baseline;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:12.5px}
+.vg-models li span{color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vg-models li .num{color:var(--ink-2)}
+.vg-models li.off{opacity:.5}
+.vg-keyf,.vg-gen{margin-bottom:12px}
+.vg-keyf small{display:block;margin-top:6px}
+.vg-jobs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.vg-jobs li{padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.05)}
+.vg-jobs .r1{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.vg-jobs .r1 .num{margin-left:auto}
+.vg-jobs small{display:block;margin-top:3px;color:var(--ink-3);font-size:11.5px}
+@media (max-width:760px){.vg-models li{grid-template-columns:1fr auto}.vg-models li span:not(.num){display:none}}

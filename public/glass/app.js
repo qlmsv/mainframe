@@ -297,7 +297,7 @@ const S = {
     video:{ fmt:'reels', style:'faceless', dur:'30', nets:['instagram', 'tiktok'] } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -1829,6 +1829,30 @@ function videoRun(r) {
     ${answer ? `<div class="vr-a ${long ? 'cut' : ''}" id="vr${esc(r.id)}">${linkify(answer)}</div>${long ? `<button class="linkbtn" type="button" data-expand="vr${esc(r.id)}">Показать полностью</button>` : ''}` : live ? '<p class="muted">Работает над этим…</p>' : ''}
     ${files.length ? `<div class="vr-files">${files.map((f) => `<span class="chip gl">${I('film', 12)}${esc(f)}</span>`).join('')}</div>` : ''}</article>`;
 }
+// Video generation by API (Kai 4.12.2026): three models, a monthly limit, keys pasted here and never shown back.
+const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['err', 'не вышло'] };
+const vgUsd = (v) => `$${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2)}`;
+function vgenPanel() {
+  return need(['vgen'], () => {
+    const g = D.vgen, pct = Math.min(100, Math.round(((g.spent + g.reserved) / g.limit) * 100));
+    const keyRow = (k, name) => `<span class="vg-key ${g.keys[k] ? 'on' : ''}">${I(g.keys[k] ? 'check' : 'x', 12)}${name}</span>`;
+    const missing = ['atlas', 'openrouter'].filter((k) => !g.keys[k]);
+    const ready = g.models.filter((m) => g.keys[m.provider]);
+    const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
+    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
+    return `<section class="panel vg" aria-labelledby="vg-h">
+      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2><div class="sub">Ролики по описанию или из картинки. Готовое приходит в бот</div></div></div>
+      <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
+      <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('atlas', 'Atlas')}${keyRow('openrouter', 'OpenRouter')}</span></div>
+      <ul class="vg-models">${g.models.map((m) => `<li class="${g.keys[m.provider] ? '' : 'off'}"><b>${esc(m.name)}</b><span>${esc(m.note)}</span><span class="num">${vgUsd(m.sample10)} за 10 с</span></li>`).join('')}</ul>
+      ${missing.length ? `<form class="form vg-keyf" data-form="vkey" autocomplete="off"><label class="fld">Ключ ${missing[0] === 'atlas' ? 'Atlas Cloud' : 'OpenRouter'}<input class="inp" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${missing[0] === 'atlas' ? 'apikey-…' : 'sk-or-…'}"></label><input type="hidden" name="which" value="${missing[0]}"><button class="btn" type="submit">${I('check', 14)}Сохранить ключ</button><small class="muted">Ключ уйдёт на сервер и больше нигде не покажется</small></form>` : ''}
+      ${ready.length ? `<form class="form vg-gen" data-form="vgen"><label class="fld">Что в кадре<textarea class="inp" name="prompt" data-keep="vg-prompt" maxlength="2000" placeholder="Ноутбук ночью на столе, из экрана всплывают карточки с графиками, камера медленно наезжает"></textarea></label>
+        <div class="two"><label class="fld">Модель<select class="inp" name="model">${ready.map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="fld">Длительность<select class="inp" name="duration">${[5, 8, 10, 15].map((d) => `<option value="${d}">${d} с</option>`).join('')}</select></label></div>
+        <button class="btn pri" type="submit">${I('film', 14)}Сделать ролик</button></form>` : ''}
+      ${jobs ? `<ul class="vg-jobs">${jobs}</ul>` : ''}
+    </section>`;
+  }, skRows(3, 60));
+}
 function renderVideo() {
   const v = S.ui.video, vp = videoProj();
   const opt = (group, type, [val, lab]) => { const on = type === 'checkbox' ? v.nets.includes(val) : v[group] === val; return `<label class="opt"><input type="${type}" name="${group}" value="${val}" ${on ? 'checked' : ''} data-vf="${group}" id="vf-${group}-${val}"><span>${lab}</span></label>`; };
@@ -1857,7 +1881,7 @@ function renderVideo() {
     <p class="muted keys">Ключи: Gemini и Pexels бесплатные, добавь, чтобы открыть больше возможностей.</p></section>`;
   return `${phPlace('Ролики для соцсетей: заказ, работа и готовые файлы')}
   <div class="vid-a">
-    <div class="vid-l">${form}${tools}</div>
+    <div class="vid-l">${vgenPanel()}${form}${tools}</div>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>В работе и готовые</h2><div class="sub">Последние задачи Видеомонтажёра</div></div>${vp ? `<div class="right"><button class="pill-sm" type="button" data-proj="${esc(vp.id)}">Чат ${I('chevR', 12)}</button></div>` : ''}</div><div class="vruns">${runs}</div></section>
   </div>`;
 }
@@ -2313,7 +2337,7 @@ const ROUTES = {
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
   marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
-  'marketing/video':{ t:'Видео', r:renderVideo, needs:[...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
+  'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'Контент-план', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   'crm/tasks':{ t:'Задачи', r:renderTasks, needs:['todos', 'tasks', ...TEAMK] },
@@ -2851,7 +2875,13 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'todo-add') {
+    if (kind === 'vkey') {
+      const key = str(fd.key); if (!key) return;
+      await act(() => api('/api/video/keys', { method:'POST', body:{ [fd.which]: key } }), 'Ключ сохранён', ['vgen'], () => f.reset());
+    } else if (kind === 'vgen') {
+      const prompt = str(fd.prompt); if (!prompt) return;
+      await act(() => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt, duration: Number(fd.duration), aspect_ratio:'9:16' } }), 'Ролик делается, пришлю в бот', ['vgen'], clear);
+    } else if (kind === 'todo-add') {
       const title = str(fd.title); if (!title) return;
       if (await act(() => api('/api/todos', { method:'POST', body:{ title } }), 'Записал', ['todos'], clear)) $('#todoNew')?.focus();
     } else if (kind === 'ask') {
