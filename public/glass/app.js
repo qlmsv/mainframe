@@ -12,7 +12,7 @@ const TEAM = {
     { name:'Соцсети', nick:'Лиза', role:'СММщик', job:'посты в Threads, LinkedIn и Instagram' },
     { name:'Видео', nick:'Марк', role:'Видеомонтажёр', job:'рилсы и рекламные ролики, на Mac' },
     { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Meta и заявки с неё' },
-    { name:'Сайты', nick:'Артём', role:'Разработчик', job:'everydayagent.app, курс и блог' },
+    { name:'Сайты', nick:'Артём', role:'Разработчик', job:'everydayagent.app и блог' },
   ],
   crm: [
     { name:'Входящие', nick:'Макс', role:'Продажник', job:'заявки и переписка с клиентами' },
@@ -2383,7 +2383,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2425,19 +2425,6 @@ function dealDrawer(id) {
         ${notes.length ? `<ul class="tl">${notes.map((n) => `<li><small>${when(n.at)}</small>${txtLines(n.text)}</li>`).join('')}</ul>` : '<p class="muted" style="font-size:12.5px">Заметок пока нет.</p>'}
       </section>
     </div>
-  </aside>`;
-}
-function leadDrawer(i) {
-  const l = (D.growth?.leads?.leads || [])[Number(i)]; if (!l) return '';
-  const user = String(l.user || '').replace(/^@/, ''), tgOk = /^[a-z0-9_]{4,}$/i.test(user);
-  return `<aside class="drawer g-teal" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero">
-      <div class="r1"><span class="chip">${I('cap', 12)}Заявка на курс</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <h2 id="dr-t">${txt(l.name) || 'Без имени'}</h2>
-      <p>${[tgOk ? `@${esc(user)}` : txt(l.user), srcName(l.source) && esc(srcName(l.source))].filter(Boolean).join(' · ') || 'Контакт не указан'}</p>
-      <div class="acts">${tgOk ? `<a class="btn" href="https://t.me/${encodeURIComponent(user)}" target="_blank" rel="noopener">${I('send', 15)}Написать</a>` : ''}<button class="btn pri" type="button" data-lead-deal="${esc(i)}">${I('deals', 15)}Сделать сделкой</button></div>
-    </div>
-    <div class="dr-body"><section class="dr-s"><h3>Где сейчас</h3><div class="kv"><span>Шаг</span><b>${txt(l.stageLabel || l.stage) || 'не указан'}</b><span>Пришёл</span><b>${when(l.createdAt)}</b><span>Последнее действие</span><b>${when(l.lastAt || l.createdAt)}</b>${l.stalled ? '<span>Статус</span><b>застрял, стоит написать</b>' : ''}</div></section></div>
   </aside>`;
 }
 /* ================= Edit: one form drawer for every thing Kai changes ================= */
@@ -3133,14 +3120,12 @@ function search(q) {
   const cs = clients().filter((c) => has(c.name, c.company, c.contact)).slice(0, 4);
   const ps = (D.projects || []).filter((p) => !isHidden(p) && has(empName(p), p.name, p.description, roleOf(p))).slice(0, 4);
   const ts = (D.todos?.items || []).filter((t) => t.status !== 'done' && has(t.title)).slice(0, 3);
-  const ls = (D.growth?.leads?.leads || []).filter((l) => has(l.name, l.user)).slice(0, 3);
   const row = (attr, ic, b, s) => `<button type="button" role="option" ${attr}><span class="p-ic" style="width:28px;height:28px">${I(ic, 13)}</span><span style="min-width:0"><b class="clamp1" style="display:block">${b}</b><small class="clamp1">${s}</small></span></button>`;
   const html = [
     ...pls.map(([k, r]) => row(`data-nav="${k}"`, PLACES[placeOf(k)]?.ic || 'grid', esc(r.t === PLACES[placeOf(k)]?.t ? r.t : `${PLACES[placeOf(k)]?.t || ''} · ${r.t}`), 'перейти')),
     ...cs.map((c) => row(`data-deal="${esc(c.id)}"`, 'deals', txt(c.name), `${esc(stageOf(c.stage).name)}${c.company ? ` · ${txt(c.company)}` : ''}`)),
     ...ps.map((p) => row(`data-proj="${esc(p.id)}"`, isProject(p) ? 'briefcase' : 'ai', esc(empName(p)), esc(roleOf(p)))),
     ...ts.map((t) => row('data-nav="tasks"', 'tasks', txt(t.title), `задача${t.due ? ` · ${dayWord(t.due)}` : ''}`)),
-    ...ls.map((l) => row('data-nav="crm"', 'cap', txt(l.name || l.user), `заявка на курс · ${txt(l.stageLabel)}`)),
   ].join('');
   // The last line always offers the deep search in memory and history.
   box.innerHTML = `${html || '<div class="empty" style="border:0;padding:12px">В пульте ничего не нашлось.</div>'}${row('data-recall-q', 'brain', `Искать «${esc(q)}» в памяти и переписке`, 'память, чаты, письма')}`;
@@ -3200,8 +3185,6 @@ document.addEventListener('click', async (e) => {
     const ta = $(`#rpm${CSS.escape(id)}`); if (ta) ta.value = S.past[`draft${id}`].text || ta.value;
     return renderDrawer();
   }
-  const ld = t.closest('[data-lead]'); if (ld) return openDrawer({ type:'lead', id: ld.dataset.lead });
-  const ldd = t.closest('[data-lead-deal]'); if (ldd) { const l = (D.growth?.leads?.leads || [])[Number(ldd.dataset.leadDeal)]; if (!D.crm) await load(['crm']); return openDrawer({ type:'new', pre:{ name: clean(l?.name || l?.user || ''), contact: l?.user || '', source:'Telegram' } }); }
   const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
   const hn = t.closest('[data-hero]'); if (hn) return heroPage(Number(hn.dataset.hero));
   const ch = t.closest('[data-choice]'); if (ch) {
