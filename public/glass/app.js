@@ -949,7 +949,7 @@ function renderFinance() {
   const cats = need(['finance'], () => {
     const { list, total } = catsRub(f);
     if (!list.length) return emptyBox('card', 'Трат пока нет', 'Траты из писем банков учитываются сами');
-    return `<div class="sub muted" style="margin:-6px 0 10px;font-size:11.5px">Этот месяц, всего ${money(total, 'RUB', { approx:true })}</div>
+    return `<div class="sub muted" style="margin:-6px 0 10px;font-size:12px">Этот месяц, всего ${money(total, 'RUB', { approx:true })}</div>
       <div class="stack" aria-hidden="true">${list.map((x, i) => `<i style="width:${x.p}%;--c:${x.c};animation-delay:${i * 60}ms"></i>`).join('')}</div>
       <div class="rows">${list.map((x) => `<div class="hrow"><span class="lab"><i style="width:8px;height:8px;border-radius:3px;background:${x.c};flex:none"></i><span class="clamp1">${esc(x.n[0].toUpperCase() + x.n.slice(1))}</span></span><span class="val"><span class="num">${pct(x.p)}</span><small>${money(x.v, 'RUB', { short:true })}</small></span></div>`).join('')}</div>`;
   });
@@ -1130,8 +1130,8 @@ function igcDrawer() {
         ${step(4, 'Добавь свой аккаунт и нажми <b>Сгенерировать токен</b> (Generate token) рядом с ним. Войди в Instagram и разреши доступ к комментариям')}
         ${step(5, 'Скопируй токен и вставь ниже. Он живёт 60 дней, мейнфрейм сам продлевает его раз в неделю')}
       </ol>
-      <p class="muted" style="font-size:12.5px;margin:6px 0 12px">Проверка приложения в Meta не нужна: ты читаешь свой аккаунт. Если Meta попросит роль, добавь свой Instagram в <b>Роли приложения → Тестировщики Instagram</b> и подтверди приглашение в Instagram.</p>
-      ${g.error ? `<p class="down" style="font-size:12.5px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
+      <p class="muted" style="font-size:12px;margin:6px 0 12px">Проверка приложения в Meta не нужна: ты читаешь свой аккаунт. Если Meta попросит роль, добавь свой Instagram в <b>Роли приложения → Тестировщики Instagram</b> и подтверди приглашение в Instagram.</p>
+      ${g.error ? `<p class="down" style="font-size:12px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
       <form class="form" data-form="igc-token" autocomplete="off"><label class="fld">Токен Instagram<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="IG…"></label><button class="btn pri" type="submit">${I('check', 14)}Подключить</button><small class="muted">Токен уйдёт на сервер и больше нигде не покажется</small></form>`;
   return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('camera', 12)}Instagram</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
@@ -1148,7 +1148,7 @@ function waDrawer() {
     : w.state === 'connecting' ? `<div class="wa-wait">${skRows(1, 44)}<p class="muted">Подключаюсь к WhatsApp…</p></div>`
     : `<p class="ps-p">Пульт станет связанным устройством твоего WhatsApp, как WhatsApp Web. Он будет только складывать новые сообщения во «Входящие», а отвечать будет только то, что ты сам напишешь здесь.</p>
       <p class="ps-p">Это неофициальный способ: WhatsApp его не запрещает явно, но и не поддерживает. Отвязать можно в любой момент здесь или в телефоне.</p>
-      ${w.error ? `<p class="down" style="font-size:12.5px;margin-bottom:10px">${esc(w.error)}</p>` : ''}
+      ${w.error ? `<p class="down" style="font-size:12px;margin-bottom:10px">${esc(w.error)}</p>` : ''}
       <button class="btn pri" type="button" data-wa-link>${I('chat', 15)}Подключить и показать QR</button>`;
   return `<aside class="drawer g-emerald" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('chat', 12)}WhatsApp</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
@@ -1183,7 +1183,7 @@ function msgDrawer(id) {
       ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
-      ${i.source === 'zalo' ? `<section class="dr-s"><h3>Ответить</h3><p class="muted" style="font-size:12.5px">В Zalo отвечай в самом приложении: пульт Zalo только читает.</p></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
+      ${i.source === 'zalo' ? `<section class="dr-s"><h3>Ответить</h3><p class="muted" style="font-size:12px">В Zalo отвечай в самом приложении: пульт Zalo только читает.</p></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
         <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}</div></form>
         <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : ''}.</small></section>`}
@@ -1616,7 +1616,7 @@ function renderSystem() {
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
     ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'если бы платили за каждый запрос' })}
-    ${tile({ lab:'Модель', ic:'settings', icr:true, val: kv(['state'], () => `<span style="font-size:17px">${txt(st.model?.name) || 'не указано'}</span>`), cap: kc(['state'], () => esc(st.model?.main || '')) })}
+    ${tile({ lab:'Модель', ic:'settings', icr:true, val: kv(['state'], () => `<span style="font-size:16px">${txt(st.model?.name) || 'не указано'}</span>`), cap: kc(['state'], () => esc(st.model?.main || '')) })}
   </section>
   <div class="more-a">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Подключения</h2><div class="sub">Что работает прямо сейчас</div></div></div>${lamps}</section>
@@ -1873,7 +1873,7 @@ function dayDrawer(d) {
   return `<aside class="drawer g-blue" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('calendar', 12)}${d.scope === 'plan' ? 'Контент-план' : 'Календарь'}</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">${dayLabel(date)}</h2><p>${its.length ? `${its.length} ${plural(its.length, 'событие', 'события', 'событий')}` : 'Ничего не запланировано'}${k === isoDay(Date.now()) ? ', сегодня' : ''}</p></div>
-    <div class="dr-body"><section class="dr-s">${its.length ? `<div class="day-l">${its.map(calRow).join('')}</div>` : '<p class="muted" style="font-size:12.5px">На этот день пусто.</p>'}</section>${add}</div>
+    <div class="dr-body"><section class="dr-s">${its.length ? `<div class="day-l">${its.map(calRow).join('')}</div>` : '<p class="muted" style="font-size:12px">На этот день пусто.</p>'}</section>${add}</div>
   </aside>`;
 }
 // The back arrow in a drawer that was opened from a day.
@@ -2471,7 +2471,7 @@ function dealDrawer(id) {
       </div></section>
       <section class="dr-s"><h3>Заметки · ${notes.length}</h3>
         <form class="form" data-form="note" data-id="${esc(c.id)}" style="margin-bottom:14px"><label class="vh" for="noteNew">Новая заметка</label><textarea class="inp" id="noteNew" name="text" data-keep="note-${esc(c.id)}" placeholder="Что было на созвоне, о чём договорились" required maxlength="2000"></textarea><div><button class="btn pri sm" type="submit">${I('plus', 14)}Сохранить заметку</button></div></form>
-        ${notes.length ? `<ul class="tl">${notes.map((n) => `<li><small>${when(n.at)}</small>${txtLines(n.text)}</li>`).join('')}</ul>` : '<p class="muted" style="font-size:12.5px">Заметок пока нет.</p>'}
+        ${notes.length ? `<ul class="tl">${notes.map((n) => `<li><small>${when(n.at)}</small>${txtLines(n.text)}</li>`).join('')}</ul>` : '<p class="muted" style="font-size:12px">Заметок пока нет.</p>'}
       </section>
     </div>
   </aside>`;
@@ -3002,7 +3002,7 @@ function notifDrawer(d) {
       <h2 id="dr-t">${as.length ? `Ждут твоего решения: ${as.length}` : 'Всё, о чём сообщал пульт'}</h2><p>Вопросы ИИ, заявки, сообщения и итоги задач за 7 дней. Нажми, чтобы открыть</p></div>
     <div class="dr-body">
       ${as.length ? `<section class="dr-s"><h3>Ждёт твоего решения</h3><div class="nf-l">${as.map(nfAsk).join('')}</div></section>` : ''}
-      <section class="dr-s"><h3>Недавние</h3>${loading ? skRows(3, 56) : list.length ? `<div class="nf-l">${list.map((n) => nfRow(n, seen)).join('')}</div>` : '<p class="muted" style="font-size:13px">Пока ничего. Сюда попадает всё, о чём пульт присылает уведомления</p>'}</section>
+      <section class="dr-s"><h3>Недавние</h3>${loading ? skRows(3, 56) : list.length ? `<div class="nf-l">${list.map((n) => nfRow(n, seen)).join('')}</div>` : '<p class="muted" style="font-size:14px">Пока ничего. Сюда попадает всё, о чём пульт присылает уведомления</p>'}</section>
     </div>
   </aside>`;
 }
