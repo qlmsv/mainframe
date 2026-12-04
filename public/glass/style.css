@@ -1551,3 +1551,7 @@ button.fac-st:hover{background:var(--glass-2)}
 .hint-q:hover,.hint-q[aria-expanded="true"]{background:rgba(255,255,255,.16);color:#fff}
 .hint-q:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:2px}
 .hints-off .hint-t{display:none}
+
+/* Входящие: Instagram comments connection. */
+.igc-b{margin:0 0 12px}
+.igc-l{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 0 12px;font-size:12.5px}

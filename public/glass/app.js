@@ -292,7 +292,7 @@ const S = {
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -1103,10 +1103,42 @@ function renderInbox() {
   <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
     <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
   <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
+  ${igcLine()}
   <section class="panel inb-panel">${feed}</section>`;
 }
 // WhatsApp pairing: the mainframe becomes a linked device of Kai's WhatsApp, like WhatsApp Web.
 let waPoll = null;
+// Instagram comments through the official API (audit 4.12.2026: «напишите ИИ в комментариях» → a lead).
+function igcLine() {
+  const g = D.igc; if (!g) return '';
+  if (!g.connected) return `<button class="banner link igc-b" type="button" data-igc><span class="xi">${I('camera', 18)}</span><span><b>Подключить комментарии Instagram</b><small>Кто напишет «${esc((g.codewords || ['ИИ'])[0])}» под постом, сам попадёт в Продажи как заявка</small></span>${I('chevR', 16)}</button>`;
+  return `<p class="muted igc-l">${I(g.error ? 'alert' : 'camera', 13)} Комментарии Instagram${g.username ? ` @${esc(g.username)}` : ''}: ${g.error ? `<span class="down">${esc(g.error)}</span>` : g.last_check ? `проверено ${when(g.last_check)}` : 'первая проверка через минуту'} · кодовые слова ${(g.codewords || []).map((w) => `«${esc(w)}»`).join(', ')}. <button class="linkbtn" type="button" data-igc>Настройки</button></p>`;
+}
+function igcDrawer() {
+  const g = D.igc || {};
+  const words = `<form class="form" data-form="igc-words" autocomplete="off"><label class="fld">Кодовые слова<input class="inp" name="words" value="${esc((g.codewords || ['ИИ']).join(', '))}" maxlength="200"></label><small class="muted">Через запятую. Слова из постов вида «Напишите «X» в комментариях» добавляются сами.</small><button class="btn" type="submit">${I('check', 14)}Сохранить слова</button></form>`;
+  const body = g.connected
+    ? `${okLine(g.error ? 'alert' : 'check', g.error ? `Не получилось: ${esc(g.error)}` : `Подключено${g.username ? `: @${esc(g.username)}` : ''}`, g.last_check ? `Проверяю каждые 10 минут, последний раз ${when(g.last_check)}` : 'Первая проверка через минуту')}
+      <p class="ps-p">Каждый новый комментарий под твоими постами падает во «Входящие». Комментарий с кодовым словом сразу становится сделкой «Новая заявка» в Продажах, а тебе приходит сообщение в бот. Людям сам ничего не пишу. Ответ из пульта уходит ответом под их комментарий.</p>
+      ${words}
+      <div class="r2 gap" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-igc-check>${I('refresh', 14)}Проверить сейчас</button><button class="btn danger" type="button" data-igc-off>${I('x', 14)}Отключить</button></div>`
+    : `<p class="ps-p">Комментарии читаются через официальный API Instagram, без браузера. Это бесплатно. Нужен один ключ (токен), его выдаёт Meta за пару минут.</p>
+      <ol class="ps-steps">
+        ${step(1, 'Проверь, что Instagram профессиональный: в приложении <b>Настройки → Тип аккаунта и инструменты</b>. Подойдёт «Бизнес» или «Автор»')}
+        ${step(2, 'Открой <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> и нажми «Создать приложение». Назови его как угодно, вариант использования выбери про Instagram (управление сообщениями и контентом)')}
+        ${step(3, 'В приложении слева: <b>Instagram → Настройка API со входом через Instagram</b> (API setup with Instagram login)')}
+        ${step(4, 'Добавь свой аккаунт и нажми <b>Сгенерировать токен</b> (Generate token) рядом с ним. Войди в Instagram и разреши доступ к комментариям')}
+        ${step(5, 'Скопируй токен и вставь ниже. Он живёт 60 дней, мейнфрейм сам продлевает его раз в неделю')}
+      </ol>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 12px">Проверка приложения в Meta не нужна: ты читаешь свой аккаунт. Если Meta попросит роль, добавь свой Instagram в <b>Роли приложения → Тестировщики Instagram</b> и подтверди приглашение в Instagram.</p>
+      ${g.error ? `<p class="down" style="font-size:12.5px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
+      <form class="form" data-form="igc-token" autocomplete="off"><label class="fld">Токен Instagram<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="IG…"></label><button class="btn pri" type="submit">${I('check', 14)}Подключить</button><small class="muted">Токен уйдёт на сервер и больше нигде не покажется</small></form>`;
+  return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="chip">${I('camera', 12)}Instagram</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">${g.connected ? 'Комментарии Instagram' : 'Подключить комментарии Instagram'}</h2><p>Кодовое слово под постом становится заявкой</p></div>
+    <div class="dr-body"><section class="dr-s">${body}</section></div>
+  </aside>`;
+}
 function waDrawer() {
   const w = D.wa || { state:'off' };
   const body = w.state === 'qr' && w.qr ? `<div class="wa-qr"><img src="${esc(w.qr)}" alt="QR-код для привязки WhatsApp" width="260" height="260"></div>
@@ -2400,7 +2432,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), igc:() => igcDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2790,7 +2822,7 @@ const MORE_PHONE = [['tasks', 'Дела', 'tasks'], ['finance', 'Деньги', 
 const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
-  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'igc'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'factory'] },
   marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
@@ -3196,6 +3228,9 @@ document.addEventListener('click', async (e) => {
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
   const rq = t.closest('[data-recall-q]'); if (rq) { const q = $('#q').value.trim(); $('#sres').classList.remove('on'); go('memory'); if (q) runRecall(q); return; }
+  if (t.closest('[data-igc]')) { openDrawer({ type:'igc' }); await load(['igc']); renderDrawer(); return; }
+  if (t.closest('[data-igc-check]')) { const ok = await act(() => api('/api/igcomments/check', { method:'POST', body:{} }), 'Проверил', ['igc', 'inboxAll', 'crm']); if (ok) renderDrawer(); return; }
+  if (t.closest('[data-igc-off]')) { if (await ask('Отключить комментарии Instagram? Токен удалится с сервера.')) { const ok = await act(() => api('/api/igcomments/token', { method:'DELETE' }), 'Отключено', ['igc']); if (ok) renderDrawer(); } return; }
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
@@ -3421,6 +3456,13 @@ document.addEventListener('submit', async (e) => {
       const end = to <= from ? `${isoDay(addDays(new Date(`${id}T12:00`), 1))}T${to}:00` : `${id}T${to}:00`;
       await act(() => api('/api/events', { method:'POST', body:{ title, start:`${id}T${from}:00`, end, location: str(fd.location) } }), 'Встреча в календаре', ['agenda'],
         () => document.querySelectorAll('[data-keep^="qm-t-"],[data-keep^="qm-l-"]').forEach((el) => { el.value = ''; }));
+    } else if (kind === 'igc-token') {
+      const token = str(fd.token); if (!token) return;
+      const ok = await act(() => api('/api/igcomments/token', { method:'POST', body:{ token } }), 'Instagram подключён', ['igc'], () => f.reset());
+      if (ok) renderDrawer();
+    } else if (kind === 'igc-words') {
+      await act(() => api('/api/igcomments/words', { method:'POST', body:{ words: str(fd.words) } }), 'Слова сохранены', ['igc']);
+      renderDrawer();
     } else if (kind === 'deal') {
       const amount = fd.amount === '' || fd.amount == null ? null : Number(fd.amount);
       const body = { name: str(fd.name), company: str(fd.company), contact: str(fd.contact), stage: fd.stage, amount: Number.isFinite(amount) ? amount : null, currency: fd.currency || 'RUB', source: str(fd.source), next_step: str(fd.next_step), next_at: fd.next_at ? Date.parse(`${fd.next_at}T10:00`) : null };
