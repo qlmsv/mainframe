@@ -1986,23 +1986,23 @@ function videoRun(r) {
     ${answer ? `<div class="vr-a ${long ? 'cut' : ''}" id="vr${esc(r.id)}">${linkify(answer)}</div>${long ? `<button class="linkbtn" type="button" data-expand="vr${esc(r.id)}">Показать полностью</button>` : ''}` : live ? '<p class="muted">Работает над этим…</p>' : ''}
     ${files.length ? `<div class="vr-files">${files.map((f) => `<span class="chip gl">${I('film', 12)}${esc(f)}</span>`).join('')}</div>` : ''}</article>`;
 }
-// Video generation by API (Kai 4.12.2026): three models, a monthly limit, keys pasted here and never shown back.
+// Video generation by API (Kai 4.12.2026): three models on OpenRouter (MAGI-2 on Atlas dropped the same day), a monthly limit, the key pasted here and never shown back.
 const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['err', 'не вышло'] };
 const vgUsd = (v) => `$${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2)}`;
 function vgenPanel() {
   return need(['vgen'], () => {
     const g = D.vgen, pct = Math.min(100, Math.round(((g.spent + g.reserved) / g.limit) * 100));
     const keyRow = (k, name) => `<span class="vg-key ${g.keys[k] ? 'on' : ''}">${I(g.keys[k] ? 'check' : 'x', 12)}${name}</span>`;
-    const missing = ['atlas', 'openrouter'].filter((k) => !g.keys[k]);
+    const missing = ['openrouter'].filter((k) => !g.keys[k]);
     const ready = g.models.filter((m) => g.keys[m.provider]);
     const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
-    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
+    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || ({ magi:'MAGI-2' })[j.model] || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
     return `<section class="panel vg" aria-labelledby="vg-h">
       <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2>${hint('Платная генерация по API. Запускается из «Завода», готовое приходит в бот')}</div></div>
       <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
-      <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('atlas', 'Atlas')}${keyRow('openrouter', 'OpenRouter')}</span></div>
+      <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('openrouter', 'OpenRouter')}</span></div>
       <ul class="vg-models">${g.models.map((m) => `<li class="${g.keys[m.provider] ? '' : 'off'}"><b>${esc(m.name)}</b><span>${esc(m.note)}</span><span class="num">${vgUsd(m.sample10)} за 10 с</span></li>`).join('')}</ul>
-      ${missing.length ? `<form class="form vg-keyf" data-form="vkey" autocomplete="off"><label class="fld">Ключ ${missing[0] === 'atlas' ? 'Atlas Cloud' : 'OpenRouter'}<input class="inp" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${missing[0] === 'atlas' ? 'apikey-…' : 'sk-or-…'}"></label><input type="hidden" name="which" value="${missing[0]}"><button class="btn" type="submit">${I('check', 14)}Сохранить ключ</button><small class="muted">Ключ уйдёт на сервер и больше нигде не покажется</small></form>` : ''}
+      ${missing.length ? `<form class="form vg-keyf" data-form="vkey" autocomplete="off"><label class="fld">Ключ OpenRouter<input class="inp" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label><input type="hidden" name="which" value="${missing[0]}"><button class="btn" type="submit">${I('check', 14)}Сохранить ключ</button><small class="muted">Ключ уйдёт на сервер и больше нигде не покажется</small></form>` : ''}
       ${jobs ? `<ul class="vg-jobs">${jobs}</ul>` : ''}
     </section>`;
   }, skRows(3, 60));
