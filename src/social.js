@@ -90,8 +90,24 @@ export function refreshReport() {
   return fireTask(tid, true);
 }
 
+// Kai 4.12.2026 (audit): growth per week. The connector often gives no change, so every report keeps the day's
+// follower counts (60 days) and a missing change is counted from the snapshot about a week back.
+const dayKeyOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function withGrowth(report) {
+  const nets = Array.isArray(report.networks) ? report.networks : [];
+  const hist = (kvGet('social_followers', []) || []).filter((h) => h && h.day && h.counts);
+  const today = dayKeyOf(Date.now()), weekAgo = Date.now() - 7 * 864e5;
+  // The latest snapshot at least 6 days old, so a report a few hours late still compares a week.
+  const base = hist.filter((h) => Date.parse(h.day) <= weekAgo + 864e5).sort((a, b) => b.day.localeCompare(a.day))[0];
+  const counts = {};
+  for (const n of nets) if (typeof n.followers === 'number') counts[n.network] = n.followers;
+  if (Object.keys(counts).length) kvSet('social_followers', [...hist.filter((h) => h.day !== today), { day: today, counts }].sort((a, b) => a.day.localeCompare(b.day)).slice(-60));
+  return { ...report, networks: nets.map((n) => (typeof n.followers_change !== 'number' && typeof n.followers === 'number' && typeof base?.counts?.[n.network] === 'number'
+    ? { ...n, followers_change: n.followers - base.counts[n.network], change_since: base.day } : n)) };
+}
+
 export function saveReport(report) {
-  kvSet('social_report', { ...report, generated_at: Date.now() });
+  kvSet('social_report', { ...withGrowth(report), generated_at: Date.now() });
   addLog('system', 'Сводка по соцсетям обновлена');
   bus.change('social');
 }

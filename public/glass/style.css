@@ -1485,3 +1485,45 @@ button.fac-st:hover{background:var(--glass-2)}
 /* The row of employees on a section is one short line (audit 4.12.2026): face and name, the role is in the tooltip and the chat. */
 .team-row .tch-t small{display:none}
 .team-row .tchip{padding-right:12px}
+
+/* ===== Воронка: кому написать сегодня, откуда платят, метки на карточках (аудит 4.12.2026) ===== */
+.crm-top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-bottom:16px;align-items:start}
+.tw-l{display:flex;flex-direction:column;gap:6px}
+.tw-r{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 4px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-left:3px solid var(--wait)}
+.tw-r.urgent{border-left-color:var(--bad)}
+.tw-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;padding:4px 6px;background:none;border:0;color:inherit;cursor:pointer;border-radius:10px}
+.tw-m:hover{background:rgba(255,255,255,.05)}
+.tw-n{display:flex;align-items:baseline;gap:8px;min-width:0}
+.tw-n b{font-size:13.5px;font-weight:600;min-width:0}
+.tw-why{flex:none;font-size:12px;color:var(--wait);white-space:nowrap}
+.tw-r.urgent .tw-why{color:var(--bad)}
+.tw-m small{font-size:12px;color:var(--ink-3)}
+.sp-t td:first-child{display:flex;align-items:center;gap:8px}
+.sp-t tbody tr{cursor:default}
+.sp-t .ok{color:var(--ok)}
+.dc .mks{display:flex;flex-wrap:wrap;gap:4px}
+.mk{font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:999px;line-height:1.45}
+.mk.red{color:var(--bad);background:rgba(255,154,154,.15)}
+.mk.gold{color:var(--wait);background:rgba(248,200,102,.14)}
+.dc .nx.late{color:var(--bad)}
+.dc .nx.none{color:var(--wait)}
+.dc-why.ask{opacity:.85;font-style:italic}
+.why-g{display:flex;flex-wrap:wrap;gap:8px}
+.why{min-height:40px;padding:0 14px;border-radius:999px;background:var(--glass-2);border:1px solid var(--line);color:#fff;font-size:13px;cursor:pointer;transition:background .15s,border-color .15s}
+.why:hover{background:var(--glass-3);border-color:var(--line-2)}
+.why[aria-pressed="true"]{border-color:var(--bad);background:rgba(255,154,154,.16)}
+.why-cur{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lnk{background:none;border:0;padding:0 2px;color:var(--wait);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.rv-after{margin-top:16px}
+@media (max-width:1140px){ .crm-top{grid-template-columns:1fr} }
+@media (max-width:760px){
+  .tw-n{flex-direction:column;gap:1px}
+  .tw-why{white-space:normal}
+  .tw-r .pill-sm{min-height:44px;min-width:44px;justify-content:center;padding:0}
+  .tw-b span{display:none}
+  .sp-t th:nth-child(3),.sp-t td:nth-child(3){display:none}
+  .sp-t td,.sp-t th{padding:9px 6px}
+  .sp-t td:first-child{overflow-wrap:normal;gap:6px}
+  .why{min-height:44px}
+}
+.sec-h .sec-r{margin-left:auto}

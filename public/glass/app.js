@@ -734,15 +734,85 @@ function empCard(p, compactCard = false) {
 }
 
 /* ================= Сделки ================= */
+// Audit 4.12.2026 (sales): every open deal has a next step with a date, a refusal has a reason,
+// a new lead shows how long it waits, and «не ответили» is a mark on the card, not a column.
+const TAG_ST = ['noanswer'];
+const DAY = 864e5;
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function ago(ts) {
+  const m = Math.max(0, Math.floor((Date.now() - ts) / 6e4));
+  return m < 60 ? `${m || 1} мин назад` : m < 1440 ? `${Math.floor(m / 60)} ч назад` : `${Math.floor(m / 1440)} ${plural(Math.floor(m / 1440), 'день', 'дня', 'дней')} назад`;
+}
+// The plain «Отказ» keeps its reason in a note («Причина отказа: …»); the other closed stages are the reason.
+const WHY_RE = /^Причина отказа:\s*(.+)/i;
+function lostWhy(c) {
+  if (c.stage !== 'lost') return stageOf(c.stage).name;
+  const n = (c.notes || []).map((x) => WHY_RE.exec(String(x.text || ''))).find(Boolean);
+  return n ? n[1].trim() : '';
+}
+function dealFlags(c) {
+  const at = toTs(c.next_at), born = toTs(c.created_at), up = toTs(c.updated_at) || born || Date.now(), idle = Math.floor((Date.now() - up) / DAY);
+  return { at, born, late: at && at < dayStart() ? Math.ceil((dayStart() - at) / DAY) : 0, today: Boolean(at) && isoDay(at) === isoDay(Date.now()),
+    none: !at, stale: c.stage !== 'new' && idle >= 7 ? idle : 0, noans: TAG_ST.includes(c.stage) };
+}
+const tgOf = (c) => (/^@?[a-z0-9_]{4,}$/i.test(String(c.contact || '').trim()) && !/^\+?\d+$/.test(c.contact) ? String(c.contact).trim().replace(/^@/, '') : null);
+const isWon = (c) => CLOSED.includes(c.stage) && !NEG.includes(c.stage);
 function dealCard(c) {
+  const lost = NEG.includes(c.stage), open = !CLOSED.includes(c.stage), f = open ? dealFlags(c) : {}, why = lost ? lostWhy(c) : '', sc = stageOf(c.stage).c;
+  const marks = [
+    f.noans && '<span class="mk red">не ответил</span>',
+    c.stage === 'new' && f.born && `<span class="mk ${Date.now() - f.born > DAY ? 'red' : 'gold'}">пришла ${ago(f.born)}</span>`,
+    f.stale && `<span class="mk gold">${f.stale} ${plural(f.stale, 'день', 'дня', 'дней')} без движения</span>`,
+  ].filter(Boolean).join('');
+  const nx = open
+    ? (c.next_step || c.next_at ? `<span class="nx${f.late ? ' late' : ''}">${I('calendar', 13)}<span class="clamp1">${txt(c.next_step || 'Следующий шаг')}${c.next_at ? `, ${dayWord(c.next_at)}` : ', без даты'}${f.late ? ', просрочено' : ''}</span></span>` : `<span class="nx none">${I('calendar', 13)}Назначь следующий шаг</span>`)
+    : c.next_step ? `<span class="nx">${I('calendar', 13)}<span class="clamp1">${txt(c.next_step)}</span></span>` : '';
   return `<div class="dc" role="button" tabindex="0" draggable="true" data-deal="${esc(c.id)}" aria-label="Сделка ${esc(c.name)}, этап ${esc(stageOf(c.stage).name)}">
     <span class="r1"><b>${txt(c.name)}</b>${c.source ? `<span class="src" title="Источник: ${txt(c.source)}">${I(SRC_IC(c.source), 12)}<span class="vh">Источник: ${txt(c.source)}</span></span>` : ''}</span>
     ${c.company ? `<span class="prod">${txt(c.company)}</span>` : ''}
-    ${NEG.includes(c.stage) ? `<span class="st dc-why" style="color:${stageOf(c.stage).c};background:color-mix(in oklab,${stageOf(c.stage).c} 16%,transparent)">${esc(stageOf(c.stage).name)}</span>` : ''}
+    ${lost ? `<span class="st dc-why${why ? '' : ' ask'}" style="color:${sc};background:color-mix(in oklab,${sc} 16%,transparent)">${esc(why || 'Причина не указана')}</span>` : ''}
+    ${marks ? `<span class="mks">${marks}</span>` : ''}
     <span class="sum">${c.amount ? money(Number(c.amount), c.currency || 'RUB') : '<span class="muted" style="font-size:12px;font-weight:500">сумма не указана</span>'}</span>
-    ${c.next_step || c.next_at ? `<span class="nx">${I('calendar', 13)}<span class="clamp1">${txt(c.next_step || 'Следующий шаг')}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}</span></span>` : ''}
+    ${nx}
     <span class="ft">${c.contact ? `<span class="clamp1">${txt(c.contact)}</span>` : '<span class="muted">без контакта</span>'}<span class="p">${when(c.updated_at || c.created_at)}</span></span>
   </div>`;
+}
+// Whom to write today: new leads first, then overdue steps, today's steps, deals without a step, stuck ones.
+function todayList() {
+  return openDeals().map((c) => {
+    const f = dealFlags(c);
+    const w = c.stage === 'new' ? { p:0, t: f.born ? `новая заявка, пришла ${ago(f.born)}` : 'новая заявка', hot: !f.born || Date.now() - f.born > 2 * 36e5 }
+      : f.late ? { p:1, t:`шаг просрочен на ${f.late} ${plural(f.late, 'день', 'дня', 'дней')}`, hot:true }
+        : f.today ? { p:2, t:'шаг на сегодня' }
+          : f.noans ? { p:3, t:'не ответил, напомнить о себе', hot:true }
+            : f.none ? { p:4, t: c.next_step ? 'у шага нет даты' : 'шаг не назначен' }
+              : f.stale ? { p:5, t:`${f.stale} ${plural(f.stale, 'день', 'дня', 'дней')} без движения` } : null;
+    return w && { c, f, ...w };
+  }).filter(Boolean).sort((a, b) => a.p - b.p || (a.f.at || 0) - (b.f.at || 0));
+}
+function todayPanel() {
+  const L = todayList(), next = openDeals().filter((c) => toTs(c.next_at) > Date.now()).sort((a, b) => toTs(a.next_at) - toTs(b.next_at))[0];
+  const row = (x) => { const c = x.c, tg = tgOf(c); return `<div class="tw-r${x.hot ? ' urgent' : ''}">
+    <button class="tw-m" type="button" data-deal="${esc(c.id)}"><span class="tw-n"><b class="clamp1">${txt(c.name)}</b><span class="tw-why">${esc(x.t)}</span></span><small class="clamp1">${esc(stageOf(c.stage).name)}${c.next_step ? ` · ${txt(c.next_step)}` : ''}</small></button>
+    ${tg ? `<a class="ibtn sm" href="https://t.me/${encodeURIComponent(tg)}" target="_blank" rel="noopener" aria-label="Написать ${esc(clean(c.name))} в Telegram">${I('send', 15)}</a>` : ''}
+    <button class="pill-sm tw-b" type="button" data-step="${esc(c.id)}" aria-label="${x.f.none ? 'Назначить шаг' : 'Перенести шаг'}: ${esc(clean(c.name))}">${I('calendar', 13)}<span>${x.f.none ? 'Назначить шаг' : 'Перенести'}</span></button></div>`; };
+  return `<section class="panel tw" aria-labelledby="tw-h"><div class="p-h"><span class="p-ic">${I('send', 12)}</span><div><h2 id="tw-h">Кому написать сегодня${L.length ? ` · ${L.length}` : ''}</h2><div class="sub">Новые заявки, просроченные шаги и сделки без шага</div></div></div>
+    ${L.length ? `<div class="tw-l">${L.map(row).join('')}</div>` : `<div class="empty"><span class="e-ic">${I('check', 15)}</span><b>Сегодня писать никому не нужно</b><span>${next ? `Следующий шаг: ${txt(clean(next.name))}, ${dayWord(next.next_at)}` : 'У всех сделок в работе есть шаг с датой'}</span></div>`}
+  </section>`;
+}
+// Where the paying people come from: leads, in work, paid and lost per source, and one plain conclusion.
+function srcPanel() {
+  const all = clients().filter((c) => c.stage !== 'dup'); if (!all.length) return '';
+  const by = new Map();
+  for (const c of all) { const [id, name, col] = rvSrc(c.source); if (!by.has(id)) by.set(id, { name, col, ppl: [] }); by.get(id).ppl.push(c); }
+  const rows = [...by.values()].map((s) => ({ ...s, n: s.ppl.length, work: s.ppl.filter((c) => !CLOSED.includes(c.stage)).length, paid: s.ppl.filter(isWon).length, lost: s.ppl.filter((c) => NEG.includes(c.stage)) })).sort((a, b) => b.n - a.n || b.paid - a.paid);
+  const top = rows[0], best = [...rows].sort((a, b) => b.paid - a.paid)[0];
+  const noWhy = top.lost.filter((c) => !lostWhy(c)).length;
+  const say = best?.paid ? `Платят чаще всего из источника «${best.name}»: ${best.paid} из ${best.n}.`
+    : top.n >= 3 ? `${top.name}: ${top.n} ${plural(top.n, 'заявка', 'заявки', 'заявок')}, оплат пока нет${top.lost.length ? `, не сложилось ${top.lost.length}${noWhy ? ` (у ${noWhy} нет причины)` : ''}` : ''}.` : 'Оплат пока нет.';
+  return `<section class="panel sp" aria-labelledby="sp-h"><div class="p-h"><span class="p-ic">${I('wallet', 12)}</span><div><h2 id="sp-h">Откуда платят</h2><div class="sub">${esc(say)}</div></div></div>
+    <table class="tbl sp-t"><thead><tr><th>Откуда</th><th class="r">Заявок</th><th class="r">В работе</th><th class="r">Оплатили</th><th class="r">Не сложилось</th></tr></thead><tbody>${rows.map((s) => `<tr><td><span class="st-dot" style="--c:${s.col}"></span>${esc(s.name)}</td><td class="r num">${s.n}</td><td class="r num">${s.work || '<span class="muted">0</span>'}</td><td class="r num">${s.paid ? `<b class="ok">${s.paid}</b>` : '<span class="muted">0</span>'}</td><td class="r num">${s.lost.length || '<span class="muted">0</span>'}</td></tr>`).join('')}</tbody></table>
+  </section>`;
 }
 function renderDeals() {
   const all = clients(), open = openDeals(), won = all.filter((c) => ['won', 'paid'].includes(c.stage)), lost = all.filter((c) => NEG.includes(c.stage));
@@ -759,15 +829,20 @@ function renderDeals() {
         all.map((c) => { const s = stageOf(c.stage); return `<tr data-deal="${esc(c.id)}" tabindex="0"><td><b>${txt(c.name)}</b><small>${txt(c.company)}</small></td><td><span class="st" style="color:${s.c};background:color-mix(in oklab,${s.c} 16%,transparent)">${esc(s.name)}</span></td><td class="r"><b>${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'не указано'}</b></td><td class="hm">${txt(c.next_step)}<small>${dayWord(c.next_at)}</small></td><td class="hm">${c.source ? `<span class="who">${I(SRC_IC(c.source), 14)}${txt(c.source)}</span>` : ''}</td><td class="hm">${when(c.updated_at || c.created_at)}</td></tr>`; }).join('')
       }</tbody></table></div>`;
     }
-    const cols = [...st.filter((x) => !NEG.includes(x.id)), { id:'lost', name:'Не сложилось', c:'#ff8d8d', group: NEG }];
+    // «Не ответили» has no column: its deals stay in the stage before it with a red mark.
+    const open = st.filter((x) => !NEG.includes(x.id) && !TAG_ST.includes(x.id));
+    const host = (id) => { for (let j = st.findIndex((x) => x.id === id) - 1; j >= 0; j--) if (open.includes(st[j])) return st[j].id; return open[0]?.id; };
+    const cols = [...open, { id:'lost', name:'Не сложилось', c:'#ff8d8d', group: NEG }];
+    const whyCount = (ds) => { const m = new Map(); for (const c of ds) { const w = (lostWhy(c) || 'без причины').toLowerCase(); m.set(w, (m.get(w) || 0) + 1); } return [...m].map(([w, n]) => `${esc(w)} ${n}`).join(', '); };
     return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${cols.length},minmax(196px,1fr))">${cols.map((s) => {
-      const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage)), sm = dealSum(ds);
-      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? NEG.map((k) => [stageOf(k).name, ds.filter((c) => c.stage === k).length]).filter(([, n]) => n).map(([nm, n]) => `${esc(nm.toLowerCase())} ${n}`).join(', ') : 'пусто') : ds.length ? money(sm.v, sm.cur) : 'пусто'}</small></div>
+      const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage) || (TAG_ST.includes(c.stage) && host(c.stage) === s.id)), sm = dealSum(ds);
+      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur) : 'пусто'}</small></div>
       <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `<div class="empty"><span class="e-ic">${I(s.id === 'lost' ? 'check' : 'plus', 15)}</span><b>${s.id === 'lost' ? 'Пока всё в работе' : 'Пусто'}</b><span>${s.id === 'new' ? 'Новые заявки появятся здесь' : 'Перетащи сюда карточку'}</span></div>`}</div></section>`;
     }).join('')}<button class="col col-add" type="button" data-stage-add aria-label="Новый этап">${I('plus', 18)}<b>Новый этап</b><span>Добавить колонку в воронку</span></button></div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
-  return `${head}${need(['crm'], riverHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
-  <div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div><button class="pill-sm" type="button" data-stage-list>${I('settings', 12)}Этапы</button><div class="right legend">${['Telegram', 'Instagram', 'Сайт', 'Реклама', 'Рекомендация'].map((s) => `<span>${I(SRC_IC(s), 13)}${s}</span>`).join('')}</div></div>${body}`;
+  return `${head}${need(['crm'], () => `<div class="crm-top">${todayPanel()}${srcPanel()}</div>`, '<div class="crm-top"><div class="sk" style="height:260px;border-radius:24px"></div><div class="sk" style="height:260px;border-radius:24px"></div></div>')}
+  <div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div><button class="pill-sm" type="button" data-stage-list>${I('settings', 12)}Этапы</button><div class="right legend">${['Telegram', 'Instagram', 'Сайт', 'Реклама', 'Рекомендация'].map((s) => `<span>${I(SRC_IC(s), 13)}${s}</span>`).join('')}</div></div>${body}
+  <div class="rv-after">${need(['crm'], riverHtml, '')}</div>`;
 }
 
 
@@ -1358,7 +1433,7 @@ addEventListener('resize', () => { if (document.querySelector('.fl-board')) draw
 
 function renderMktOverview() {
   const rep = D.social?.report, nets = (rep?.networks || []).filter((n) => n.followers != null);
-  const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост не посчитан' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
+  const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост за неделю появится после 7 дней сводок' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
   const summary = need(['social'], () => (rep ? `<p style="font-size:13px;line-height:1.55;color:var(--ink-2)">${txt(rep.summary)}</p>${(rep.advice || []).length ? `<ul class="tl" style="margin-top:14px;padding-left:18px">${rep.advice.map((a) => `<li>${txt(typeof a === 'string' ? a : a.text || a.title)}</li>`).join('')}</ul>` : ''}` : emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром')));
   return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки и работа ИИ` : 'Соцсети, заявки и работа ИИ')}
   ${need(['projects', 'home'], flowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
@@ -1377,6 +1452,9 @@ const SMM_GROUPS = [
   { id:'pub', name:'Вышли', has:(st) => st === 'published' },
 ];
 const postAt = (p) => (p.status === 'published' ? toTs(p.published_at) : toTs(p.scheduled_at)) || null;
+// Drafts older than a week (audit 4.12.2026): the batch takes the newest ones, and while there are more than
+// two batches of drafts the factory stops writing new posts from ideas.
+const oldDrafts = (list) => list.filter((p) => p.status === 'draft' && (toTs(p.created_at) || Date.now()) < Date.now() - 7 * DAY);
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null);
 function postCard(p) {
   const [k, lab] = POST_ST[p.status] || ['free', p.status];
@@ -1407,8 +1485,8 @@ function renderSMM() {
     const html = gs.map((g) => {
       const list = byNet.filter((p) => g.has(p.status)).sort((a, b) => (g.id === 'plan' ? (postAt(a) || 0) - (postAt(b) || 0) : (postAt(b) || b.created_at || 0) - (postAt(a) || a.created_at || 0)));
       if (!list.length && S.ui.smmSt === 'all' && g.id !== 'draft') return '';
-      const lim = S.ui.posts;
-      return `<section class="pgroup"><div class="sec-h"><h2>${g.name}</h2><span class="cnt num">${list.length}</span></div>${list.length ? `<div class="pgrid">${list.slice(0, lim).map(postCard).join('')}</div>${list.length > lim ? `<button class="btn sm gap" type="button" data-act="more-posts">Показать ещё</button>` : ''}` : emptyBox('doc', g.id === 'draft' ? 'Черновиков нет' : 'Пусто', g.id === 'draft' ? 'Возьми идею в работу в «Заводе», и ИИ напишет посты' : 'Здесь появятся посты')}</section>`;
+      const lim = S.ui.posts, old = g.id === 'draft' ? oldDrafts(list).length : 0;
+      return `<section class="pgroup"><div class="sec-h"><h2>${g.name}</h2><span class="cnt num">${list.length}</span>${old ? `<button class="pill-sm sec-r" type="button" data-act="drafts-clean">${I('x', 12)}Убрать старше 7 дней · ${old}</button>` : ''}</div>${list.length ? `<div class="pgrid">${list.slice(0, lim).map(postCard).join('')}</div>${list.length > lim ? `<button class="btn sm gap" type="button" data-act="more-posts">Показать ещё</button>` : ''}` : emptyBox('doc', g.id === 'draft' ? 'Черновиков нет' : 'Пусто', g.id === 'draft' ? 'Возьми идею в работу в «Заводе», и ИИ напишет посты' : 'Здесь появятся посты')}</section>`;
     }).join('');
     return html || emptyBox('doc', 'Постов нет', 'Возьми идею в работу в «Заводе»');
   }, skRows(3, 140));
@@ -1719,7 +1797,7 @@ function dayDrawer(d) {
   </aside>`;
 }
 // The back arrow in a drawer that was opened from a day.
-const backBtn = () => (S.drawer?.back ? `<button class="ibtn sm" type="button" data-back aria-label="Назад к дню">${I('arrowL', 16)}</button>` : '');
+const backBtn = () => (S.drawer?.back ? `<button class="ibtn sm" type="button" data-back aria-label="${S.drawer.back.type === 'deal' ? 'Назад к сделке' : 'Назад к дню'}">${I('arrowL', 16)}</button>` : '');
 const drClose = `<button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button>`;
 const localInput = (ts) => { const d = new Date(ts); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 function postDrawer(id) {
@@ -2279,7 +2357,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), lead:() => leadDrawer(d.id), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2295,7 +2373,7 @@ function backOrClose() { if (S.drawer?.back) openDrawer(S.drawer.back); else clo
 function dealDrawer(id) {
   const c = clients().find((x) => String(x.id) === String(id)); if (!c) return '';
   const s = stageOf(c.stage), g = G[clients().indexOf(c) % G.length];
-  const tgUser = /^@?[a-z0-9_]{4,}$/i.test(String(c.contact || '').trim()) && !/^\+?\d+$/.test(c.contact) ? String(c.contact).trim().replace(/^@/, '') : null;
+  const tgUser = tgOf(c), why = NEG.includes(c.stage) ? lostWhy(c) : null;
   const notes = [...(c.notes || [])].sort((a, b) => (toTs(b.at) || 0) - (toTs(a.at) || 0));
   return `<aside class="drawer g-${g}" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero">
@@ -2306,12 +2384,13 @@ function dealDrawer(id) {
     </div>
     <div class="dr-body">
       <section class="dr-s"><h3>Этап</h3><div class="stgs" role="group" aria-label="Перенести на этап">${stages().map((x) => `<button type="button" data-stage-set="${esc(x.id)}" data-id="${esc(c.id)}" aria-pressed="${x.id === c.stage}">${esc(x.name)}</button>`).join('')}</div></section>
+      ${why !== null ? `<section class="dr-s"><h3>Почему не сложилось</h3><div class="why-cur"><b>${esc(why || 'Причина не указана')}</b><button class="pill-sm" type="button" data-why-open="${esc(c.id)}">${why ? 'Изменить' : 'Указать причину'}</button></div></section>` : ''}
       <section class="dr-s"><h3>Детали</h3><div class="kv">
         <span class="k">${I('users', 14)}Контакт</span><span>${txt(c.contact) || 'не указано'}</span>
         <span class="k">${I('briefcase', 14)}Компания</span><span>${txt(c.company) || 'не указано'}</span>
         <span class="k">${I('wallet', 14)}Сумма</span><span>${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'не указано'}</span>
         <span class="k">${I(SRC_IC(c.source), 14)}Источник</span><span>${txt(c.source) || 'не указано'}</span>
-        <span class="k">${I('calendar', 14)}Следующий шаг</span><span>${txt(c.next_step) || 'не указано'}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}</span>
+        <span class="k">${I('calendar', 14)}Следующий шаг</span><span>${txt(c.next_step) || 'не указано'}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}${CLOSED.includes(c.stage) ? '' : ` <button class="lnk" type="button" data-step="${esc(c.id)}">${c.next_at ? 'перенести' : 'назначить'}</button>`}</span>
         <span class="k">${I('clock', 14)}Создана</span><span>${when(c.created_at) || 'не указано'}</span>
       </div></section>
       <section class="dr-s"><h3>Заметки · ${notes.length}</h3>
@@ -2440,6 +2519,40 @@ function openDealEdit(id) {
       { k:'source', label:'Источник', value: c.source || '' }, { k:'next_step', label:'Следующий шаг', value: c.next_step || '' }, { k:'next_at', label:'Когда', type:'date', value: d }],
     save: (v) => api(`/api/crm/${c.id}`, { method:'POST', body:{ ...v, amount: v.amount === '' ? null : v.amount, next_at: v.next_at || null } }),
     del: { label:'Удалить сделку', ask:`Удалить сделку «${clean(c.name)}» вместе с заметками? Это не отменить.`, ok:'Сделка удалена', run: () => api(`/api/crm/${c.id}`, { method:'DELETE' }) },
+  });
+}
+// Reasons Kai picks from (audit 4.12.2026); a reason with its own closed stage moves the deal there.
+function whyOpts() {
+  const ids = stages().map((s) => s.id), base = [['expensive', 'Дорого'], ['lost', 'Не сейчас'], ['lost', 'Пропал, не отвечает'], ['unfit', 'Не наш клиент'], ['wrongnum', 'Неправильный номер'], ['dup', 'Дубль']];
+  const known = new Set(base.map(([k]) => k));
+  return [...base.filter(([k]) => k === 'lost' || ids.includes(k)), ...base.filter(([k]) => k === 'unfit' && !ids.includes(k)).map(([, t]) => ['lost', t]), ...stages().filter((s) => NEG.includes(s.id) && !known.has(s.id)).map((s) => [s.id, s.name])];
+}
+function whyDrawer(id) {
+  const c = clients().find((x) => String(x.id) === String(id)); if (!c) return '';
+  const cur = NEG.includes(c.stage) ? lostWhy(c) : '';
+  return `<aside class="drawer g-crimson" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I('x', 12)}Не сложилось</span></span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">Почему не сложилось: ${txt(clean(c.name))}?</h2><p>Причина попадёт в «Откуда платят». Так видно, что менять: цену, рекламу или скорость ответа</p></div>
+    <div class="dr-body"><section class="dr-s"><div class="why-g" role="group" aria-label="Причина">${whyOpts().map(([st, t]) => `<button class="why" type="button" data-why="${esc(st)}" data-why-t="${esc(t)}" data-id="${esc(c.id)}" aria-pressed="${cur.toLowerCase() === t.toLowerCase()}">${esc(t)}</button>`).join('')}</div></section>
+      <section class="dr-s"><h3>Своя причина</h3><form class="form" data-form="why" data-id="${esc(c.id)}"><label class="vh" for="whyTxt">Своя причина</label><input class="inp" id="whyTxt" name="text" maxlength="200" placeholder="Например: выбрал другого" required><div><button class="btn pri sm" type="submit">${I('check', 14)}Сохранить</button></div></form></section></div>
+  </aside>`;
+}
+async function setWhy(id, stage, t) {
+  const sel = `[data-why][data-id="${CSS.escape(String(id))}"]`;
+  return once(sel, async () => {
+    const ok = await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage, ...(stage === 'lost' ? { note:`Причина отказа: ${t}` } : {}) } }), `Не сложилось: ${t.toLowerCase()}`, ['crm']);
+    if (ok && S.drawer?.type === 'why') backOrClose();
+  });
+}
+// Only the next step and its day: the quick form from «Кому написать сегодня» and the deal card.
+function openStepEdit(id) {
+  const c = clients().find((x) => String(x.id) === String(id)); if (!c) return;
+  const at = toTs(c.next_at), d = at && at >= dayStart() ? isoDay(at) : isoDay(Date.now() + DAY);
+  openEdit({
+    title: `Следующий шаг: ${clean(c.name)}`, sub: c.next_at ? `Сейчас: ${clean(c.next_step) || 'шаг'}, ${dayWord(c.next_at)}` : 'Что сделать и когда. В этот день сделка появится в «Кому написать сегодня»',
+    chip:'Сделка', ic:'calendar', g:'indigo', reload:['crm'], ok:'Шаг сохранён',
+    fields: [{ k:'next_step', label:'Что сделать', value: c.next_step || '', req:true, ph:'Например: написать в Telegram, отправить ссылку на оплату' }, { k:'next_at', label:'Когда', type:'date', value: d, req:true }],
+    save: (v) => api(`/api/crm/${c.id}`, { method:'POST', body:{ next_step: v.next_step, next_at: v.next_at || null } }),
   });
 }
 function openTodoEdit(id) {
@@ -3023,6 +3136,9 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-stage-add]')) { openStageEdit(null); return; }
   if (t.closest('[data-stage-list]')) { openDrawer({ type:'stages' }); return; }
   const de = t.closest('[data-deal-edit]'); if (de) { openDealEdit(de.dataset.dealEdit); return; }
+  const sp = t.closest('[data-step]'); if (sp) { openStepEdit(sp.dataset.step); return; }
+  const wo = t.closest('[data-why-open]'); if (wo) { openDrawer({ type:'why', id: wo.dataset.whyOpen, back: S.drawer }); return; }
+  const wy = t.closest('[data-why]'); if (wy) { setWhy(wy.dataset.id, wy.dataset.why, wy.dataset.whyT); return; }
   const te = t.closest('[data-todo-edit]'); if (te) { e.preventDefault(); if (!D.todos) await load(['todos']); openTodoEdit(te.dataset.todoEdit); return; }
   const sc = t.closest('[data-sched-edit]'); if (sc) { openSchedEdit(sc.dataset.schedEdit); return; }
   if (t.closest('[data-sched-new]')) { if (!D.projects) await load(['projects']); openSchedEdit(null); return; }
@@ -3115,6 +3231,16 @@ document.addEventListener('click', async (e) => {
     if (k === 'more-ops') { S.ui.ops += 40; return render({ calm:true }); }
     if (k === 'more-notes') { S.ui.notes += 30; return render({ calm:true }); }
     if (k === 'more-posts') { S.ui.posts += 12; return render({ calm:true }); }
+    if (k === 'drafts-clean') {
+      const posts = (D.content?.posts || []).filter((p) => S.ui.smmNet === 'all' || p.network === S.ui.smmNet), old = oldDrafts(posts), n = old.length;
+      if (!n || !(await ask(`Удалить ${n} ${plural(n, 'черновик', 'черновика', 'черновиков')} старше 7 дней? Опубликованные, запланированные и свежие посты не тронутся. Это не отменить.`))) return;
+      return once('[data-act="drafts-clean"]', async () => {
+        let done = 0;
+        for (const p of old) { try { await api(`/api/content/posts/${p.id}`, { method:'DELETE' }); done++; } catch (e) { if (e instanceof AuthError) break; } }
+        toast(done === n ? `Удалено ${done} ${plural(done, 'черновик', 'черновика', 'черновиков')}` : `Удалено ${done} из ${n}`, done !== n);
+        await load(['content', 'factory']).catch(() => {}); render({ calm:true });
+      });
+    }
     if (k === 'more-ideas') { S.ui.ideas += 8; return render({ calm:true }); }
     if (k === 'recall-clear') { S.recall = null; return render({ calm:true }); }
     if (k === 'recall-again' && S.recall) return runRecall(S.recall.q);
@@ -3146,6 +3272,8 @@ document.addEventListener('click', async (e) => {
 // Optimistic: the card moves at once and goes back if the server says no. One move per deal at a time.
 function changeStage(id, stage) {
   const c = clients().find((x) => String(x.id) === String(id)); if (!c || c.stage === stage) return null;
+  // A refusal (the «Не сложилось» column or «Отказ») first asks why; the reason is the stage or a note.
+  if (stage === 'lost') { openDrawer({ type:'why', id: c.id, back: S.drawer?.type === 'deal' ? S.drawer : null }); return null; }
   return once(`[data-stage-set][data-id="${CSS.escape(String(id))}"]`, async () => {
     const prev = c.stage; c.stage = stage; render({ calm:true }); renderDrawer();
     const ok = await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage } }), `Перенёс в «${stageOf(stage).name}»`);
@@ -3235,6 +3363,9 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'reply') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else S.gone.add(`i${id}`); render({ calm:true }); });
+    } else if (kind === 'why') {
+      const text = str(fd.text); if (!text) return;
+      await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage:'lost', note:`Причина отказа: ${text}` } }), 'Причина сохранена', ['crm'], () => { clear(); if (S.drawer?.type === 'why') backOrClose(); });
     } else if (kind === 'note') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/crm/${id}/note`, { method:'POST', body:{ text } }), 'Заметка сохранена', ['crm'], clear);
