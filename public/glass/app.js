@@ -594,8 +594,8 @@ function renderHome() {
     tile({ lab:'Сделки в работе', nav:'crm', ic:'deals', c:'#f6b955', val: kv(['crm'], () => num(openDeals().length)), cap: kc(['crm'], () => { const late = openDeals().filter((d) => d.next_at && isoDay(d.next_at) < isoDay(Date.now())).length; return late ? `<span class="down">${late} ${plural(late, 'шаг просрочен', 'шага просрочены', 'шагов просрочено')}</span>` : 'просроченных шагов нет'; }) }),
   ].join('');
   return `<h1 class="vh">Главная</h1>
-  <section class="tiles hrow-m" style="--n:3" aria-label="Главные цифры">${tiles}</section>
   <div class="home-a">${heroHtml()}${aiPanel()}</div>
+  <section class="tiles hrow-m gap" style="--n:3" aria-label="Главные цифры">${tiles}</section>
   <div class="home-c solo">${todayStrip()}</div>`;
 }
 // «Сегодня»: today's meetings, todos due today or overdue, and deals whose next step is today, by time.
@@ -669,6 +669,15 @@ function moneyPanel() {
   return `<section class="panel chart-p" aria-labelledby="mp-h"><div class="p-h"><span class="p-ic">${I('card', 12)}</span><h2 id="mp-h">Расходы</h2><div class="right"><button class="pill-sm" type="button" data-nav="finance">Деньги ${I('chevR', 12)}</button></div></div>${body}</section>`;
 }
 // Hero: the first open decision; without decisions, the top deal or the latest work.
+function homeWaits() {
+  const out = [];
+  const bat = D.factory?.batch?.length || 0;
+  if (bat) out.push({ ic:'check', t:'Пачка постов', s:'отметь лишнее и одобри', n: bat, nav:'marketing/factory', go:'Открыть пачку', big:`${bat} ${plural(bat, 'пост ждёт', 'поста ждут', 'постов ждут')} твоего «да»` });
+  if (D.crm) { const L = todayList(); if (L.length) out.push({ ic:'send', t:'Кому написать сегодня', s: clean(L[0].c.name) + (L.length > 1 ? ` и ещё ${L.length - 1}` : ''), n: L.length, nav:'crm', go:'Кому написать', big:`${L.length} ${plural(L.length, 'человек ждёт', 'человека ждут', 'человек ждут')} твоего ответа` }); }
+  const od = Number(D.todos?.counts?.overdue) || 0;
+  if (od) out.push({ ic:'calendar', t:'Просроченные задачи', s:'сделай или перенеси', n: od, nav:'tasks', go:'Открыть задачи', big:`${od} ${plural(od, 'задача просрочена', 'задачи просрочены', 'задач просрочено')}` });
+  return out;
+}
 function heroHtml() {
   const keys = ['home', 'worklog', 'crm'];
   const miss = keys.filter((k) => S.data[k] === undefined);
@@ -692,6 +701,17 @@ function heroHtml() {
         ${showQ ? `<p class="h-q">${esc(scrub(q))}</p>` : ''}
         <div class="h-acts wrap">${(a.choices || []).map((c, i) => `<button class="btn ${i === 0 ? 'pri' : ''}" type="button" data-choice="${i}" data-ask="${esc(a.id)}">${txt(c)}</button>`).join('')}<button class="btn" type="button" data-askopen="${esc(a.id)}">${I('doc', 15)}Подробнее</button></div>
       </div>${a.photos ? askPic(a) : ''}`);
+  }
+  // No AI questions: «Ждёт тебя» lists what only Kai can move today (audit 4.12.2026: one main block, the wait first).
+  const waits = homeWaits();
+  if (waits.length) {
+    const [w0] = waits;
+    return shell('h-wait', HC.amber, `<div class="h-top"><span class="chip">${I('bell', 12)}Ждёт тебя</span></div>
+      <div class="h-l">
+        <h2 class="h-t">${esc(w0.big)}</h2>
+        <div class="hw-list">${waits.map((w) => `<button class="hw-r" type="button" data-nav="${w.nav}"><span class="hw-ic">${I(w.ic, 15)}</span><span class="hw-t"><b>${esc(w.t)}</b><small>${esc(w.s)}</small></span><span class="num hw-n">${w.n}</span>${I('chevR', 14)}</button>`).join('')}</div>
+        <div class="h-acts"><button class="btn pri" type="button" data-nav="${w0.nav}">${I('arrowR', 15)}${esc(w0.go)}</button></div>
+      </div>`);
   }
   const top = openDeals().sort((x, y) => (toTs(x.next_at) ?? 9e15) - (toTs(y.next_at) ?? 9e15))[0];
   if (top) {
@@ -719,6 +739,19 @@ function heroHtml() {
 }
 
 /* ================= Сделки ================= */
+// An empty column says what comes here and what to do, not just «Пусто» (audit 4.12.2026).
+const COL_EMPTY = {
+  new:['inbox', 'Заявок нет', 'Заявки с сайта, из рекламы и постов появятся тут сами'],
+  booking:['send', 'Не с кем договариваться', 'Перетащи сюда заявку, когда написал человеку'],
+  talk:['calendar', 'Созвонов нет', 'Перетащи сюда сделку, когда созвон назначен'],
+  offer:['doc', 'Предложений нет', 'Сюда после созвона, когда отправил цену'],
+  thinking:['clock', 'Никто не думает', 'Сюда, если человек взял время подумать'],
+  invoice:['card', 'Счетов нет', 'Сюда, когда отправил счёт'],
+  won:['coins', 'Оплат пока нет', 'Сюда, когда деньги пришли'],
+  lost:['check', 'Пока всё в работе', 'Сюда сделки, которые не сложились, с причиной'],
+};
+const colEmpty = (s) => { const [ic, b, t] = COL_EMPTY[s.id] || COL_EMPTY[s.kind === 'won' ? 'won' : s.kind === 'lost' ? 'lost' : ''] || ['plus', 'Пусто', 'Перетащи сюда карточку'];
+  return `<div class="empty"><span class="e-ic">${I(ic, 15)}</span><b>${b}</b><span>${t}</span></div>`; };
 // Audit 4.12.2026 (sales): every open deal has a next step with a date, a refusal has a reason,
 // a new lead shows how long it waits, and «не ответили» is a mark on the card, not a column.
 const TAG_ST = ['noanswer'];
@@ -821,7 +854,7 @@ function renderDeals() {
     return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${cols.length},minmax(196px,1fr))">${cols.map((s) => {
       const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage) || (TAG_ST.includes(c.stage) && host(c.stage) === s.id)), sm = dealSum(ds);
       return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur, { approx: sm.mixed }) : 'пусто'}</small></div>
-      <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `<div class="empty"><span class="e-ic">${I(s.id === 'lost' ? 'check' : 'plus', 15)}</span><b>${s.id === 'lost' ? 'Пока всё в работе' : 'Пусто'}</b><span>${s.id === 'new' ? 'Новые заявки появятся здесь' : 'Перетащи сюда карточку'}</span></div>`}</div></section>`;
+      <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `${colEmpty(s)}`}</div></section>`;
     }).join('')}<button class="col col-add" type="button" data-stage-add aria-label="Новый этап">${I('plus', 18)}<b>Новый этап</b><span>Добавить колонку в воронку</span></button></div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
   return `${head}${need(['crm'], () => `<div class="crm-top">${todayPanel()}${srcPanel()}</div>`, '<div class="crm-top"><div class="sk" style="height:260px;border-radius:24px"></div><div class="sk" style="height:260px;border-radius:24px"></div></div>')}
@@ -1304,7 +1337,7 @@ function riverHtml() {
   if (!r.all.length) return '';
   const lostBy = NEG.filter((k) => k !== 'dup').map((k) => [stageOf(k).name, r.lost.filter((c) => c.stage === k).length]).filter(([, n]) => n);
   return `<section class="panel fl rv" aria-labelledby="rv-h">
-    <div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2 id="rv-h">Как рождаются клиенты</h2><div class="sub">Откуда пришли люди, где они сейчас и сколько денег на подходе. Толщина потока: сколько человек</div></div></div>
+    <div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2 id="rv-h">Как рождаются клиенты</h2>${hint('Откуда пришли люди, где они сейчас и сколько денег на подходе. Толщина потока: сколько человек')}</div></div>
     <div class="rv-kpi">
       <div><b class="num">${r.all.length}</b><small>${plural(r.all.length, 'человек пришёл', 'человека пришли', 'человек пришли')}${r.srcs[0] ? `, больше всего: ${esc(r.srcs[0].name)}` : ''}</small></div>
       <div><b class="num">${r.inWork.length}</b><small>в работе</small></div>
@@ -1406,7 +1439,11 @@ addEventListener('resize', () => { if (document.querySelector('.fl-board')) draw
 function renderMktOverview() {
   const rep = D.social?.report, nets = (rep?.networks || []).filter((n) => n.followers != null);
   const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост за неделю появится после 7 дней сводок' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
-  const summary = need(['social'], () => (rep ? `<p style="font-size:13px;line-height:1.55;color:var(--ink-2)">${txt(rep.summary)}</p>${(rep.advice || []).length ? `<ul class="tl" style="margin-top:14px;padding-left:18px">${rep.advice.map((a) => `<li>${txt(typeof a === 'string' ? a : a.text || a.title)}</li>`).join('')}</ul>` : ''}` : emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром')));
+  // Итоги недели: one line with the conclusion (the report's first advice), the rest under «Подробнее» (audit 4.12.2026).
+  const summary = need(['social'], () => { if (!rep) return emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром');
+    const adv = (rep.advice || []).map((a) => (typeof a === 'string' ? a : a.text || a.title)).filter(Boolean);
+    const main = adv[0] || rep.summary, more = adv[0] ? [rep.summary, ...adv.slice(1)].filter(Boolean) : [];
+    return `<p class="wk-main"><span class="wk-l">Вывод</span>${txt(main)}</p>${more.length ? `<details class="fold"><summary>Подробнее · ещё ${more.length}</summary><ul class="tl" style="padding-left:18px">${more.map((a) => `<li>${txt(a)}</li>`).join('')}</ul></details>` : ''}`; });
   return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки и работа ИИ` : 'Соцсети, заявки и работа ИИ')}
   ${need(['projects', 'home'], flowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
   <section class="tiles" style="--n:${Math.max(3, Math.min(5, nets.length || 4))}" aria-label="Подписчики по сетям">${netTiles}</section>
@@ -1504,7 +1541,7 @@ function ideasPanels() {
     return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''); const link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null; return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}</div>`; }).join('')}</div>`;
   }, skRows(4, 44));
   return `<div class="fin-b gap" id="fac-ideas">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2><div class="sub">«Взять в работу»: ИИ напишет посты под твои сети</div></div></div>${ideas}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2>${hint('«Взять в работу»: ИИ напишет посты под твои сети')}</div></div>${ideas}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Конкуренты</h2><div class="sub">Каналы, на которые смотрим</div></div></div>${rivals}</section>
   </div>`;
 }
@@ -1713,11 +1750,12 @@ function renderTrading() {
 
 /* ================= Календарь (CRM) and Контент-план (Маркетинг) ================= */
 const LAYERS = {
-  meet:{ name:'Встречи', c:'#86aaff', key:'agenda' },
-  deal:{ name:'Сделки', c:'#f6b955', key:'crm' },
-  todo:{ name:'Задачи', c:'#58d6c9', key:'todos' },
-  post:{ name:'Публикации', c:'#ff9fd6', key:'content' },
-  ai:{ name:'Расписание ИИ', c:'#ad92ff', key:'tasks' },
+  // Each layer has its icon too: colour alone is not a signal (audit 4.12.2026, color-not-only).
+  meet:{ name:'Встречи', c:'#86aaff', key:'agenda', ic:'users' },
+  deal:{ name:'Сделки', c:'#f6b955', key:'crm', ic:'deals' },
+  todo:{ name:'Задачи', c:'#58d6c9', key:'todos', ic:'check' },
+  post:{ name:'Публикации', c:'#ff9fd6', key:'content', ic:'send' },
+  ai:{ name:'Расписание ИИ', c:'#ad92ff', key:'tasks', ic:'ai' },
 };
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const isPhone = () => window.matchMedia('(max-width:760px)').matches;
@@ -1748,9 +1786,9 @@ const layerName = (k, scope) => (k === 'ai' && scope === 'plan' ? 'Распис�
 // A full row (today strip, day drawer, phone agenda) and a short pill (month and week cells).
 function calRow(x) {
   const time = x.k === 'todo' && x.late ? `просрочено, ${dayWord(x.at)}` : x.time;
-  return `<button class="cal-row" type="button" data-calitem="${x.k}:${esc(x.id)}" style="--c:${LAYERS[x.k].c}"><span class="cr-t num">${esc(time)}</span><span class="cr-b"><b class="clamp1">${esc(scrub(x.title))}</b><small class="clamp1">${layerName(x.k, calScope())}${x.sub ? ` · ${esc(scrub(x.sub))}` : ''}${x.st ? ` · ${esc((POST_ST[x.st] || [0, x.st])[1])}` : ''}</small></span></button>`;
+  return `<button class="cal-row" type="button" data-calitem="${x.k}:${esc(x.id)}" style="--c:${LAYERS[x.k].c}"><span class="cr-ic" aria-hidden="true">${I(LAYERS[x.k].ic, 14)}</span><span class="cr-t num">${esc(time)}</span><span class="cr-b"><b class="clamp1">${esc(scrub(x.title))}</b><small class="clamp1">${layerName(x.k, calScope())}${x.sub ? ` · ${esc(scrub(x.sub))}` : ''}${x.st ? ` · ${esc((POST_ST[x.st] || [0, x.st])[1])}` : ''}</small></span></button>`;
 }
-const calPill = (x) => `<button class="cd-i" type="button" data-calitem="${x.k}:${esc(x.id)}" style="--c:${LAYERS[x.k].c}" title="${esc(scrub(x.title))}">${x.allDay ? '' : `<span class="num">${esc(String(x.time).split('–')[0])}</span>`}${esc(scrub(x.title))}</button>`;
+const calPill = (x) => `<button class="cd-i" type="button" data-calitem="${x.k}:${esc(x.id)}" style="--c:${LAYERS[x.k].c}" title="${esc(scrub(x.title))}"><span class="cd-ic" aria-hidden="true">${I(LAYERS[x.k].ic, 10)}</span>${x.allDay ? '' : `<span class="num">${esc(String(x.time).split('–')[0])}</span>`}${esc(scrub(x.title))}</button>`;
 function calendarView(scope) {
   const st = S.ui.cal[scope], phone = isPhone(), a = calAnchor(scope), today = isoDay(Date.now());
   const on = Object.keys(st.layers).filter((k) => st.layers[k]);
@@ -1766,7 +1804,7 @@ function calendarView(scope) {
     <div class="cal-nav"><button class="ibtn sm" type="button" data-calnav="-1" aria-label="${week ? 'Прошлая неделя' : 'Прошлый месяц'}">${I('arrowL', 15)}</button><b class="cal-lab" aria-live="polite">${label}</b><button class="ibtn sm" type="button" data-calnav="1" aria-label="${week ? 'Следующая неделя' : 'Следующий месяц'}">${I('arrowR', 15)}</button><button class="btn sm" type="button" data-calnav="0">Сегодня</button></div>
     ${phone ? '' : `<div class="seg" role="group" aria-label="Вид календаря"><button type="button" data-calview="month" aria-pressed="${st.view === 'month'}">Месяц</button><button type="button" data-calview="week" aria-pressed="${st.view === 'week'}">Неделя</button></div>`}
   </div>
-  <div class="filters layers" role="group" aria-label="Слои календаря">${Object.keys(st.layers).map((k) => `<button class="fp lc" type="button" data-layer="${k}" aria-pressed="${st.layers[k]}" style="--c:${LAYERS[k].c}"><i aria-hidden="true"></i>${layerName(k, scope)}</button>`).join('')}</div>
+  <div class="filters layers" role="group" aria-label="Слои календаря">${Object.keys(st.layers).map((k) => `<button class="fp lc" type="button" data-layer="${k}" aria-pressed="${st.layers[k]}" style="--c:${LAYERS[k].c}"><span class="lc-ic" aria-hidden="true">${I(LAYERS[k].ic, 13)}</span>${layerName(k, scope)}</button>`).join('')}</div>
   ${phone ? `<div class="filters months" role="group" aria-label="Месяц">${[-2, -1, 0, 1, 2, 3, 4, 5].map((n) => { const d = new Date(new Date().getFullYear(), new Date().getMonth() + n, 1); const k = isoDay(d).slice(0, 7); return `<button class="fp" type="button" data-calmonth="${k}" aria-pressed="${isoDay(a).slice(0, 7) === k}">${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}</button>`; }).join('')}</div>` : ''}
   ${failed.length ? `<p class="muted cal-warn">${I('alert', 13)} Не загрузилось: ${failed.map((k) => Object.values(LAYERS).filter((L) => L.key === k).map((L) => L.name.toLowerCase()).join(', ')).join(', ')}. <button class="linkbtn" type="button" data-retry="${failed.join(',')}">Повторить</button></p>` : ''}`;
   if (loading) return `${bar}<div class="sk" style="height:${phone ? 420 : 520}px;border-radius:20px"></div>`;
@@ -1927,7 +1965,7 @@ function vgenPanel() {
     const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
     const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
     return `<section class="panel vg" aria-labelledby="vg-h">
-      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2><div class="sub">Платная генерация по API. Запускается из «Завода», готовое приходит в бот</div></div></div>
+      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2>${hint('Платная генерация по API. Запускается из «Завода», готовое приходит в бот')}</div></div>
       <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
       <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('atlas', 'Atlas')}${keyRow('openrouter', 'OpenRouter')}</span></div>
       <ul class="vg-models">${g.models.map((m) => `<li class="${g.keys[m.provider] ? '' : 'off'}"><b>${esc(m.name)}</b><span>${esc(m.note)}</span><span class="num">${vgUsd(m.sample10)} за 10 с</span></li>`).join('')}</ul>
@@ -1966,7 +2004,7 @@ function facBelt(f) {
     { step:'6', t:'Вышло', who:'за 30 дней', ic:'send', c:'#82ecdf', n:`${num(k.published30)}${k.failed30 ? `, упало ${num(k.failed30)}` : ''}`, tone: k.failed30 ? 'bad' : 'ok', nav:'marketing/smm' },
     { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в Продажах', tone:'ok', nav:'crm' },
   ];
-  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2><div class="sub">Жёлтый пунктир: тут нужен ты. Остальное делают сотрудники</div></div></div>
+  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2>${hint('Жёлтый пунктир: тут нужен ты. Остальное делают сотрудники')}</div></div>
     <div class="fac-belt">${st.map(facStation).join('')}</div>
     <div class="fac-loop" aria-hidden="true"><i></i><span>цифры обратно в выбор тем</span></div>
   </section>`;
@@ -1986,7 +2024,7 @@ function facBatch(f) {
     </div>`;
   }).join('');
   const rest = Math.max(0, f.counts.drafts - list.length);
-  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2><div class="sub">Всё отмечено «да». Нажми на часть, чтобы убрать, глаз открывает текст для правки</div></div></div>
+  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2>${hint('Всё отмечено «да». Нажми на часть, чтобы убрать, глаз открывает текст для правки')}</div></div>
     <div class="fac-grid">${tiles}</div>
     <div class="fac-acts"><button class="btn pri" type="button" data-fac-go ${yes || u.no.size ? '' : 'disabled'}>${I('send', 15)}${yes ? `Одобрить ${yes}` : 'Убрать отмеченное'}${u.no.size ? `, убрать ${u.no.size}` : ''}</button>${u.no.size ? `<button class="btn" type="button" data-fac-all>Вернуть всё в «да»</button>` : ''}</div>
     <p class="muted fac-note">Одобренное само встанет в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
@@ -1996,7 +2034,7 @@ function facInputs(f) {
   const c = f.config, u = facUI(), clip = u.clip || c.clip, v = D.vgen;
   const tn = facNets(c, false), vn = facNets(c, true);
   const rec = c.record ? `<form class="panel form fac-in" data-form="fac-rec" autocomplete="off">
-      <div class="p-h"><span class="p-ic">${I('camera', 12)}</span><div><h2>С записью</h2><div class="sub">Ты записываешь, Марк режет рилсы, Лиза пишет посты из расшифровки</div></div></div>
+      <div class="p-h"><span class="p-ic">${I('camera', 12)}</span><div><h2>С записью</h2>${hint('Ты записываешь, Марк режет рилсы, Лиза пишет посты из расшифровки')}</div></div>
       <label class="fld">Ссылка на запись или путь к файлу на Mac<input class="inp" name="link" data-keep="fac-link" maxlength="1000" placeholder="https://youtube.com/watch?v=… или ~/Movies/запись.mov"></label>
       <label class="fld">О чём запись, если хочешь подсказать<input class="inp" name="about" data-keep="fac-about" maxlength="500" placeholder="5 тем недели, главное про агентов в продажах"></label>
       <button class="btn pri" type="submit">${I('send', 15)}Отдать в сборку</button>
@@ -2004,7 +2042,7 @@ function facInputs(f) {
     </form>` : '';
   const ready = (v?.models || []).filter((m) => v.keys[m.provider]);
   const gen = c.gen ? `<form class="panel form fac-in" data-form="fac-gen" autocomplete="off">
-      <div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Без записи</h2><div class="sub">Из темы или лучшей идеи: посты пишет Лиза, ролик собирает Марк или генерация</div></div></div>
+      <div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Без записи</h2>${hint('Из темы или лучшей идеи: посты пишет Лиза, ролик собирает Марк или генерация')}</div></div>
       <label class="fld">Тема<textarea class="inp" name="topic" data-keep="fac-topic" maxlength="2000" placeholder="Пусто: возьму лучшую идею Некита"></textarea></label>
       <fieldset class="opts"><legend>Ролик</legend><div class="opt-l">${[['none', 'Без ролика'], ['montage', 'Монтаж, бесплатно'], ['scenes', 'Генерация, платно']].map(([k, l]) => `<label class="opt"><input type="radio" name="clip" value="${k}" ${clip === k ? 'checked' : ''} data-fac-clip><span>${l}</span></label>`).join('')}</div></fieldset>
       ${clip === 'scenes' ? (ready.length ? `<label class="fld">Что в кадре<textarea class="inp" name="scene" data-keep="fac-scene" maxlength="2000" placeholder="Пусто: опишу кадр по теме сам"></textarea></label>
@@ -2056,7 +2094,7 @@ function facKits(f) {
   const u = facUI(), list = f.kits || [];
   const k = u.kit === 'new' ? null : list.find((x) => x.id === u.kit) || list[0];
   const chips = `<div class="filters" role="group" aria-label="Комплекты">${list.map((x) => `<button class="fp" type="button" data-fk-kit="${esc(x.id)}" aria-pressed="${k?.id === x.id}">${esc(x.topic.slice(0, 40))}<span class="num">${x.hooks.length * x.mids.length * x.ends.length}</span></button>`).join('')}<button class="fp" type="button" data-fk-kit="new" aria-pressed="${!k}">${I('plus', 13)}Новый комплект</button></div>`;
-  return `<section class="panel fk" aria-labelledby="fk-h"><div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="fk-h">Сборка рилсов: хуки × середины × концовки</h2><div class="sub">Из 10 хуков, 5 середин и 3 концовок выходит 150 роликов. Сборка бесплатная, на сервере</div></div></div>
+  return `<section class="panel fk" aria-labelledby="fk-h"><div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="fk-h">Сборка рилсов: хуки × середины × концовки</h2>${hint('Из 10 хуков, 5 середин и 3 концовок выходит 150 роликов. Сборка бесплатная, на сервере')}</div></div>
     ${chips}${k ? fkKit(k) : fkNew()}</section>`;
 }
 function fkNew() {
@@ -2195,7 +2233,7 @@ document.addEventListener('change', (e) => {
 });
 function renderFactory() {
   const head = phPlace('Идеи → части → твоё «да» → соцсети → цифры');
-  return head + need(['factory'], () => { const f = D.factory; return `${facBelt(f)}${facKits(f)}<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${ideasPanels()}${facSetup(f)}`; }, skRows(4, 120));
+  return head + need(['factory'], () => { const f = D.factory; return `<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facKits(f)}${facBelt(f)}${ideasPanels()}${facSetup(f)}`; }, skRows(4, 120));
 }
 // Clicks and changes of the factory screen.
 document.addEventListener('click', async (e) => {
@@ -2753,7 +2791,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
-  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
+  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'factory'] },
   marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
   'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
@@ -2803,11 +2841,19 @@ function restoreInputs(root, kept) {
   for (const [p, cls, t, l] of kept.scroll) { const el = atPath(p, root); if (el && el.className === cls) { el.scrollTop = t; el.scrollLeft = l; } }
   if (kept.focus) { try { root.querySelector(kept.focus)?.focus({ preventScroll:true }); } catch { /* selector from odd data */ } }
 }
+// Long how-it-works lines (audit 4.12.2026): shown on a page's first visit on this device, then hidden;
+// the «?» where they were brings them back.
+const hintSeen = new Set((LS.get('mf_hints') || '').split(',').filter(Boolean));
+let hintFirst = null;
+const hintsOn = () => S.ui.hintsBy?.[S.route] ?? hintFirst === S.route;
+const hint = (t) => `<div class="sub hint"><button class="hint-q" type="button" data-hint aria-expanded="${hintsOn()}" aria-label="${hintsOn() ? 'Спрятать пояснение' : 'Как это работает'}">?</button><span class="hint-t">${t}</span></div>`;
 function render({ calm = false } = {}) {
+  if (!hintSeen.has(S.route)) { hintSeen.add(S.route); LS.set('mf_hints', [...hintSeen].join(',')); hintFirst = S.route; }
   const page = $('#page'), sc = $('#scroll'), top = sc.scrollTop;
   // A calm re-render keeps what the old DOM had; a section switch starts clean.
   const kept = calm ? keepInputs(page) : { inputs:{}, scroll:[], folds:[], focus:null };
   page.classList.toggle('calm', calm);
+  page.classList.toggle('hints-off', !hintsOn());
   // A surprise in the data must not leave a blank page: the section shows its error state instead.
   try { page.innerHTML = ROUTES[S.route].r(); }
   catch { page.innerHTML = `${ph(PLACES[placeOf(S.route)].t, '')}${errBox(ROUTES[S.route].needs, 'Не получилось показать раздел')}`; }
@@ -3145,6 +3191,7 @@ document.addEventListener('click', async (e) => {
   const nd = t.closest('[data-note-del]'); if (nd) { const name = nd.dataset.noteDel; if (await ask('Удалить эту заметку из памяти? ИИ перестанет её помнить.')) { const ok = await act(() => api(`/api/memory/${encodeURIComponent(name)}`, { method:'DELETE' }), 'Заметка удалена', ['memory']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-edit-del]') && EDIT?.del) { const d0 = EDIT.del, keys = EDIT.reload || []; if (await ask(d0.ask)) { const ok = await act(d0.run, d0.ok || 'Удалено', keys); if (ok) closeDrawer(); } return; }
   const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
+  if (t.closest('[data-hint]')) { S.ui.hintsBy = { ...S.ui.hintsBy, [S.route]: !hintsOn() }; return render({ calm:true }); }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
