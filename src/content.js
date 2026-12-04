@@ -288,11 +288,12 @@ export async function refreshIdeas({ auto = false } = {}) {
     const thoughts = all("SELECT prompt FROM runs WHERE origin = 'bot' AND started_at > ? ORDER BY id DESC LIMIT 40", Date.now() - 14 * 86400000)
       .map((r) => r.prompt.replace(/\s+/g, ' ').slice(0, 250)).filter((t) => t.length > 40);
     const rivals = (await competitorStats().catch(() => ({ items: [] }))).items.flatMap((c) => c.top.slice(0, 2).map((p) => `${c.title}: ${p.text.slice(0, 200)} (${p.views} просм., ${p.link})`));
-    const existing = all("SELECT title FROM content_ideas WHERE created_at > ? ", Date.now() - 30 * 86400000).map((i) => i.title);
+    // Every title of the last 60 days, newest first: the model must see the whole bank, not the oldest 30.
+    const existing = all('SELECT title FROM content_ideas WHERE created_at > ? ORDER BY id DESC', Date.now() - 60 * 86400000).map((i) => i.title);
     const out = await structured({
       system: await styleSystem(), tools: [], maxTurns: 3, model: contentModel(), schema: IDEAS_SCHEMA,
       prompt: `Предложи 8 тем для постов владельца на ближайшую неделю. Опирайся только на данные ниже. Для каждой: title (тема в одну строку, как заголовок), angle (с какой стороны зайти, 1 предложение), why (почему сработает, со ссылкой на данные), source (откуда: «лучшие посты», «мысли владельца», «конкуренты»), score 1–10 (сила темы для продаж владельца и роста канала), link (ссылка на пост конкурента, если тема взята из него, иначе пустая строка).
-Не повторяй темы: ${existing.join('; ').slice(0, 1500) || 'нет'}.
+Эти темы уже есть, не повторяй их даже другими словами: ${existing.join('; ').slice(0, 8000) || 'нет'}.
 
 Лучшие посты канала по просмотрам:
 ${top.map((p) => `- ${p.views} просм.: ${p.text.slice(0, 200)}`).join('\n') || 'нет данных'}
@@ -404,8 +405,11 @@ export function setAutoConfig(patch) {
 }
 const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-zа-яё0-9 ]/gi, ' ').split(/\s+/).filter((w) => w.length > 4));
 const similar = (a, b) => { const A = words(a); const B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); };
-// Two idea titles are the same idea: at least 3 shared long words, and most of the shorter title.
-const sameIdea = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 3 && n / Math.min(A.size, B.size) >= 0.6; };
+// Two idea titles are the same idea. Words are cut to 5-letter stems so «забыл» and «забыли», «договорились» and «договорённости» match;
+// words every title has («помощник», «сделать») do not count.
+const IDEA_STOP = new Set(['котор', 'чтобы', 'через', 'когда', 'почем', 'сейча', 'сразу', 'всего', 'можно', 'помощ', 'ассис', 'сдела', 'попро', 'своег', 'свой', 'реаль', 'тольк', 'зачем', 'тепер', 'делае', 'делаю', 'делат', 'если', 'будет', 'этого', 'какой', 'какие', 'какую']);
+const stems = (t) => new Set(String(t).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9 ]/gi, ' ').split(/\s+/).filter((w) => w.length > 3).map((w) => w.slice(0, 5)).filter((w) => !IDEA_STOP.has(w)));
+const sameIdea = (a, b) => { const A = stems(a), B = stems(b); if (!A.size || !B.size) return false; let n = 0; for (const w of A) if (B.has(w)) n++; const r = n / Math.min(A.size, B.size); return (n >= 3 && r >= 0.5) || (n >= 2 && r >= 0.67); };
 const AD_RE = /erid|#реклама|реклама\b|партн[её]рский материал|розыгрыш|giveaway|промокод/i;
 let autoBusy = false;
 export async function autoFromRivals(max = 2) {
