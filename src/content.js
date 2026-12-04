@@ -29,6 +29,14 @@ export const NETWORKS = {
   telegram: 'Telegram', linkedin: 'LinkedIn', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube Shorts', facebook: 'Facebook',
 };
 const DIRECT = new Set(['telegram', 'linkedin']);
+// Networks a module publishes itself (Instagram reels through the official API, 4.12.2026). `can(p)` says
+// whether this post can go that way (a reel needs its video); if not, it goes through Metricool as before.
+// A post the mainframe itself scheduled for such a network is marked ext_id 'mf-scheduled', so a post that
+// Metricool holds is never published a second time from here.
+const PUBLISHERS = {};
+export const registerPublisher = (network, pub) => { PUBLISHERS[network] = pub; };
+export const isDirect = (p) => DIRECT.has(p.network) || Boolean(PUBLISHERS[p.network]?.can(p));
+const ownSchedule = (p) => DIRECT.has(p.network) || p.ext_id === 'mf-scheduled';
 const contentModel = () => process.env.CONTENT_MODEL || 'sonnet';
 const change = () => bus.change('content');
 const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -177,7 +185,7 @@ export async function publishNow(id) {
   const p = get('SELECT * FROM content_posts WHERE id = ?', id);
   if (!p) throw new Error('Пост не найден');
   if (['published', 'sending'].includes(p.status)) throw new Error('Пост уже ушёл');
-  if (!DIRECT.has(p.network)) { viaMetricool(p, null); return { ok: true, via: 'metricool' }; }
+  if (!isDirect(p)) { viaMetricool(p, null); return { ok: true, via: 'metricool' }; }
   run("UPDATE content_posts SET status = 'sending', updated_at = ? WHERE id = ?", now(), id);
   change();
   try {
@@ -189,6 +197,9 @@ export async function publishNow(id) {
       const last = await tgCall('list_messages', { chat_id: config.social.channel, limit: 1 }).catch(() => null);
       ext = last?.results?.[0]?.id ?? null;
       url = ext ? `https://t.me/${config.social.channel}/${ext}` : `https://t.me/${config.social.channel}`;
+    } else if (PUBLISHERS[p.network]) {
+      const r = await PUBLISHERS[p.network].publish(p);
+      url = r.url; ext = r.id;
     } else {
       const r = await linkedin.post({ text: p.text });
       url = r.url; ext = r.id;
@@ -212,16 +223,16 @@ export function schedule(id, at) {
   if (!p) throw new Error('Пост не найден');
   if (['published', 'sending'].includes(p.status)) throw new Error('Пост уже ушёл');
   if (!(at > Date.now() + 60000)) throw new Error('Выбери время в будущем');
-  if (!DIRECT.has(p.network)) { viaMetricool(p, at); return { ok: true, via: 'metricool' }; }
-  run("UPDATE content_posts SET status = 'scheduled', scheduled_at = ?, error = NULL, updated_at = ? WHERE id = ?", at, now(), id);
+  if (!isDirect(p)) { viaMetricool(p, at); return { ok: true, via: 'metricool' }; }
+  run("UPDATE content_posts SET status = 'scheduled', scheduled_at = ?, error = NULL, ext_id = ?, updated_at = ? WHERE id = ?", at, DIRECT.has(p.network) ? p.ext_id : 'mf-scheduled', now(), id);
   change();
   return { ok: true };
 }
 export function unschedule(id) {
   const p = get('SELECT * FROM content_posts WHERE id = ?', id);
   if (!p || p.status !== 'scheduled') throw new Error('Пост не запланирован');
-  if (!DIRECT.has(p.network)) throw new Error('Этот пост стоит в Metricool: отмени его там');
-  run("UPDATE content_posts SET status = 'draft', scheduled_at = NULL, updated_at = ? WHERE id = ?", now(), id);
+  if (!ownSchedule(p)) throw new Error('Этот пост стоит в Metricool: отмени его там');
+  run("UPDATE content_posts SET status = 'draft', scheduled_at = NULL, ext_id = NULL, updated_at = ? WHERE id = ?", now(), id);
   change();
   return { ok: true };
 }
@@ -440,7 +451,7 @@ ${cnd.text.slice(0, 3500)}
           const post = get('SELECT * FROM content_posts WHERE id = ?', pid);
           if (!post) continue;
           const kb = { inline_keyboard: [[{ text: `🚀 Опубликовать в ${NETWORKS[post.network]}`, callback_data: `cpn:${post.id}` }, { text: '🗑 Не надо', callback_data: `cpd:${post.id}` }]] };
-          await notifyOwner(`<b>${NETWORKS[post.network]}</b>${DIRECT.has(post.network) ? '' : ' · через Metricool'}\n\n${esc(post.text.slice(0, 3800))}`, { reply_markup: kb, disable_notification: true, link_preview_options: { is_disabled: true } });
+          await notifyOwner(`<b>${NETWORKS[post.network]}</b>${isDirect(post) ? '' : ' · через Metricool'}\n\n${esc(post.text.slice(0, 3800))}`, { reply_markup: kb, disable_notification: true, link_preview_options: { is_disabled: true } });
         }
       } catch (e) { addLog('error', `Автопосты: ${e.message.slice(0, 200)}`); }
     }
@@ -501,7 +512,7 @@ export function startContent() {
     }).catch(() => {});
   }
   const tick = async () => {
-    for (const p of all("SELECT id FROM content_posts WHERE status = 'scheduled' AND scheduled_at <= ? AND network IN ('telegram', 'linkedin')", Date.now())) {
+    for (const p of all("SELECT * FROM content_posts WHERE status = 'scheduled' AND scheduled_at <= ?", Date.now()).filter((x) => ownSchedule(x) && isDirect(x))) {
       try {
         const r = await publishNow(p.id);
         const post = get('SELECT network FROM content_posts WHERE id = ?', p.id);
@@ -519,8 +530,8 @@ export function startContent() {
       const end = new Date(d); end.setHours(23, 59, 59, 999);
       const today = all("SELECT * FROM content_posts WHERE status IN ('scheduled', 'metricool_draft') AND scheduled_at BETWEEN ? AND ? ORDER BY scheduled_at", Date.now(), end.getTime());
       if (today.length) {
-        const lines = today.map((p) => `<b>${new Date(p.scheduled_at).toTimeString().slice(0, 5)} · ${NETWORKS[p.network]}</b>${DIRECT.has(p.network) ? '' : ' (Metricool)'}\n<blockquote expandable>${esc(p.text.slice(0, 600))}</blockquote>`);
-        const kb = { inline_keyboard: [[{ text: '✅ Всё ок', callback_data: 'cpok' }], ...today.filter((p) => DIRECT.has(p.network) && p.status === 'scheduled').map((p) => [{ text: `⏸ Снять ${NETWORKS[p.network]} ${new Date(p.scheduled_at).toTimeString().slice(0, 5)}`, callback_data: `cpx:${p.id}` }, { text: '🚀 Сейчас', callback_data: `cpn:${p.id}` }])] };
+        const lines = today.map((p) => `<b>${new Date(p.scheduled_at).toTimeString().slice(0, 5)} · ${NETWORKS[p.network]}</b>${ownSchedule(p) ? '' : ' (Metricool)'}\n<blockquote expandable>${esc(p.text.slice(0, 600))}</blockquote>`);
+        const kb = { inline_keyboard: [[{ text: '✅ Всё ок', callback_data: 'cpok' }], ...today.filter((p) => ownSchedule(p) && p.status === 'scheduled').map((p) => [{ text: `⏸ Снять ${NETWORKS[p.network]} ${new Date(p.scheduled_at).toTimeString().slice(0, 5)}`, callback_data: `cpx:${p.id}` }, { text: '🚀 Сейчас', callback_data: `cpn:${p.id}` }])] };
         await notifyOwner(`🗓 <b>Сегодня выйдет</b>\n\n${lines.join('\n\n')}`, { reply_markup: kb });
       }
     }
@@ -546,8 +557,8 @@ export function todayPosts() {
   if (!today.length) return null;
   kvSet('content_digest_day', day());
   const hm = (t) => new Date(t).toTimeString().slice(0, 5);
-  const md = `**🗓 Посты на сегодня**\n${today.map((p) => `- ${hm(p.scheduled_at)} ${NETWORKS[p.network]}${DIRECT.has(p.network) ? '' : ' (Metricool)'}: ${p.text.replace(/\s+/g, ' ').slice(0, 90)}…`).join('\n')}`;
-  const rows = today.filter((p) => DIRECT.has(p.network) && p.status === 'scheduled')
+  const md = `**🗓 Посты на сегодня**\n${today.map((p) => `- ${hm(p.scheduled_at)} ${NETWORKS[p.network]}${ownSchedule(p) ? '' : ' (Metricool)'}: ${p.text.replace(/\s+/g, ' ').slice(0, 90)}…`).join('\n')}`;
+  const rows = today.filter((p) => ownSchedule(p) && p.status === 'scheduled')
     .map((p) => [{ text: `⏸ Снять ${NETWORKS[p.network]} ${hm(p.scheduled_at)}`, callback_data: `cpx:${p.id}` }, { text: '🚀 Сейчас', callback_data: `cpn:${p.id}` }]);
   return { md, rows };
 }

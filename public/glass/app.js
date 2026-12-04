@@ -1120,6 +1120,7 @@ function igcDrawer() {
   const body = g.connected
     ? `${okLine(g.error ? 'alert' : 'check', g.error ? `Не получилось: ${esc(g.error)}` : `Подключено${g.username ? `: @${esc(g.username)}` : ''}`, g.last_check ? `Проверяю каждые 10 минут, последний раз ${when(g.last_check)}` : 'Первая проверка через минуту')}
       <p class="ps-p">Каждый новый комментарий под твоими постами падает во «Входящие». Комментарий с кодовым словом сразу становится сделкой «Новая заявка» в Продажах, а тебе приходит сообщение в бот. Людям сам ничего не пишу. Ответ из пульта уходит ответом под их комментарий.</p>
+      <p class="ps-p">Рилсы с готовым видео выходят в Instagram сами, когда ты одобришь их в пачке. Посты, которые ты выложил сам, пульт находит и отмечает «Вышел» со ссылкой.</p>
       ${words}
       <div class="r2 gap" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-igc-check>${I('refresh', 14)}Проверить сейчас</button><button class="btn danger" type="button" data-igc-off>${I('x', 14)}Отключить</button></div>`
     : `<p class="ps-p">Комментарии читаются через официальный API Instagram, без браузера. Это бесплатно. Нужен один ключ (токен), его выдаёт Meta за пару минут.</p>
@@ -1135,7 +1136,7 @@ function igcDrawer() {
       <form class="form" data-form="igc-token" autocomplete="off"><label class="fld">Токен Instagram<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="IG…"></label><button class="btn pri" type="submit">${I('check', 14)}Подключить</button><small class="muted">Токен уйдёт на сервер и больше нигде не покажется</small></form>`;
   return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('camera', 12)}Instagram</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <h2 id="dr-t">${g.connected ? 'Комментарии Instagram' : 'Подключить комментарии Instagram'}</h2><p>Кодовое слово под постом становится заявкой</p></div>
+      <h2 id="dr-t">${g.connected ? 'Комментарии Instagram' : 'Подключить комментарии Instagram'}</h2><p>Комментарии, заявки и выход рилсов</p></div>
     <div class="dr-body"><section class="dr-s">${body}</section></div>
   </aside>`;
 }
@@ -2048,7 +2049,7 @@ function facBatch(f) {
   const tiles = list.map((p) => {
     const no = u.no.has(p.id), vid = FAC_TXT.includes(p.network);
     return `<div class="fac-tile ${no ? 'no' : ''} ${vid ? 'vid' : ''}" role="checkbox" tabindex="0" aria-checked="${!no}" data-fac-tile="${esc(p.id)}" aria-label="${esc(netName(p.network))}: ${txt(firstLine(p.text))}">
-      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? '<small>сценарий</small>' : ''}</span>
+      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? (/https:\/\/\S+\.mp4/i.test(p.notes || '') ? '<small class="ok-t">видео готово</small>' : '<small>сценарий</small>') : ''}</span>
       <b class="clamp2">${txt(firstLine(p.text)) || 'Без текста'}</b>
       <small class="clamp2">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</small>
       <span class="fac-mk" aria-hidden="true">${I(no ? 'x' : 'check', 12)}</span>

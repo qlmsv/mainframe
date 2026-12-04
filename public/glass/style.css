@@ -1564,3 +1564,4 @@ button.fac-st:hover{background:var(--glass-2)}
 .igc-l .linkbtn,.inb-note .linkbtn{display:inline;min-height:0;padding:0;position:relative}
 .igc-l .linkbtn::after,.inb-note .linkbtn::after{content:"";position:absolute;inset:-14px -6px}
 @media (max-width:760px){ .t-c{white-space:normal;flex-wrap:wrap;line-height:1.35} }
+.fac-th small.ok-t{color:var(--ok)}
