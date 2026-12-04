@@ -317,7 +317,7 @@ route('DELETE', '/api/content/posts/:id', ({ p }) => content.deletePost(Number(p
 route('POST', '/api/content/posts/:id/publish', ({ p }) => content.publishNow(Number(p.id)));
 route('POST', '/api/content/posts/:id/schedule', ({ p, body }) => content.schedule(Number(p.id), Number(body.at)));
 route('POST', '/api/content/posts/:id/unschedule', ({ p }) => content.unschedule(Number(p.id)));
-route('POST', '/api/content/ideas', ({ body }) => content.addIdea({ title: body.title }));
+route('POST', '/api/content/ideas', ({ body }) => content.addIdea({ title: body.title, angle: body.angle ? String(body.angle).slice(0, 600) : null, source: body.source === 'конкуренты' ? 'конкуренты' : 'вручную', link: body.link || null }));
 route('POST', '/api/content/ideas/refresh', () => { content.refreshIdeas().catch((e) => addLog('error', `Банк идей: ${e.message}`)); return { ok: true }; });
 route('PATCH', '/api/content/ideas/:id', ({ p, body }) => content.setIdeaStatus(Number(p.id), body.status === 'dropped' ? 'dropped' : 'new'));
 route('POST', '/api/content/competitors', ({ body }) => content.addCompetitor(body.username));

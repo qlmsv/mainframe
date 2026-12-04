@@ -283,7 +283,7 @@ const curRows = (rows) => (rows || []).map((r) => r.currency);
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const S = {
   route:'home', data:{}, err:{}, busy:{}, money: LS.get('mf_money') === '1',
-  ui:{ hero:0, dview:'board', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, smmNet:'all', smmSt:'all', qadd:'todo',
+  ui:{ hero:0, dview:'board', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, ideaSrc:'all', smmNet:'all', smmSt:'all', qadd:'todo',
     // Calendar state per place: Дела show meetings, deals and tasks (publications one tap away), the plan only publications.
     cal:{
       crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:false, ai:false } },
@@ -292,7 +292,7 @@ const S = {
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments' };
+const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -1561,21 +1561,46 @@ function renderSMM() {
   return `${head}${toBatch}${filt}${gen}${groups}`;
 }
 // Ideas and rivals are the factory's first step, so they live in «Завод» (audit 4.12.2026).
+// Ideas: the 40 best, grouped by where they came from; repeats and old ones go to the archive on the server.
+const IDEA_SRC = [['all', 'Все'], ['mine', 'Твои мысли'], ['rivals', 'Конкуренты'], ['best', 'Что зашло у тебя']];
+const ideaSrc = (i) => (/^мысли|сесси/i.test(i.source || '') ? 'mine' : /конкурент/i.test(i.source || '') ? 'rivals' : /лучшие/i.test(i.source || '') ? 'best' : 'other');
+const tmeUrl = (u) => (/^https:\/\/t\.me\/\S+$/.test(String(u || '')) ? String(u) : null);
+// A rival's post that did better than that channel usually does: views against the channel's average.
+function rivalHits(items) {
+  return (items || []).flatMap((c) => (c.top || []).map((p) => ({ ...p, ch: c.title || c.username, x: c.avgViews ? p.views / c.avgViews : 1 })))
+    .filter((p) => p.views && !/^\[/.test(p.text || '') && !RIVAL_ADS.test(p.text || '')).sort((a, b) => b.x - a.x || b.views - a.views).slice(0, 6);
+}
+// Ads and launch reminders get views from the push, not from the topic: they are not ideas.
+const RIVAL_ADS = /erid|#реклама|реклама\b|партн[её]рск|розыгрыш|промокод|скидк|старт\S* (курса|потока|группы)|мастер-групп|набор (открыт|закрыва)|последнее напоминание|успейте/i;
+const xTimes = (x) => `×${x.toFixed(1).replace('.', ',')}`;
 function ideasPanels() {
   const c = D.content;
   const ideas = need(['content'], () => {
-    const list = (c.ideas || []).filter((i) => i.status === 'new' && !S.gone.has(`idea${i.id}`)).sort((a, b) => (b.score || 0) - (a.score || 0));
-    if (!list.length) return emptyBox('bulb', 'Идей нет', 'Некит соберёт новые по расписанию');
-    return `<div class="scrollbox">${list.slice(0, S.ui.ideas).map((i) => `<div class="idea"><div class="r1"><b>${txt(i.title)}</b>${i.score ? `<span class="chip gl num">оценка ${Number(i.score)}/10</span>` : ''}</div>${i.angle ? `<p class="clamp2">${txt(i.angle)}</p>` : ''}<div class="r2"><small class="muted clamp1">${esc(topicName(i.source))}</small><button class="btn sm" type="button" data-idea-drop="${esc(i.id)}">Убрать</button><button class="btn sm pri" type="button" data-idea-use="${esc(i.id)}" ${c.generating ? 'disabled' : ''}>${I('bulb', 13)}Взять в работу</button></div></div>`).join('')}</div>${list.length > S.ui.ideas ? `<button class="btn sm gap" type="button" data-act="more-ideas">Показать ещё</button>` : ''}`;
+    const all = (c.ideas || []).filter((i) => i.status === 'new' && !S.gone.has(`idea${i.id}`)).sort((a, b) => (b.score || 0) - (a.score || 0));
+    if (!all.length) return emptyBox('bulb', 'Идей нет', 'Некит соберёт новые утром');
+    const cnt = (k) => (k === 'all' ? all.length : all.filter((i) => ideaSrc(i) === k).length);
+    const src = IDEA_SRC.some(([k]) => k === S.ui.ideaSrc) && cnt(S.ui.ideaSrc) ? S.ui.ideaSrc : 'all';
+    const list = src === 'all' ? all : all.filter((i) => ideaSrc(i) === src);
+    const chips = `<div class="seg idea-f" role="group" aria-label="Откуда идеи">${IDEA_SRC.filter(([k]) => cnt(k)).map(([k, t]) => `<button type="button" data-idea-src="${k}" aria-pressed="${src === k}">${t} <span class="num">${cnt(k)}</span></button>`).join('')}</div>`;
+    return `${chips}<div class="scrollbox">${list.slice(0, S.ui.ideas).map((i) => { const href = tmeUrl(i.link); return `<div class="idea"><div class="r1"><b>${txt(i.title)}</b>${i.score ? `<span class="chip gl num">оценка ${Number(i.score)}/10</span>` : ''}</div>${i.angle ? `<p class="clamp2">${txt(i.angle)}</p>` : ''}<div class="r2"><small class="muted clamp1">${esc(topicName(i.source))}${href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">пост конкурента</a>` : ''}</small><button class="btn sm" type="button" data-idea-drop="${esc(i.id)}">Убрать</button><button class="btn sm pri" type="button" data-idea-use="${esc(i.id)}" ${c.generating ? 'disabled' : ''}>${I('bulb', 13)}Взять в работу</button></div></div>`; }).join('')}</div>${list.length > S.ui.ideas ? `<button class="btn sm gap" type="button" data-act="more-ideas">Показать ещё</button>` : ''}`;
   }, skRows(3, 70));
+  const total = c?.ideasTotal ?? (c?.ideas || []).length;
+  // Rivals: what worked for them this week first (with «В идеи»), then the channels with their numbers.
+  const hits = S.data.rivals === undefined ? (S.err.rivals ? `<p class="muted">Не получилось собрать посты конкурентов: ${esc(S.err.rivals)}</p>` : skRows(2, 60))
+    : (() => { const h = rivalHits(D.rivals?.items); return h.length ? `<ul class="rv-hits">${h.map((p, n) => { const href = tmeUrl(p.link); return `<li><div class="r1"><b>${esc(p.ch)}</b><span class="chip gl num" title="Просмотров против обычного у этого канала">${xTimes(p.x)}</span><small class="muted num">${compact(p.views)} просм.</small></div><p class="clamp2">${txt(p.text)}</p><div class="r2">${href ? `<a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener">${I('link', 13)}Открыть</a>` : ''}<button class="btn sm" type="button" data-rival-idea="${n}">${I('bulb', 13)}В идеи</button></div></li>`; }).join('')}</ul>` : '<p class="muted">За неделю у конкурентов нет постов с просмотрами</p>'; })();
   const rivals = need(['content'], () => {
     const list = c.competitors || [];
-    if (!list.length) return emptyBox('users', 'Список пуст', 'Попроси Лизу подобрать похожие каналы');
-    return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''); const link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null; return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}</div>`; }).join('')}</div>`;
+    if (!list.length) return emptyBox('users', 'Список пуст', 'Нажми «Найти ещё», Лиза подберёт похожие каналы');
+    const st = new Map((D.rivals?.items || []).map((r) => [String(r.username), r]));
+    return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''), x = st.get(u), link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null;
+      const line = !x ? (/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`) : x.error ? '<span class="down">не читается</span>' : !x.posts7 ? '<span class="down">молчит неделю</span>' : `${x.subscribers ? `${compact(x.subscribers)} подп. · ` : ''}${x.posts7} ${plural(x.posts7, 'пост', 'поста', 'постов')} за неделю${x.avgViews ? ` · ${compact(x.avgViews)} просм. в среднем` : ''}`;
+      return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${line}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}<button class="ibtn sm" type="button" data-rival-off="${esc(u)}" aria-label="Не смотреть ${txt(r.title || u)}">${I('x', 14)}</button></div>`; }).join('')}</div>`;
   }, skRows(4, 44));
   return `<div class="fin-b gap" id="fac-ideas">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2>${hint('«Взять в работу»: ИИ напишет посты под твои сети')}</div></div>${ideas}</section>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Конкуренты</h2><div class="sub">Каналы, на которые смотрим</div></div></div>${rivals}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2><div class="sub">${total ? `${total} в банке, лучшие сверху. Повторы и старше 3 недель уходят в архив` : 'Банк идей'}</div></div></div>${ideas}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Конкуренты</h2><div class="sub">Что у них зашло за неделю и сами каналы</div></div><button class="btn sm" type="button" data-rival-find>${I('plus', 13)}Найти ещё</button></div>
+      <h3 class="rv-h">Зашло за неделю</h3>${hits}
+      <h3 class="rv-h">Каналы</h3>${rivals}</section>
   </div>`;
 }
 
@@ -1986,7 +2011,7 @@ function videoRun(r) {
     ${answer ? `<div class="vr-a ${long ? 'cut' : ''}" id="vr${esc(r.id)}">${linkify(answer)}</div>${long ? `<button class="linkbtn" type="button" data-expand="vr${esc(r.id)}">Показать полностью</button>` : ''}` : live ? '<p class="muted">Работает над этим…</p>' : ''}
     ${files.length ? `<div class="vr-files">${files.map((f) => `<span class="chip gl">${I('film', 12)}${esc(f)}</span>`).join('')}</div>` : ''}</article>`;
 }
-// Video generation by API (Kai 4.12.2026): three models on OpenRouter (MAGI-2 on Atlas dropped the same day), a monthly limit, the key pasted here and never shown back.
+// Video generation by API (Kai 4.12.2026): three models on OpenRouter, a monthly limit, the key pasted here and never shown back.
 const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['err', 'не вышло'] };
 const vgUsd = (v) => `$${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2)}`;
 function vgenPanel() {
@@ -1996,7 +2021,7 @@ function vgenPanel() {
     const missing = ['openrouter'].filter((k) => !g.keys[k]);
     const ready = g.models.filter((m) => g.keys[m.provider]);
     const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
-    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || ({ magi:'MAGI-2' })[j.model] || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
+    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
     return `<section class="panel vg" aria-labelledby="vg-h">
       <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2>${hint('Платная генерация по API. Запускается из «Завода», готовое приходит в бот')}</div></div>
       <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
@@ -2827,7 +2852,8 @@ const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'igc'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'factory'] },
   marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
-  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
+  // Rivals' week is slow to collect (two Telegram reads per channel, cached 6 h): it loads after the page.
+  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
   'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
@@ -3297,6 +3323,14 @@ document.addEventListener('click', async (e) => {
     const networks = S.ui.smmNet !== 'all' ? [S.ui.smmNet] : mine.length ? mine : ['telegram', 'linkedin', 'threads'];
     return once(`[data-idea-use="${CSS.escape(id)}"]`, () => act(() => api('/api/content/generate', { method:'POST', body:{ topic: [idea.title, idea.angle].filter(Boolean).map(clean).join('. '), networks, link:true, idea_id: idea.id } }), 'Пишу посты по идее, это около минуты', ['content'], () => { S.gone.add(`idea${id}`); render({ calm:true }); }));
   }
+  const isrc = t.closest('[data-idea-src]'); if (isrc) { S.ui.ideaSrc = isrc.dataset.ideaSrc; S.ui.ideas = 8; return render({ calm:true }); }
+  const rvi = t.closest('[data-rival-idea]'); if (rvi) {
+    const p = rivalHits(D.rivals?.items)[Number(rvi.dataset.rivalIdea)]; if (!p) return;
+    const title = clean(firstLine(p.text)).replace(/^[^\p{L}\p{N}«"]+/u, '').slice(0, 120) || `Тема из поста ${p.ch}`;
+    return once(`[data-rival-idea="${rvi.dataset.rivalIdea}"]`, async () => { let dup = false; await act(async () => { const r = await api('/api/content/ideas', { method:'POST', body:{ title, angle: `У ${p.ch} это набрало ${compact(p.views)} просмотров, ${xTimes(p.x)} к обычному. ${clean(p.text).slice(0, 300)}`, source:'конкуренты', link: p.link } }); dup = Boolean(r?.dup); return r; }, null, ['content']); toast(dup ? 'Такая идея уже есть в банке' : 'Добавил в идеи'); });
+  }
+  const rvo = t.closest('[data-rival-off]'); if (rvo) { const u = rvo.dataset.rivalOff; if (await ask(`Больше не смотреть канал ${u}?`)) await act(() => api(`/api/content/competitors/${encodeURIComponent(u)}`, { method:'DELETE' }), 'Убрал из конкурентов', ['content']); return; }
+  if (t.closest('[data-rival-find]')) return once('[data-rival-find]', () => act(() => api('/api/content/competitors/find', { method:'POST', body:{} }), 'Лиза ищет похожие каналы, это несколько минут', []));
   const idr = t.closest('[data-idea-drop]'); if (idr) { const id = idr.dataset.ideaDrop; return once(`[data-idea-drop="${CSS.escape(id)}"]`, () => act(() => api(`/api/content/ideas/${id}`, { method:'PATCH', body:{ status:'dropped' } }), 'Убрал идею', [], () => { S.gone.add(`idea${id}`); render({ calm:true }); })); }
   const tdd = t.closest('[data-todo-done]'); if (tdd) { const id = tdd.dataset.todoDone; return once(`[data-todo-done="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}/done`, { method:'POST' }), 'Готово', [], () => { S.gone.add(`t${id}`); backOrClose(); render({ calm:true }); })); }
   const pr = t.closest('[data-proj]'); if (pr) { $('#sres').classList.remove('on'); return openProject(pr.dataset.proj); }

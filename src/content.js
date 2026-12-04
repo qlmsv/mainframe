@@ -24,6 +24,8 @@ run(`CREATE TABLE IF NOT EXISTS content_posts (
 run(`CREATE TABLE IF NOT EXISTS content_ideas (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL, angle TEXT, why TEXT, source TEXT, score INTEGER, status TEXT NOT NULL DEFAULT 'new', created_at INTEGER)`);
+// The post an idea came from (a rival's post), 4.12.2026.
+try { run('ALTER TABLE content_ideas ADD COLUMN link TEXT'); } catch {}
 
 export const NETWORKS = {
   telegram: 'Telegram', linkedin: 'LinkedIn', instagram: 'Instagram', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube Shorts', facebook: 'Facebook',
@@ -244,19 +246,40 @@ export function markPost({ id, status, url, error }) {
 // ---------- ideas ----------
 const IDEAS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['ideas'],
-  properties: { ideas: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'why', 'source', 'score'], properties: { title: { type: 'string' }, angle: { type: 'string' }, why: { type: 'string' }, source: { type: 'string' }, score: { type: 'integer', minimum: 1, maximum: 10 } } } } },
+  properties: { ideas: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'why', 'source', 'score', 'link'], properties: { title: { type: 'string' }, angle: { type: 'string' }, why: { type: 'string' }, source: { type: 'string' }, score: { type: 'integer', minimum: 1, maximum: 10 }, link: { type: 'string' } } } } },
 };
 let ideasBusy = false;
-export function addIdea({ title, angle = null, why = null, source = 'вручную', score = null }) {
-  if (!String(title || '').trim()) throw new Error('Пустая идея');
-  run('INSERT INTO content_ideas (title, angle, why, source, score, created_at) VALUES (?, ?, ?, ?, ?, ?)', String(title).slice(0, 300), angle, why, source, score, now());
+// A near-repeat of an idea from the last 60 days (any status) is not added again (audit 4.12.2026).
+export function addIdea({ title, angle = null, why = null, source = 'вручную', score = null, link = null }) {
+  const t = String(title || '').trim();
+  if (!t) throw new Error('Пустая идея');
+  const near = all('SELECT id, title FROM content_ideas WHERE created_at > ?', now() - 60 * 86400000).find((i) => sameIdea(i.title, t));
+  if (near) return { ok: true, dup: near.id };
+  const href = /^https:\/\/t\.me\/\S+$/.test(String(link || '').trim()) ? String(link).trim().slice(0, 300) : null;
+  run('INSERT INTO content_ideas (title, angle, why, source, score, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', t.slice(0, 300), angle, why, source, score, href, now());
   change();
   return { ok: true };
 }
+// The bank stays short (audit 4.12.2026: 215 ideas, all «new», with repeats). Near-repeats, ideas older than
+// three weeks and everything below the best 40 go to «old». Nothing is deleted.
+export function tidyIdeas() {
+  const list = all("SELECT id, title, score, created_at FROM content_ideas WHERE status = 'new' ORDER BY COALESCE(score, 0) DESC, id DESC");
+  const keep = [], old = [];
+  for (const i of list) {
+    if ((i.created_at || 0) < now() - 21 * 86400000 || keep.length >= 40 || keep.some((k) => sameIdea(k.title, i.title))) old.push(i.id);
+    else keep.push(i);
+  }
+  for (const id of old) run("UPDATE content_ideas SET status = 'old' WHERE id = ?", id);
+  if (old.length) { change(); addLog('system', `Банк идей: ${old.length} старых и повторов убрал в архив, осталось ${keep.length}`); }
+  return { kept: keep.length, archived: old.length };
+}
 export function setIdeaStatus(id, status) { run('UPDATE content_ideas SET status = ? WHERE id = ?', status, id); change(); return { ok: true }; }
 
-export async function refreshIdeas() {
+export async function refreshIdeas({ auto = false } = {}) {
   if (ideasBusy) throw new Error('Уже собираю идеи');
+  tidyIdeas();
+  // The morning run adds ideas only while the bank is short; the button in the pult always adds.
+  if (auto && (get("SELECT COUNT(*) n FROM content_ideas WHERE status = 'new'")?.n || 0) >= 30) { kvSet('ideas_day', day()); return { added: 0, enough: true }; }
   ideasBusy = true;
   change();
   try {
@@ -264,11 +287,11 @@ export async function refreshIdeas() {
     const top = (ch?.posts || []).filter((p) => p.views).sort((a, b) => b.views - a.views).slice(0, 5);
     const thoughts = all("SELECT prompt FROM runs WHERE origin = 'bot' AND started_at > ? ORDER BY id DESC LIMIT 40", Date.now() - 14 * 86400000)
       .map((r) => r.prompt.replace(/\s+/g, ' ').slice(0, 250)).filter((t) => t.length > 40);
-    const rivals = (await competitorStats().catch(() => ({ items: [] }))).items.flatMap((c) => c.top.slice(0, 2).map((p) => `${c.title}: ${p.text.slice(0, 200)} (${p.views} просм.)`));
+    const rivals = (await competitorStats().catch(() => ({ items: [] }))).items.flatMap((c) => c.top.slice(0, 2).map((p) => `${c.title}: ${p.text.slice(0, 200)} (${p.views} просм., ${p.link})`));
     const existing = all("SELECT title FROM content_ideas WHERE created_at > ? ", Date.now() - 30 * 86400000).map((i) => i.title);
     const out = await structured({
       system: await styleSystem(), tools: [], maxTurns: 3, model: contentModel(), schema: IDEAS_SCHEMA,
-      prompt: `Предложи 8 тем для постов владельца на ближайшую неделю. Опирайся только на данные ниже. Для каждой: title (тема в одну строку, как заголовок), angle (с какой стороны зайти, 1 предложение), why (почему сработает, со ссылкой на данные), source (откуда: «лучшие посты», «мысли владельца», «конкуренты»), score 1–10 (сила темы для продаж владельца и роста канала).
+      prompt: `Предложи 8 тем для постов владельца на ближайшую неделю. Опирайся только на данные ниже. Для каждой: title (тема в одну строку, как заголовок), angle (с какой стороны зайти, 1 предложение), why (почему сработает, со ссылкой на данные), source (откуда: «лучшие посты», «мысли владельца», «конкуренты»), score 1–10 (сила темы для продаж владельца и роста канала), link (ссылка на пост конкурента, если тема взята из него, иначе пустая строка).
 Не повторяй темы: ${existing.join('; ').slice(0, 1500) || 'нет'}.
 
 Лучшие посты канала по просмотрам:
@@ -381,6 +404,8 @@ export function setAutoConfig(patch) {
 }
 const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-zа-яё0-9 ]/gi, ' ').split(/\s+/).filter((w) => w.length > 4));
 const similar = (a, b) => { const A = words(a); const B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); };
+// Two idea titles are the same idea: at least 3 shared long words, and most of the shorter title.
+const sameIdea = (a, b) => { const A = words(a), B = words(b); let n = 0; for (const w of A) if (B.has(w)) n++; return n >= 3 && n / Math.min(A.size, B.size) >= 0.6; };
 const AD_RE = /erid|#реклама|реклама\b|партн[её]рский материал|розыгрыш|giveaway|промокод/i;
 let autoBusy = false;
 export async function autoFromRivals(max = 2) {
@@ -489,8 +514,9 @@ export function goalState(subs) {
 export function contentState() {
   const posts = all(`SELECT * FROM content_posts WHERE status != 'published' OR published_at > ? ORDER BY COALESCE(scheduled_at, published_at, created_at) DESC LIMIT 80`, Date.now() - 21 * 86400000);
   const ideas = all("SELECT * FROM content_ideas WHERE status = 'new' ORDER BY COALESCE(score, 0) DESC, id DESC LIMIT 40");
+  const ideasTotal = get("SELECT COUNT(*) n FROM content_ideas WHERE status = 'new'")?.n || 0;
   const err = kvGet('content_gen_error', null);
-  return { posts, ideas, generating, ideasBusy, genError: err && Date.now() - err.at < 10 * 60000 ? err.message : null, networks: NETWORKS, direct: [...DIRECT], competitors: competitors(), goal: goalState(null), auto: { ...autoConfig(), today: (kvGet('content_auto_day', {}).day === day() ? kvGet('content_auto_day', {}).n : 0), busy: autoBusy } };
+  return { posts, ideas, ideasTotal, generating, ideasBusy, genError: err && Date.now() - err.at < 10 * 60000 ? err.message : null, networks: NETWORKS, direct: [...DIRECT], competitors: competitors(), goal: goalState(null), auto: { ...autoConfig(), today: (kvGet('content_auto_day', {}).day === day() ? kvGet('content_auto_day', {}).n : 0), busy: autoBusy } };
 }
 
 // ---------- background: due posts, morning confirmation, daily ideas, channel comments ----------
@@ -542,10 +568,11 @@ export function startContent() {
     // One try per 30 minutes, and none while the subscription is down: a failing call must not repeat every minute.
     if (d.getHours() === 7 && kvGet('ideas_day', '') !== day() && !ideasBusy && !claudeDown() && Date.now() - kvGet('ideas_try', 0) > 30 * 60000) {
       kvSet('ideas_try', Date.now());
-      refreshIdeas().catch((e) => addLog('error', `Банк идей: ${e.message}`));
+      refreshIdeas({ auto: true }).catch((e) => addLog('error', `Банк идей: ${e.message}`));
     }
   };
   setTimeout(tick, 20000);
+  setTimeout(() => { try { tidyIdeas(); } catch (e) { addLog('error', `Банк идей: ${e.message}`); } }, 15000);
   setInterval(tick, 60000).unref();
 }
 
