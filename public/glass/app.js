@@ -521,7 +521,7 @@ const placeOf = (route) => String(route || '').split('/')[0];
 // The head of a place: its title, the sub-tab pills and the row of employees who lead it.
 function phPlace(sub, acts = '') {
   const pl = PLACES[placeOf(S.route)];
-  return `${ph(pl.t, sub, acts)}${subnav()}${TEAM[placeOf(S.route)] ? teamRow(placeOf(S.route)) : ''}`;
+  return `${ph(pl.t, sub, acts)}${subnav()}${TEAM[placeOf(S.route)] || ROWS[placeOf(S.route)] ? teamRow(placeOf(S.route)) : ''}`;
 }
 function subnav() {
   const pl = PLACES[placeOf(S.route)];
@@ -537,7 +537,9 @@ function teamStrip(ps, label, all = true) {
   const sk = `<div class="tstrip">${[...Array(4)].map(() => '<div class="sk" style="height:48px;width:170px;border-radius:999px;flex:none"></div>').join('')}</div>`;
   return `<section class="team-row" aria-label="${label}"><div class="tstrip">${need(['projects'], () => (ps().length ? ps().map(teamChip).join('') : '<span class="muted">Сотрудников нет</span>'), sk)}${all ? `<button class="pill-sm tch-all" type="button" data-nav="team">Вся команда ${I('chevR', 12)}</button>` : ''}</div></section>`;
 }
-const teamRow = (place) => teamStrip(() => teamOf(place), 'Кто ведёт этот раздел');
+// Аня is a sales employee by department, but she leads Дела.
+const ROWS = { crm:['Входящие', 'Ева'], tasks:['Задачи'] };
+const teamRow = (place) => teamStrip(() => (ROWS[place] ? teamOf('crm').filter((p) => ROWS[place].some((n) => sameName(n, p.name))) : teamOf(place)), 'Кто ведёт этот раздел');
 
 /* ================= Главная: карта команды ================= */
 // The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
@@ -589,7 +591,7 @@ function renderHome() {
   const tiles = [
     tile({ lab:'Выручка за месяц', nav:'finance', ic:'wallet', c:'#86e0a8', val: kv(['finance'], () => money(sumRub(f.incomeMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => { const n = countOps(f.incomeMonth); return n ? `${n} ${plural(n, 'поступление', 'поступления', 'поступлений')}` : 'поступлений пока нет'; }) }),
     tile({ lab:'Расходы за месяц', nav:'finance', ic:'card', c:'#ffa3a3', val: kv(['finance'], () => money(sumRub(f.month), 'RUB', { approx:true })), cap: kc(['finance'], () => { const n = countOps(f.month); return `${n} ${plural(n, 'операция', 'операции', 'операций')}`; }), spark: spend?.vals }),
-    tile({ lab:'Задачи на сегодня', nav:'crm/tasks', ic:'calendar', c:'#7eeadb', val: kv(['todos'], () => num(D.todos.counts?.today)), cap: kc(['todos'], () => (D.todos.counts?.overdue ? `<span class="down">и ${Number(D.todos.counts.overdue)} просрочено</span>` : 'просроченных нет')) }),
+    tile({ lab:'Задачи на сегодня', nav:'tasks', ic:'calendar', c:'#7eeadb', val: kv(['todos'], () => num(D.todos.counts?.today)), cap: kc(['todos'], () => (D.todos.counts?.overdue ? `<span class="down">и ${Number(D.todos.counts.overdue)} просрочено</span>` : 'просроченных нет')) }),
   ].join('');
   return `<h1 class="vh">Главная</h1>
   <section class="tiles hrow-m" style="--n:3" aria-label="Главные цифры">${tiles}</section>
@@ -620,11 +622,11 @@ function todayStrip() {
     const its = calItems('crm', { meet:true, deal:true, todo:true }).filter((x) => isoDay(x.at) === today || (x.k === 'todo' && x.late));
     const failed = keys.filter((k) => S.err[k] && S.data[k] === undefined);
     const warn = failed.length ? `<p class="muted today-warn">${I('alert', 13)} Не загрузилось: ${failed.map((k) => ({ agenda:'встречи', todos:'задачи', crm:'сделки' }[k])).join(', ')}. <button class="linkbtn" type="button" data-retry="${failed.join(',')}">Повторить</button></p>` : '';
-    body = its.length ? `<div class="today-l">${its.slice(0, 8).map(calRow).join('')}</div>${its.length > 8 ? `<button class="pill-sm gap" type="button" data-nav="crm/calendar">Ещё ${its.length - 8} в календаре</button>` : ''}${warn}`
+    body = its.length ? `<div class="today-l">${its.slice(0, 8).map(calRow).join('')}</div>${its.length > 8 ? `<button class="pill-sm gap" type="button" data-nav="tasks/calendar">Ещё ${its.length - 8} в календаре</button>` : ''}${warn}`
       : `${emptyBox('calendar', 'Свободный день', 'Встреч, дел и звонков на сегодня нет')}${warn}`;
   }
   const dateStr = new Date().toLocaleDateString('ru', { weekday:'long', day:'numeric', month:'long' });
-  return `<section class="panel today-p" aria-labelledby="today-h"><div class="p-h"><span class="p-ic">${I('calendar', 12)}</span><div><h2 id="today-h">Сегодня</h2><div class="sub">${dateStr[0].toUpperCase()}${dateStr.slice(1)}</div></div><div class="right"><button class="pill-sm" type="button" data-nav="crm/calendar">Календарь ${I('chevR', 12)}</button></div></div>${body}</section>`;
+  return `<section class="panel today-p" aria-labelledby="today-h"><div class="p-h"><span class="p-ic">${I('calendar', 12)}</span><div><h2 id="today-h">Сегодня</h2><div class="sub">${dateStr[0].toUpperCase()}${dateStr.slice(1)}</div></div><div class="right"><button class="pill-sm" type="button" data-nav="tasks/calendar">Календарь ${I('chevR', 12)}</button></div></div>${body}</section>`;
 }
 function perDayMoney(items, days, dir) {
   const keys = [...Array(days)].map((_, i) => isoDay(Date.now() - (days - 1 - i) * 864e5));
@@ -926,7 +928,7 @@ function renderAI() {
   const nk = ps.find(isNekit), rest = ps.filter((p) => !isNekit(p));
   const groups = Object.entries(DEPT_NAMES).map(([k, name]) => [name, rest.filter((p) => placeOfAgent(p) === k)]).filter(([, l]) => l.length);
   const list = need(['projects'], () => `${nk ? `<div class="mlist">${memberRow(nk)}</div>` : ''}${groups.map(([name, l]) => `<h3 class="mgroup">${esc(name)} <span class="num">${l.length}</span></h3><div class="mlist">${l.map(memberRow).join('')}</div>`).join('')}${archiveList('agent')}`, skRows(6, 64));
-  return `${ph('Команда', D.projects ? `${ps.length} ${plural(ps.length, 'агент', 'агента', 'агентов')} · ${running().length} работают · ${asked().length} ${plural(asked().length, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Команда ИИ', btn('Новый агент', 'plus', 'data-member-new="agent"', true))}
+  return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'агент', 'агента', 'агентов')} · ${running().length} работают · ${asked().length} ${plural(asked().length, 'вопрос ждёт', 'вопроса ждут', 'вопросов ждут')} тебя` : 'Сотрудники', btn('Новый агент', 'plus', 'data-member-new="agent"', true))}
   ${list}
   ${asked().length ? `<section class="panel gap" aria-labelledby="dec-h"><div class="p-h"><span class="p-ic">${I('help', 12)}</span><h2 id="dec-h">Ждёт твоего решения</h2></div><div class="dec">${need(['home'], decsHtml, skRows(2, 120))}</div></section>` : ''}`;
 }
@@ -935,7 +937,7 @@ function renderAI() {
 // Projects are long work with its own folder and history (VERDEECT, the mainframe's code).
 function renderProjects() {
   const ps = (D.projects || []).filter((p) => isProject(p) && !isArchived(p)).sort((a, b) => lastAt(b) - lastAt(a));
-  return `${ph('Проекты', D.projects ? `${ps.length} ${plural(ps.length, 'проект', 'проекта', 'проектов')} · у каждого своя папка и история` : 'Проекты', btn('Новый проект', 'plus', 'data-member-new="project"', true))}
+  return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'проект', 'проекта', 'проектов')} · у каждого своя папка и история` : 'Проекты', btn('Новый проект', 'plus', 'data-member-new="project"', true))}
   ${need(['projects'], () => (ps.length ? `<div class="mlist">${ps.map(memberRow).join('')}</div>` : emptyBox('briefcase', 'Проектов нет', 'Создай проект: у него будет своя папка и свой чат')) + archiveList('project'), skRows(3, 64))}`;
 }
 
@@ -1206,7 +1208,7 @@ function flowHtml() {
       flowCol('Создание', flowNode('smm', 'chat', '#c9638a', nickOf('Соцсети'), `СММщик, посты ${sched(/скрин-пост/i, 'по плану')}`, { run: f.run.smm, proj: pj('Соцсети') }) + flowNode('video', 'film', '#c98a3a', nickOf('Видео'), 'видеомонтажёр, ролики по заказу', { run: f.run.video, proj: pj('Видео') }) + flowNode('sites', 'globe', '#3f9e86', nickOf('Сайты'), `разработчик, статья в блог ${sched(/блог/i, 'каждый день').replace('каждый день ', '')}`, { run: f.run.sites, proj: pj('Сайты') })),
       flowCol('Твоё «да»', flowGate('gate', f.asks, 'посты и ролики выходят только после твоего «да»', { nav:'marketing/smm' })),
       flowCol('Выход к людям', flowNode('threads', 'chat', '#5b5b5b', 'Threads', 'вышло сегодня', { cnt: f.out.threads }) + flowNode('linkedin', 'briefcase', '#2f6fb3', 'LinkedIn', 'вышло сегодня', { cnt: f.out.linkedin }) + flowNode('insta', 'camera', '#c0517a', 'Instagram', 'рилсы сегодня', { cnt: f.out.insta }) + flowNode('blog', 'doc', '#3f9e86', 'Блог', 'статьи сегодня', { cnt: f.out.blog, proj: pj('Сайты') }) + flowNode('ads', 'target', '#d0683f', nickOf('Реклама'), 'таргетолог, реклама Meta', { run: f.run.ads, proj: pj('Реклама') })),
-      flowCol('Заявки', flowNode('form', 'inbox', '#6a5a4e', 'Форма на сайте', 'заявок сегодня', { cnt: f.leadsToday.length, nav:'crm' }) + flowNode('crm', 'clients', '#3f9e86', 'CRM', lead ? `последняя: ${clean(lead.name)}` : 'заявки с сайта попадут сюда', { cnt: f.leads.length, nav:'crm' })),
+      flowCol('Заявки', flowNode('form', 'inbox', '#6a5a4e', 'Форма на сайте', 'заявок сегодня', { cnt: f.leadsToday.length, nav:'crm' }) + flowNode('crm', 'clients', '#3f9e86', 'Продажи', lead ? `последняя: ${clean(lead.name)}` : 'заявки с сайта попадут сюда', { cnt: f.leads.length, nav:'crm' })),
     ],
   });
 }
@@ -1372,7 +1374,7 @@ function renderMktOverview() {
   <div class="fin-a">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Итоги недели</h2><div class="sub">${rep?.generated_at ? `собрано ${when(rep.generated_at)}` : 'Сводка по соцсетям'}</div></div></div>${summary}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Заявки</h2><div class="sub">Сайт, Instagram, WhatsApp</div></div></div>${need(['crm'], () => { const L = clients().filter((c) => /^(сайт|instagram|whatsapp)/i.test(c.source || '')), wk = L.filter((c) => (toTs(c.created_at) || 0) > Date.now() - 7 * 864e5).length, work = L.filter((c) => !CLOSED.includes(c.stage)).length, won = L.filter((c) => ['won', 'paid'].includes(c.stage)).length;
-      return `<div class="lead-sum"><div><b class="num">${wk}</b><small>за неделю</small></div><div><b class="num">${work}</b><small>в работе</small></div><div><b class="num">${won}</b><small>оплатили</small></div></div><button class="btn gap" type="button" data-nav="crm">${I('clients', 15)}Воронка в CRM</button>`; }, skRows(2, 60))}</section>
+      return `<div class="lead-sum"><div><b class="num">${wk}</b><small>за неделю</small></div><div><b class="num">${work}</b><small>в работе</small></div><div><b class="num">${won}</b><small>оплатили</small></div></div><button class="btn gap" type="button" data-nav="crm">${I('clients', 15)}Открыть воронку</button>`; }, skRows(2, 60))}</section>
   </div>`;
 }
 
@@ -1744,7 +1746,7 @@ function todoDrawer(id) {
   return `<aside class="drawer g-teal" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I('tasks', 12)}Задача</span></span>${drClose}</div>
       <h2 id="dr-t">${txt(t.title)}</h2><p>${t.due ? `${late ? 'просрочено, ' : 'срок '}${dayWord(t.due)}` : 'без срока'} · ${esc(grp)}</p>
-      <div class="acts"><button class="btn pri" type="button" data-todo-done="${esc(t.id)}">${I('check', 15)}Готово</button><button class="btn" type="button" data-todo-edit="${esc(t.id)}">${I('settings', 15)}Изменить</button><button class="btn" type="button" data-nav="crm/tasks">${I('tasks', 15)}Все задачи</button></div></div>
+      <div class="acts"><button class="btn pri" type="button" data-todo-done="${esc(t.id)}">${I('check', 15)}Готово</button><button class="btn" type="button" data-todo-edit="${esc(t.id)}">${I('settings', 15)}Изменить</button><button class="btn" type="button" data-nav="tasks">${I('tasks', 15)}Все задачи</button></div></div>
     <div class="dr-body"><section class="dr-s"><div class="kv">
       <span class="k">${I('calendar', 14)}Срок</span><span>${t.due ? dayWord(t.due) : 'не указан'}</span>
       <span class="k">${I('layers', 14)}Список</span><span>${esc(grp)}</span>
@@ -1880,7 +1882,7 @@ function facBelt(f) {
     { step:'4', t:'Твоё «да»', who:`пачка в ${c.batchHour}:00`, ic:'check', c:'#ffd27a', n:`${num(k.drafts)} ждут`, tone: k.drafts > c.batchSize * 2 ? 'bad' : '', kai:true },
     { step:'5', t:'В сетке', who:`до ${c.perDay} в день в сеть`, ic:'calendar', c:'#86aaff', n:`${num(k.planned)} в плане`, nav:'marketing/plan' },
     { step:'6', t:'Вышло', who:'за 30 дней', ic:'send', c:'#82ecdf', n:`${num(k.published30)}${k.failed30 ? `, упало ${num(k.failed30)}` : ''}`, tone: k.failed30 ? 'bad' : 'ok', nav:'marketing/smm' },
-    { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в «Реке»', tone:'ok', nav:'crm' },
+    { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в Продажах', tone:'ok', nav:'crm' },
   ];
   return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2><div class="sub">Жёлтый пунктир: тут нужен ты. Остальное делают агенты</div></div></div>
     <div class="fac-belt">${st.map(facStation).join('')}</div>
@@ -2626,41 +2628,45 @@ function openChats() { S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row
 const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
-  marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Обзор'], ['marketing/factory', 'Завод'], ['marketing/smm', 'СММ'], ['marketing/video', 'Видео'], ['marketing/plan', 'Контент-план']] },
-  crm:{ t:'CRM', ic:'deals', subs:[['crm', 'Воронка'], ['crm/tasks', 'Задачи'], ['crm/calendar', 'Календарь']] },
-  finance:{ t:'Финансы и трейдинг', short:'Финансы', ic:'finance', subs:[['finance', 'Финансы'], ['finance/trading', 'Трейдинг']] },
+  // A place's tab opens its «go» page: Маркетинг opens on Завод, where the work is (audit 4.12.2026).
+  marketing:{ t:'Маркетинг', ic:'megaphone', go:'marketing/factory', subs:[['marketing/factory', 'Завод'], ['marketing/smm', 'Посты'], ['marketing/video', 'Видео'], ['marketing/plan', 'План'], ['marketing', 'Цифры']] },
+  crm:{ t:'Продажи', ic:'deals' },
+  // Личные дела are not sales: Задачи and Календарь got their own place out of CRM.
+  tasks:{ t:'Дела', ic:'tasks', subs:[['tasks', 'Задачи'], ['tasks/calendar', 'Календарь']] },
+  finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
+  team:{ t:'Команда', ic:'ai', subs:[['team', 'Сотрудники'], ['team/projects', 'Проекты']] },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
-  team:{ t:'Команда', ic:'ai' },
-  projects:{ t:'Проекты', ic:'briefcase' },
   app:{ t:'Приложение и уведомления', ic:'download' },
 };
-const MAIN = ['home', 'inbox', 'marketing', 'crm', 'finance', 'team', 'projects'];
-// The phone bar keeps four places; Входящие sit in the top bar there, with the counter.
-const MAIN_PHONE = ['home', 'marketing', 'crm', 'finance'];
-const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['team', 'Команда', 'ai'], ['projects', 'Проекты', 'briefcase'], ['app', 'Приложение и уведомления', 'download']];
+const MAIN = ['home', 'inbox', 'marketing', 'crm', 'tasks', 'finance', 'team'];
+// The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
+const MAIN_PHONE = ['home', 'inbox', 'marketing', 'crm'];
+const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['app', 'Приложение и уведомления', 'download']];
+const MORE_PHONE = [['tasks', 'Дела', 'tasks'], ['finance', 'Деньги', 'finance'], ['team', 'Команда', 'ai'], ...MENU];
+const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'tasks'] },
-  marketing:{ t:'Обзор', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
+  marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'content', ...TEAMK], after:() => drawFlow() },
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', ...TEAMK] },
-  'marketing/smm':{ t:'СММ', r:renderSMM, needs:['content', ...TEAMK] },
+  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
-  'marketing/plan':{ t:'Контент-план', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
+  'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
-  'crm/tasks':{ t:'Задачи', r:renderTasks, needs:['todos', 'tasks', ...TEAMK] },
-  'crm/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', 'content', ...TEAMK] },
-  finance:{ t:'Финансы', r:renderFinance, needs:['finance', ...TEAMK] },
+  tasks:{ t:'Задачи', r:renderTasks, needs:['todos', 'tasks', ...TEAMK] },
+  'tasks/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', 'content', ...TEAMK] },
+  finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
   system:{ t:'Система', r:renderSystem, needs:['state', 'log'] },
-  team:{ t:'Команда', r:renderAI, needs:['projects', 'home', 'worklog', 'state'] },
-  projects:{ t:'Проекты', r:renderProjects, needs:['projects', 'home', 'worklog', 'state'] },
+  team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state'] },
+  'team/projects':{ t:'Проекты', r:renderProjects, needs:['projects', 'home', 'worklog', 'state'] },
   app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', tasks:'crm/tasks', ai:'team', reports:'marketing', people:'inbox', messages:'inbox', growth:'marketing', more:'home' };
+const REDIRECT = { deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'tasks', 'crm/calendar':'tasks/calendar', projects:'team/projects', todos:'tasks', calendar:'tasks/calendar', ai:'team', reports:'marketing', people:'inbox', messages:'inbox', growth:'marketing', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest|wa|wa-link|wa-unlink))$/;
 function focusSel(el) {
@@ -2727,12 +2733,13 @@ function routeOf(h) {
 // Which nav buttons light up: the place pill and rail icon, the phone tab (or «Ещё»), the menu item.
 function markNav() {
   const s = S.route, pl = placeOf(s);
-  document.querySelectorAll('#rail [data-nav], #tabs [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
-    const n = b.dataset.nav, on = b.closest('#menu') || ['memory', 'system', 'team', 'projects', 'app'].includes(n) ? n === s : n === pl;
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  document.querySelectorAll('#tabs [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
+    if (placeOf(b.dataset.nav) === pl) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  const more = $('#tabbar [data-menu]');
-  if (more) { if (['memory', 'system', 'team', 'projects', 'app'].includes(s)) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current'); }
+  // «⋯» lights up when the open page lives in its list.
+  const cur = (b, on) => (b ? (on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')) : null);
+  cur($('#tabbar [data-menu]'), !MAIN_PHONE.includes(pl));
+  cur($('#tabs [data-menu]'), MENU.some(([k]) => k === pl));
 }
 function setRoute(h, focus) {
   const [base, qs] = String(h || '').split('?');
@@ -2944,31 +2951,35 @@ function setEye(on, rerender = true) {
   if (rerender) { render({ calm:true }); renderDrawer(); }
 }
 function buildNav() {
-  const rb = (k, t, ic) => `<button class="rbtn" type="button" data-nav="${k}" aria-label="${t}">${I(ic, 18)}<span class="tip" aria-hidden="true">${t}</span></button>`;
-  $('#rail').innerHTML = `<span class="logo" aria-hidden="true">К</span>${MAIN.map((k) => rb(k, PLACES[k].t, PLACES[k].ic)).join('')}<span class="sep"></span>${MENU.map(([k, t, ic]) => rb(k, t, ic)).join('')}`;
-  $('#tabs').innerHTML = MAIN.map((k) => `<button class="tab" type="button" data-nav="${k}">${PLACES[k].short ? `<span class="lg">${PLACES[k].t}</span><span class="sh">${PLACES[k].short}</span>` : PLACES[k].t}</button>`).join('');
-  $('#tabbar').innerHTML = `${MAIN_PHONE.map((k) => `<button class="tb" type="button" data-nav="${k}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].short || PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="false" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
+  $('#tabs').innerHTML = `${MAIN.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}<button class="tab tab-more" type="button" data-menu="tabs" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Ещё: память, система, приложение" title="Ещё">${I('dots', 18)}</button>`;
+  $('#tabbar').innerHTML = `${MAIN_PHONE.map((k) => `<button class="tb" type="button" data-nav="${goOf(k)}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="false" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
   $('#bell').innerHTML = I('bell', 17);
   $('#inbBtn').innerHTML = I('inbox', 18);
   const u = $('#user');
   u.removeAttribute('data-nav'); u.dataset.menu = 'top';
   u.setAttribute('aria-haspopup', 'true'); u.setAttribute('aria-expanded', 'false'); u.setAttribute('aria-controls', 'menu');
-  u.setAttribute('aria-label', 'Меню: память, система, команда, приложение');
+  u.setAttribute('aria-label', 'Меню: память, система, приложение');
   const m = document.createElement('nav');
   m.id = 'menu'; m.className = 'menu'; m.setAttribute('aria-label', 'Ещё'); m.hidden = true;
-  m.innerHTML = MENU.map(([k, t, ic]) => `<button type="button" data-nav="${k}">${I(ic, 17)}<span>${t}</span></button>`).join('');
   $('#win').appendChild(m);
 }
 // The avatar menu (desktop) and «Ещё» (phone) are one list, placed next to whichever opened it.
 function openMenu(from) {
   const m = $('#menu'); S.menu = from;
+  // The phone «Ещё» also holds the places that did not fit the bar.
+  m.innerHTML = (from === 'bar' ? MORE_PHONE : MENU).map(([k, t, ic]) => `<button type="button" data-nav="${goOf(k)}">${I(ic, 17)}<span>${t}</span></button>`).join('');
   m.hidden = false; m.className = `menu from-${from}`;
+  document.body.classList.add('menu-open');
+  m.style.left = m.style.top = '';
+  if (from === 'tabs') { const b = $('#tabs [data-menu]').getBoundingClientRect(), w = $('#win').getBoundingClientRect(); m.style.left = `${Math.max(8, b.right - w.left - 250)}px`; m.style.top = `${b.bottom - w.top + 8}px`; }
+  markNav();
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.menu === from)));
   m.querySelector('button')?.focus();
 }
 function closeMenu(refocus = false) {
   if (!S.menu) return;
   const from = S.menu; S.menu = null; $('#menu').hidden = true;
+  document.body.classList.remove('menu-open');
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
   if (refocus) $(`[data-menu="${from}"]`)?.focus();
 }
@@ -2989,7 +3000,7 @@ function search(q) {
     ...pls.map(([k, r]) => row(`data-nav="${k}"`, PLACES[placeOf(k)]?.ic || 'grid', esc(r.t === PLACES[placeOf(k)]?.t ? r.t : `${PLACES[placeOf(k)]?.t || ''} · ${r.t}`), 'перейти')),
     ...cs.map((c) => row(`data-deal="${esc(c.id)}"`, 'deals', txt(c.name), `${esc(stageOf(c.stage).name)}${c.company ? ` · ${txt(c.company)}` : ''}`)),
     ...ps.map((p) => row(`data-proj="${esc(p.id)}"`, isProject(p) ? 'briefcase' : 'ai', esc(empName(p)), esc(roleOf(p)))),
-    ...ts.map((t) => row('data-nav="crm/tasks"', 'tasks', txt(t.title), `задача${t.due ? ` · ${dayWord(t.due)}` : ''}`)),
+    ...ts.map((t) => row('data-nav="tasks"', 'tasks', txt(t.title), `задача${t.due ? ` · ${dayWord(t.due)}` : ''}`)),
     ...ls.map((l) => row('data-nav="crm"', 'cap', txt(l.name || l.user), `заявка на курс · ${txt(l.stageLabel)}`)),
   ].join('');
   // The last line always offers the deep search in memory and history.
@@ -3382,7 +3393,7 @@ addEventListener('scroll', () => ftip.classList.remove('on'), true);
 // Telegram's Back button (and Android's back) closes an open drawer instead of the Mini App.
 if (inTG) try { tg.BackButton?.onClick(() => backOrClose()); } catch { /* old client */ }
 // The calendar draws a week agenda on the phone and a month grid on wider screens.
-window.matchMedia('(max-width:760px)').addEventListener?.('change', () => { if (['crm/calendar', 'marketing/plan'].includes(S.route)) render({ calm:true }); });
+window.matchMedia('(max-width:760px)').addEventListener?.('change', () => { if (['tasks/calendar', 'marketing/plan'].includes(S.route)) render({ calm:true }); });
 import('/spark.js').catch(() => { /* the cat is optional */ });
 // iOS gives an installed web app a layout height shorter than the screen (fixed layers stop above the
 // bottom), so on an iPhone home-screen app the window takes its height from the real screen size.

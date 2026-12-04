@@ -719,8 +719,8 @@ a.btn{text-decoration:none}
 
 /* ================= Stage 2: places, sub-tabs, team rows, calendar, video, SMM, trading ================= */
 /* Top pills: the long finance name shortens on narrower desktops. */
-.tab .sh{display:none}
-@media (max-width:1280px){ .tab .lg{display:none} .tab .sh{display:inline} }
+.tab-more{display:grid;place-items:center;width:36px;padding:0}
+.tab-more[aria-expanded="true"]{background:rgba(255,255,255,.14);color:#fff}
 @media (max-width:1140px){ .tabs{display:flex} .user .nm{display:none} .user{width:44px;padding:0;justify-content:center} }
 @media (max-width:960px){ .search{width:150px} }
 
@@ -1011,7 +1011,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 /* ================= Входящие ================= */
 .inb-btn{display:none;position:relative}
-@media (max-width:760px){.inb-btn{display:grid}}
+/* Входящие live in the phone bar now (audit 4.12.2026), so the top-bar button stays hidden everywhere. */
 .tab,.inb-btn{position:relative}
 .cnt-b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff8a7a;color:#1a1412;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px rgba(40,32,28,.9);pointer-events:none}
 .inb-note{font-size:12px;margin:-4px 2px 10px}
@@ -1474,3 +1474,6 @@ button.fac-st:hover{background:var(--glass-2)}
 .fk-mus p{font-size:12px;line-height:1.45}
 .fk-mn{display:inline-block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 @media (max-width:760px){.fk-mus .fk-ch{flex-wrap:wrap}.fk-mus .seg{margin-left:0;width:100%}.fk-mus .seg button{flex:1}}
+
+/* The chat button would cover the last menu item on the phone. */
+.menu-open .nk-fab{opacity:0;pointer-events:none}
