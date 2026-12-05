@@ -13,7 +13,7 @@ const TEAM = {
     { name:'Руководитель маркетинга', nick:'Глеб', role:'Руководитель маркетинга', job:'цель, бюджет и план маркетинга' },
     { name:'CRM-маркетинг', nick:'Ника', role:'CRM-маркетолог', job:'доводит заявку до созвона: напоминания и звонки' },
     { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'посты, рилсы и сайты до заявки' },
-    { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Instagram, включается по твоему слову' },
+    { name:'Привлечение', nick:'Тимур', role:'Таргетолог', job:'реклама и личные контакты: новые заявки на созвон' },
   ],
   crm: [
     { name:'Входящие', nick:'Макс', role:'Продажник', job:'от заявки до оплаты: созвоны и дожим' },
@@ -901,6 +901,7 @@ function renderMktDept(ic, line) {
   const chips = `<div class="mkt-sk" aria-label="Скилы отдела">${shown.map((k) => `<span class="chip gl">${esc(k)}</span>`).join('')}${seo.length ? `<span class="chip gl">ещё ${seo.length} seo-скилов</span>` : ''}</div>`;
   if (S.route === 'marketing') return `${phPlace(line)}${mktHead(ic, sk, chips)}`;
   if (S.route === 'marketing/crm') return `${phPlace(line)}${mktCrm(ic, chips)}`;
+  if (S.route === 'marketing/growth') return `${phPlace(line)}${mktGrowth(ic, chips)}`;
   return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', `Скилы отдела: ${sk.length}. Отдел заработает, когда ты его утвердишь`, chips)}`;
 }
 // Руководитель маркетинга (Kai «ок», 6.12.2026): agent «Руководитель маркетинга» (Глеб). Kai talks to him in the chat;
@@ -941,7 +942,7 @@ function parsePlan(body) {
   return v;
 }
 const MKT_ROUTE = (name) => (MKT.find(([, t]) => sameName(t, name) || t.toLowerCase().startsWith(String(name).toLowerCase())) || [])[0] || '';
-const MKT_AGENT = { 'marketing/crm':'CRM-маркетинг' };
+const MKT_AGENT = { 'marketing/crm':'CRM-маркетинг', 'marketing/growth':'Привлечение' };
 function planHtml(v, talk, chips) {
   const [a, z] = (v.period.match(/(\d\d)\.(\d\d)\.(\d{4})/g) || []).map((d) => { const [dd, mm, yy] = d.split('.').map(Number); return new Date(yy, mm - 1, dd).getTime(); });
   const total = a && z ? Math.round((z - a) / 864e5) + 1 : 0, day = a ? Math.floor((Date.now() - a) / 864e5) + 1 : 0;
@@ -987,6 +988,45 @@ function mktCrm(ic, chips) {
       <p class="mp-note">Сейчас доходит 1 из 10. После созвона клиента ведёт Макс в Продажах.</p>
       <ul class="mp-ul mp-works">${works.map((w) => `<li>${I('check', 14)}<span>${esc(w)}</span></li>`).join('')}</ul>
       <div class="mp-skills"><span>Скилы отдела</span>${chips}</div></section>`;
+  });
+}
+// Привлечение (Kai «Да», 6.12.2026): Тимур. Leads by source from the CRM; the ad spend from the note ads-spend that
+// Тимур saves every Monday. A call from ads dearer than $15 is the plan's signal to switch the ad off.
+const CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
+function mktGrowth(ic, chips) {
+  return need(['projects', 'crm', 'memory'], () => {
+    const p = (D.projects || []).find((x) => sameName(x.name, 'Привлечение'));
+    const notes = S.data.memory?.notes || [], plan = notes.find((n) => n.name === 'marketing-plan'), spendN = notes.find((n) => n.name === 'ads-spend');
+    const pm = (plan?.body || '').match(/Период:\s*(\d\d)\.(\d\d)\.(\d{4})/), start = pm ? new Date(Number(pm[3]), Number(pm[2]) - 1, Number(pm[1])).getTime() : 0;
+    const started = start && Date.now() >= start, from = started ? start : Date.now() - 30 * 864e5;
+    const period = started ? `с ${dShort(start)}, начало плана` : `за 30 дней, план стартует ${start ? dShort(start) : 'скоро'}`;
+    const all = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && toTs(c.created_at) >= from);
+    const groups = new Map();
+    for (const c of all) {
+      const [k, name, color] = rvSrc(c.source);
+      const g = groups.get(k) || { name, color, n: 0, call: 0, won: 0 };
+      g.n++; if (CALLED.includes(c.stage)) g.call++; if (c.stage === 'won') g.won++;
+      groups.set(k, g);
+    }
+    const rows = [...groups.values()].sort((a, b) => b.n - a.n);
+    const tot = rows.reduce((t, g) => ({ n: t.n + g.n, call: t.call + g.call, won: t.won + g.won }), { n: 0, call: 0, won: 0 });
+    const ads = groups.get('meta') || { n: 0, call: 0, won: 0 };
+    const sm = (spendN?.description || '').match(/\$\s?(\d+(?:[.,]\d+)?)/), spend = sm ? Number(sm[1].replace(',', '.')) : null;
+    const per = (n) => (spend != null && n ? `$${(spend / n).toFixed(spend / n < 10 ? 1 : 0)}` : '—');
+    const callPrice = spend != null && ads.call ? spend / ads.call : null;
+    const tile = (label, v, sub, cls = '') => `<div class="mg-t ${cls}"><span>${label}</span><b class="num">${v}</b><small>${sub}</small></div>`;
+    const spendSub = spend != null ? esc((spendN.description.match(/\(([^)]+)\)/) || [])[1] || 'с начала плана') : 'Тимур пишет по понедельникам';
+    const tiles = `<div class="mg-tiles">${tile('Заявки', tot.n, 'цель плана: 60')}${tile('Дошли до созвона', tot.call, tot.n ? `${Math.round((tot.call / tot.n) * 100)}% заявок, цель 50%` : 'цель: каждый второй')}${tile('Оплаты', tot.won, 'цель плана: 10')}${tile('Расход на рекламу', spend != null ? `$${spend}` : '—', spendSub)}${tile('Цена заявки с рекламы', per(ads.n), `${ads.n} ${plural(ads.n, 'заявка', 'заявки', 'заявок')} с рекламы`)}${tile('Цена созвона с рекламы', callPrice != null ? `$${callPrice.toFixed(0)}` : '—', 'дороже $15: меняем объявление', callPrice != null && callPrice > 15 ? 'bad' : callPrice != null ? 'ok' : '')}</div>`;
+    const max = Math.max(1, ...rows.map((g) => g.n));
+    const table = rows.length ? `<div class="mg-src" role="table" aria-label="Заявки по источникам"><div class="mg-r mg-h" role="row"><span role="columnheader">Откуда</span><span role="columnheader">Заявки</span><span role="columnheader">Созвон</span><span role="columnheader">Оплата</span></div>${rows.map((g) => `<div class="mg-r" role="row"><span role="cell" class="mg-nm"><i style="background:${g.color}"></i>${esc(g.name)}</span><span role="cell" class="mg-bar"><i style="width:${(g.n / max) * 100}%;background:${g.color}"></i><b class="num">${g.n}</b></span><span role="cell" class="num">${g.call}</span><span role="cell" class="num">${g.won}</span></div>`).join('')}</div>` : emptyBox('chart', 'Заявок пока нет', period);
+    const talk = p ? btn('Написать Тимуру', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '';
+    const adCard = (tag, usd, hook, why) => `<div class="mg-ad"><div class="mg-ah"><span class="chip gl">${tag}</span><b class="num">$${usd}</b><span class="mg-mo">в месяц</span></div><p class="mg-hook">«${esc(hook)}»</p><small>${esc(why)}</small></div>`;
+    const li = (t) => `<li>${I('check', 14)}<span>${esc(t)}</span></li>`;
+    return `<section class="panel mg-top"><div class="p-h"><span class="p-ic">${I('megaphone', 13)}</span><div><h2>Новые заявки на бесплатный созвон</h2><div class="sub">${esc(period)}</div></div><span class="right">${talk}</span></div>${tiles}</section>
+      <div class="mp-2"><section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 13)}</span><h2>Откуда пришли</h2></div>${table}</section>
+      <div class="mp-col"><section class="panel"><div class="p-h"><span class="p-ic">${I('target', 13)}</span><h2>Реклама в Instagram</h2></div><div class="mg-ads">${adCard('основное', 80, 'Внедряю ИИ в ваш бизнес, чтобы сократить расходы и рутину', 'посыл из плана')}${adCard('тест', 20, 'У вас кафе, салон или магазин?', 'такой посыл дал лучший CTR, 7,7%')}</div><p class="mp-note">Объявления создаются на паузе. Включаются и тратят деньги только после твоего «да» с суммой.</p></section>
+      <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 13)}</span><h2>Личные контакты</h2></div><ul class="mp-ul mp-works">${li('Тимур собирает до 20 человек: бизнесы в Нячанге, кто раньше спрашивал сам, знакомые')}${li('Каждому готовое короткое сообщение от твоего имени')}${li('Отправляешь ты или он, после твоего «да» по каждому')}</ul></section></div></div>
+      <div class="mp-skills"><span>Скилы отдела</span>${chips}</div>`;
   });
 }
 function renderFinance() {
@@ -2134,7 +2174,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs: r === 'marketing' ? [...TEAMK, 'memory'] : [...TEAMK] }])),
+  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs: r === 'marketing' ? [...TEAMK, 'memory'] : r === 'marketing/growth' ? [...TEAMK, 'crm', 'memory'] : [...TEAMK] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
