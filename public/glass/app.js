@@ -892,9 +892,6 @@ const MKT = [
   ['marketing/crm', 'CRM-маркетинг', 'users', 'Работает с теми, кто уже оставил контакт или купил: помогает довести до первой покупки, вернуть клиента или предложить ему следующий продукт.'],
   ['marketing/analytics', 'Аналитика и маркетинговые операции', 'chart', 'Связывают рекламу, сайт и CRM, чтобы видеть путь от первого касания до сделки и понимать, куда выгоднее вложить следующий рубль.'],
 ];
-// Kai 6.12.2026 («хуйня вообще страницы предложи что-то получше а то что есть удали»): the department pages are
-// empty again until Kai picks a new design. The departments, their agents and Глеб's plan (memory note
-// marketing-plan) stay; only the pages were removed.
 // Kai 6.12.2026: страница отдела сверху вниз: цель, план, задачи в канбане, живой отчёт. Строгий стиль:
 // текст, цифры, тонкие линии, без больших карточек и картинок. Сначала страница руководителя.
 const MKT_DEPT = { 'marketing':'head', 'marketing/product':'product', 'marketing/growth':'growth', 'marketing/content':'content', 'marketing/crm':'crm', 'marketing/analytics':'analytics' };
@@ -940,7 +937,7 @@ function mktPlanSec(v, fact) {
     v.rules.length && ['Когда меняем план', `<ul>${v.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`],
     v.risk && ['Риск', esc(v.risk)],
   ].filter(Boolean);
-  return mkSec('plan', 'План', `${fun}<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`, fact.started ? `факт с ${dShort(fact.from)}` : `факт за 30 дней, план с ${dShort(v.a)}`);
+  return mkSec('plan', 'План', `${fun}<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`, `факт ${factWhen(fact, v)}`);
 }
 function mktKanban(b, dept) {
   const tasks = b.tasks || [];
@@ -960,21 +957,73 @@ function mktFeed(b) {
   const decHtml = dec.length ? `<div class="mk-dec"><div class="mk-dh">Решения для тебя</div><ul class="mk-feed">${dec.map(one).join('')}</ul><small class="muted">Ответь Глебу в его чате, например «1Б, 2А»</small></div>` : '';
   return mkSec('rep', 'Отчёт', decHtml + (feed ? `<ul class="mk-feed">${feed}</ul>` : decHtml ? '' : '<p class="muted">Отчётов пока нет. Они появятся после первого собрания.</p>'), '<span class="mk-live">обновляется сам</span>');
 }
+// Факт по заявкам: с начала плана, до старта за последние 30 дней.
+const MKT_HELD = ['offer', 'thinking', 'invoice', 'won', 'expensive'];
+function mktFacts(v) {
+  const from = v?.a && Date.now() >= v.a ? v.a : 0, since = from || Date.now() - 30 * 864e5;
+  const cl = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && toTs(c.created_at) >= since);
+  const won = cl.filter((c) => c.stage === 'won').length;
+  return { started: Boolean(from), from: since, cl, n: cl.length, called: cl.filter((c) => MKT_CALLED.includes(c.stage)).length, held: cl.filter((c) => MKT_HELD.includes(c.stage)).length, won, goalWon: from ? won : 0,
+    content: cl.filter((c) => ['ig', 'th', 'yt', 'li', 'tg'].includes(rvSrc(c.source)[0])).length, known: cl.filter((c) => rvSrc(c.source)[0] !== 'oth').length };
+}
+const factWhen = (f, v) => (f.started ? `с ${dShort(f.from)}` : `за 30 дней${v?.a ? `, план с ${dShort(v.a)}` : ''}`);
+// Главная цифра отдела: как его работу назвал Кай в своём тексте про шесть отделов.
+const MKT_GOALS = {
+  product: (f) => ({ big: `${f.won} из ${f.held}`, label: 'проведённых созвонов стали оплатой', p: f.held ? (f.won / f.held) * 100 : 0 }),
+  growth: (f, v) => { const g = v?.funnel?.[0]?.n || 0; return { big: g ? `${f.n} из ${g}` : String(f.n), label: 'заявок к цели плана', p: g ? (f.n / g) * 100 : 0, extra: f.n ? `${f.won} из ${f.n} стали покупателями` : '' }; },
+  content: (f) => ({ big: String(f.content), label: 'заявок с контента: Instagram, Threads, YouTube, LinkedIn, Telegram', p: null }),
+  crm: (f) => ({ big: `${f.called} из ${f.n}`, label: 'заявок дошли до созвона, цель плана: каждая вторая', p: f.n ? (f.called / f.n) * 100 : 0, extra: `оплат ${f.won}` }),
+  analytics: (f) => ({ big: `${f.known} из ${f.n}`, label: 'заявок с известным источником', p: f.n ? (f.known / f.n) * 100 : 0 }),
+};
+const MKT_PLAN_NAME = { product: 'Продуктовый', growth: 'Привлечение', content: 'Контент', crm: 'CRM', analytics: 'Аналитика' };
+function mktDeptPlan(dept, v) {
+  if (!v) return '';
+  const l = String(v.raw || '').split('\n').map((x) => x.trim().replace(/^\d+\.\s*/, '')).find((x) => x.startsWith(MKT_PLAN_NAME[dept]));
+  const line = l ? l.replace(/^[^:]+:\s*/, '') : '';
+  const rows = [
+    ['Задача по плану', line ? esc(line) : 'В плане Глеба для отдела пока ничего нет'],
+    dept === 'growth' && v.budget && ['Бюджет', esc(v.budget.replace(/^Бюджет\s+/, ''))],
+    dept === 'crm' && v.funnel.length > 1 && ['Цель шага', `${v.funnel[0].n} заявок → ${v.funnel[1].n} созвонов`],
+    dept === 'content' && ['Сейчас', 'Отдел на паузе по твоему слову, задачи по расписанию выключены'],
+  ].filter(Boolean);
+  return mkSec('plan', 'План', `<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`);
+}
+function mktGoalBox(g, f, v) {
+  return mkSec('goal', 'Цель', `<div class="mk-goal"><b class="num">${esc(g.big)}</b><span>${esc(g.label)}</span></div>
+    ${g.p != null ? `<div class="mk-bar" role="progressbar" aria-label="${esc(g.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(g.p)}"><i style="width:${Math.min(100, g.p)}%"></i></div>` : '<div class="mk-gap"></div>'}
+    <div class="mk-meta">${[factWhen(f, v), g.extra].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>`);
+}
+// CRM: где сейчас заявки по шагам (этапы CRM в их порядке).
+function mktCrmSteps(f, v) {
+  const rows = stages().filter((x) => x.id !== 'dup').map((x) => [x.name, f.cl.filter((c) => c.stage === x.id).length]).filter(([, n]) => n);
+  return mkSec('steps', 'Заявки по шагам', rows.length ? `<table class="mk-t"><thead><tr><th>Шаг</th><th class="n">Заявок</th></tr></thead><tbody>${rows.map(([n, k]) => `<tr><td>${esc(n)}</td><td class="n">${k}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Заявок за период нет.</p>', esc(factWhen(f, v)));
+}
+// Контент: какой стиль лучше заходит. Цифры появятся, когда авторы начнут работать.
+const mktStyles = () => mkSec('styles', 'Стили', `<table class="mk-t"><thead><tr><th>Автор</th><th>Стиль</th><th class="n">Постов</th><th class="n">Охват</th><th class="n">Заявки</th></tr></thead></table><p class="muted">Пока пусто: авторы контента на паузе.</p>`);
+function renderMktPage(dept) {
+  if (dept === 'head') return renderMktHead();
+  const name = (MKT.find(([x]) => MKT_DEPT[x] === dept) || [])[1] || '';
+  const pn = (MKT_STAFF.find(([, d]) => d === dept) || [])[0], p = pn ? mktProj(pn) : null;
+  const sub = p ? `Ведёт ${esc(empName(p))}${dept === 'content' ? ' · на паузе' : ''}` : 'Агент не запущен';
+  const head = `${ph(esc(name), sub, p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
+  return head + need(['projects', 'crm', 'memory', 'mkt'], () => {
+    const note = (D.memory?.notes || []).find((n) => n.name === 'marketing-plan');
+    const v = note ? { ...mktPlan(note.body), raw: note.body } : null;
+    const f = mktFacts(v), b = D.mkt || {};
+    const mine = { ...b, tasks: (b.tasks || []).filter((t) => t.dept === dept), reports: (b.reports || []).filter((r) => r.dept === dept) };
+    const extra = dept === 'crm' ? mktCrmSteps(f, v) : dept === 'content' ? mktStyles() : '';
+    return `<div class="mk">${mktGoalBox(MKT_GOALS[dept](f, v), f, v)}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
+  });
+}
 function renderMktHead() {
   const p = mktProj('Руководитель маркетинга');
   const head = `${ph('Руководитель маркетинга', p ? `Ведёт ${esc(empName(p))}` : 'Агент не запущен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
   return head + need(['projects', 'crm', 'memory', 'mkt'], () => {
     const note = (D.memory?.notes || []).find((n) => n.name === 'marketing-plan');
     const v = note ? mktPlan(note.body) : null;
-    const from = v?.a && Date.now() >= v.a ? v.a : 0;
-    const cl = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && (!from || toTs(c.created_at) >= from) && (from || toTs(c.created_at) >= Date.now() - 30 * 864e5));
-    const won = cl.filter((c) => c.stage === 'won').length;
-    const fact = { started: Boolean(from), from: from || Date.now() - 30 * 864e5, n: cl.length, called: cl.filter((c) => MKT_CALLED.includes(c.stage)).length, won, goalWon: from ? won : 0 };
+    const fact = mktFacts(v);
     return `<div class="mk">${mktGoal(v, fact)}${mktPlanSec(v, fact)}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
   });
-}
-function renderMktDept(ic, line) {
-  return `${ph(esc(PLACES.marketing.t), esc(line))}${subnav()}${emptyBox(ic, 'Пока пусто', 'Страница появится, когда ты выберешь новый вариант')}`;
 }
 function renderFinance() {
   const f = D.finance;
@@ -2121,7 +2170,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, r === 'marketing' ? { t, r: renderMktHead, needs:[...TEAMK, 'crm', 'memory', 'mkt'] } : { t, r: () => renderMktDept(ic, line), needs:[...TEAMK] }])),
+  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt'] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },

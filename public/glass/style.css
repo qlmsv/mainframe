@@ -1609,3 +1609,4 @@ button.fac-st:hover{background:var(--glass-2)}
 .mk-live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--ok);vertical-align:1px}
 @media (max-width:1000px){.mk-kb{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.mk-sec{padding:14px}.mk-kb{grid-template-columns:1fr}.mk-col{min-height:0}.mk-rows{grid-template-columns:1fr}.mk-rows dt{padding-bottom:0}.mk-rows dd{border-top:0;padding-top:3px}.mk-goal b{font-size:28px}}
+.mk-gap{height:12px}
