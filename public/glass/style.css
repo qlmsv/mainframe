@@ -505,6 +505,9 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
 .err b{color:#fff;font-size:12px;font-weight:600}
 .empty .btn,.err .btn{margin-top:6px}
 .empty .mkt-sk{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:620px;margin-top:8px}
+.mkt-plan .sec-h{margin-bottom:12px}
+.mkt-plan-b{white-space:pre-wrap;font-size:14px;line-height:1.55;color:var(--ink-1,#fff)}
+.mkt-plan .mkt-sk{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 
 /* Forms in glass */
 .form{display:grid;gap:10px}

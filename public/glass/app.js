@@ -10,6 +10,7 @@
 const TEAM = {
   // Kai 05.12.2026: marketing rebuilt from zero; it brings people up to a lead, sales take them on to the payment.
   marketing: [
+    { name:'Руководитель маркетинга', nick:'Глеб', role:'Руководитель маркетинга', job:'цель, бюджет и план маркетинга' },
     { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'посты, рилсы и сайты до заявки' },
     { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Instagram, включается по твоему слову' },
   ],
@@ -897,7 +898,19 @@ function renderMktDept(ic, line) {
   const seo = sk.filter((k) => k.startsWith('seo') && k !== 'seo-audit');
   const shown = sk.filter((k) => !seo.includes(k));
   const chips = `<div class="mkt-sk" aria-label="Скилы отдела">${shown.map((k) => `<span class="chip gl">${esc(k)}</span>`).join('')}${seo.length ? `<span class="chip gl">ещё ${seo.length} seo-скилов</span>` : ''}</div>`;
+  if (S.route === 'marketing') return `${phPlace(line)}${mktHead(ic, sk, chips)}`;
   return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', `Скилы отдела: ${sk.length}. Отдел заработает, когда ты его утвердишь`, chips)}`;
+}
+// Руководитель маркетинга (Kai «ок», 6.12.2026): agent «Руководитель маркетинга» (Глеб). Kai talks to him in the chat;
+// after Kai's «да» he saves the plan as the memory note marketing-plan, and it shows here instead of «Пока пусто».
+function mktHead(ic, sk, chips) {
+  return need(['projects', 'memory'], () => {
+    const p = (D.projects || []).find((x) => sameName(x.name, 'Руководитель маркетинга'));
+    const plan = (S.data.memory?.notes || []).find((n) => n.name === 'marketing-plan');
+    const talk = p ? btn(plan ? 'Обсудить план' : 'Написать Глебу', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '';
+    if (!plan) return emptyBox(ic, 'Плана пока нет', `Напиши Глебу «начнём»: он задаст 4 вопроса и соберёт план на твоё «да». Скилы отдела: ${sk.length}`, `${talk}${chips}`);
+    return `<section class="panel mkt-plan"><div class="sec-h"><h2>${esc(plan.title || 'План маркетинга')}</h2><span class="right">${talk}</span></div><div class="mkt-plan-b">${esc(plan.body)}</div>${chips}</section>`;
+  });
 }
 function renderFinance() {
   const f = D.finance;
@@ -2044,7 +2057,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs:[...TEAMK] }])),
+  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs: r === 'marketing' ? [...TEAMK, 'memory'] : [...TEAMK] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
