@@ -881,6 +881,10 @@ function catsRub(f) {
   return { list: list.map(([n, v], i) => ({ n, v, p: v / total * 100, c: PAL[i % PAL.length] })), total };
 }
 const pct = (p) => (p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`);
+// Маркетинг (6.12.2026): empty for now; it brings people up to a lead, the departments come after Kai's «да».
+function renderMarketing() {
+  return `${phPlace('Ведёт людей до заявки, дальше их ведут Продажи')}${emptyBox('megaphone', 'Пока пусто', 'Отделы маркетинга появятся здесь, когда ты их утвердишь')}`;
+}
 function renderFinance() {
   const f = D.finance;
   const rd = toTs(f?.rates?.date) ? `курс ЦБ на ${dShort(toTs(f.rates.date))}` : '';
@@ -2005,6 +2009,8 @@ function openChats() { S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row
 const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
+  // Kai 6.12.2026: the marketing place comes back empty; its departments are added one by one after his «да».
+  marketing:{ t:'Маркетинг', ic:'megaphone' },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
   team:{ t:'Команда', ic:'ai' },
@@ -2012,16 +2018,17 @@ const PLACES = {
   system:{ t:'Система', ic:'settings' },
 };
 // Kai's order (4.12.2026): Главная, Входящие, Продажи, Команда, Деньги. «Дела» removed for good 5.12.2026.
-const MAIN = ['home', 'inbox', 'crm', 'team', 'finance'];
+const MAIN = ['home', 'inbox', 'marketing', 'crm', 'team', 'finance'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
 const MAIN_PHONE = ['home', 'inbox', 'crm', 'team'];
 const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings']];
-const MORE_PHONE = [['finance', 'Деньги', 'finance'], ...MENU];
+const MORE_PHONE = [['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ...MENU];
 const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
+  marketing:{ t:'Маркетинг', r:renderMarketing, needs:[...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
@@ -2030,7 +2037,7 @@ const ROUTES = {
   team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state', 'tasks'] },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', marketing:'home', 'marketing/factory':'home', 'marketing/smm':'home', 'marketing/video':'home', 'marketing/studio':'home', 'marketing/plan':'home', more:'home' };
+const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/video':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest|wa|wa-link|wa-unlink))$/;
 function focusSel(el) {
