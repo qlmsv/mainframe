@@ -8,8 +8,13 @@
 // name: the project in the mainframe; nick: what Kai calls the agent; role and job: the line under the name
 // (Kai 28.11.2026: «всем агентам нужны имена, а подзаголовок должен показывать, за что ответственен»).
 const TEAM = {
+  // Kai 05.12.2026: marketing rebuilt from zero; it brings people up to a lead, sales take them on to the payment.
+  marketing: [
+    { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'запись недели: рилсы и посты до заявки' },
+    { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Instagram, включается по твоему слову' },
+  ],
   crm: [
-    { name:'Входящие', nick:'Макс', role:'Продажник', job:'заявки и переписка с клиентами' },
+    { name:'Входящие', nick:'Макс', role:'Продажник', job:'от заявки до оплаты: созвоны и дожим' },
     { name:'Задачи', nick:'Аня', role:'Секретарь', job:'дела, календарь и 3 главных дела утром' },
     { name:'Ева', nick:'Ева', role:'Бот Everyday Agent', job:'отвечает клиентам бизнеса' },
   ],
@@ -532,7 +537,7 @@ const teamRow = (place) => teamStrip(() => (ROWS[place] ? teamOf('crm').filter((
 /* ================= Главная: карта команды ================= */
 // The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
 // Whoever works glows and work runs along the line from Некит to him; a question for Kai turns him amber.
-const DEPTS = [['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
+const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
 function teamMapHtml() {
   const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
   const deptOf = placeOfAgent;
