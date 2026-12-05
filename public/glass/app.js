@@ -890,8 +890,14 @@ const MKT = [
   ['marketing/crm', 'CRM-маркетинг', 'users', 'Работает с теми, кто уже оставил контакт или купил: довести до первой покупки, вернуть, предложить следующее'],
   ['marketing/analytics', 'Аналитика и маркетинговые операции', 'chart', 'Связывает рекламу, сайт и CRM: путь от первого касания до сделки и куда выгоднее вложить следующий рубль'],
 ];
+// Kai 6.12.2026 («Да»): every department works with its marketing skills (~/.claude/skills on the server, all projects see them).
+const MKT_SKILLS = {"marketing": ["marketing-plan", "marketing-council", "marketing-ideas", "marketing-loops"], "marketing/product": ["product-marketing", "customer-research", "competitor-profiling", "competitors", "offers", "pricing", "sales-enablement", "launch", "marketing-psychology"], "marketing/growth": ["ads", "ad-creative", "seo", "seo-agentic", "seo-audit", "seo-backlinks", "seo-bing", "seo-cluster", "seo-competitor-pages", "seo-content", "seo-content-brief", "seo-dataforseo", "seo-drift", "seo-flow", "seo-geo", "seo-google", "seo-hreflang", "seo-image-gen", "seo-images", "seo-local", "seo-maps", "seo-page", "seo-plan", "seo-posthog", "seo-programmatic", "seo-schema", "seo-sitemap", "seo-sxo", "seo-technical", "ai-seo", "link-building", "prospecting", "cold-email", "co-marketing", "influencer-marketing", "community-marketing", "events", "directory-submissions"], "marketing/content": ["content-strategy", "copywriting", "copy-editing", "ru-text", "social", "video", "image", "public-relations", "cro", "site-architecture", "lead-magnets", "free-tools"], "marketing/crm": ["emails", "sms", "onboarding", "churn-prevention", "referrals"], "marketing/analytics": ["analytics", "attribution", "conversion-tracking", "ab-testing", "revops"]};
 function renderMktDept(ic, line) {
-  return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
+  const sk = MKT_SKILLS[S.route] || [];
+  const seo = sk.filter((k) => k.startsWith('seo') && k !== 'seo-audit');
+  const shown = sk.filter((k) => !seo.includes(k));
+  const chips = `<div class="mkt-sk" aria-label="Скилы отдела">${shown.map((k) => `<span class="chip gl">${esc(k)}</span>`).join('')}${seo.length ? `<span class="chip gl">ещё ${seo.length} seo-скилов</span>` : ''}</div>`;
+  return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', `Скилы отдела: ${sk.length}. Отдел заработает, когда ты его утвердишь`, chips)}`;
 }
 function renderFinance() {
   const f = D.finance;
