@@ -885,36 +885,78 @@ function catsRub(f) {
 const pct = (p) => (p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`);
 // Маркетинг (6.12.2026): six departments from Kai's text. Each page is empty until he approves that department.
 const MKT = [
-  ['marketing', 'Руководитель маркетинга', 'target', 'Выбирает приоритеты, распределяет бюджет, договаривается с продажами и продуктом об общих целях'],
-  ['marketing/product', 'Продуктовый маркетинг', 'bulb', 'Изучает клиентов и конкурентов, формулирует позиционирование и офферы, готовит материалы для продаж и запусков'],
-  ['marketing/growth', 'Привлечение', 'megaphone', 'Приводит новых клиентов через рекламу, SEO, партнёрства, мероприятия. Смотрит, сколько заявок становятся покупателями'],
-  ['marketing/content', 'Контент и бренд', 'doc', 'Сайт, соцсети, кейсы, рассылки, дизайн и PR: чтобы предложение было понятным, а тебе доверяли'],
-  ['marketing/crm', 'CRM-маркетинг', 'users', 'Работает с теми, кто уже оставил контакт или купил: довести до первой покупки, вернуть, предложить следующее'],
-  ['marketing/analytics', 'Аналитика и маркетинговые операции', 'chart', 'Связывает рекламу, сайт и CRM: путь от первого касания до сделки и куда выгоднее вложить следующий рубль'],
+  ['marketing', 'Руководитель маркетинга', 'target', 'Выбирает приоритеты, распределяет бюджет и договаривается с продажами и продуктом об общих целях.'],
+  ['marketing/product', 'Продуктовый маркетинг', 'bulb', 'Изучает клиентов и конкурентов, формулирует позиционирование и офферы, готовит материалы для продаж и запуска новых продуктов.'],
+  ['marketing/growth', 'Привлечение', 'megaphone', 'Приводит новых клиентов через рекламу, SEO, партнёрства, мероприятия. Смотрит не только на цену заявки, но и на то, сколько заявок превращается в покупателей.'],
+  ['marketing/content', 'Контент и бренд', 'doc', 'Отвечают за сайт, соцсети, кейсы, рассылки, дизайн и PR. Делают так, чтобы предложение было понятным, а компании доверяли.'],
+  ['marketing/crm', 'CRM-маркетинг', 'users', 'Работает с теми, кто уже оставил контакт или купил: помогает довести до первой покупки, вернуть клиента или предложить ему следующий продукт.'],
+  ['marketing/analytics', 'Аналитика и маркетинговые операции', 'chart', 'Связывают рекламу, сайт и CRM, чтобы видеть путь от первого касания до сделки и понимать, куда выгоднее вложить следующий рубль.'],
 ];
 // Kai 6.12.2026 («Да»): every department works with its marketing skills (~/.claude/skills on the server, all projects see them).
 const MKT_SKILLS = {"marketing": ["marketing-plan", "marketing-council", "marketing-ideas", "marketing-loops"], "marketing/product": ["product-marketing", "customer-research", "competitor-profiling", "competitors", "offers", "pricing", "sales-enablement", "launch", "marketing-psychology"], "marketing/growth": ["ads", "ad-creative", "seo", "seo-agentic", "seo-audit", "seo-backlinks", "seo-bing", "seo-cluster", "seo-competitor-pages", "seo-content", "seo-content-brief", "seo-dataforseo", "seo-drift", "seo-flow", "seo-geo", "seo-google", "seo-hreflang", "seo-image-gen", "seo-images", "seo-local", "seo-maps", "seo-page", "seo-plan", "seo-posthog", "seo-programmatic", "seo-schema", "seo-sitemap", "seo-sxo", "seo-technical", "ai-seo", "link-building", "prospecting", "cold-email", "co-marketing", "influencer-marketing", "community-marketing", "events", "directory-submissions"], "marketing/content": ["content-strategy", "copywriting", "copy-editing", "ru-text", "social", "video", "image", "public-relations", "cro", "site-architecture", "lead-magnets", "free-tools"], "marketing/crm": ["emails", "sms", "onboarding", "churn-prevention", "referrals"], "marketing/analytics": ["analytics", "attribution", "conversion-tracking", "ab-testing", "revops"]};
-function renderMktDept(ic, line) {
-  const sk = MKT_SKILLS[S.route] || [];
-  const seo = sk.filter((k) => k.startsWith('seo') && k !== 'seo-audit');
-  const shown = sk.filter((k) => !seo.includes(k));
-  const chips = `<div class="mkt-sk" aria-label="Скилы отдела">${shown.map((k) => `<span class="chip gl">${esc(k)}</span>`).join('')}${seo.length ? `<span class="chip gl">ещё ${seo.length} seo-скилов</span>` : ''}</div>`;
-  if (S.route === 'marketing') return `${phPlace(line)}${mktHead(ic, sk, chips)}`;
-  if (S.route === 'marketing/crm') return `${phPlace(line)}${mktCrm(ic, chips)}`;
-  if (S.route === 'marketing/growth') return `${phPlace(line)}${mktGrowth(ic, chips)}`;
-  return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', `Скилы отдела: ${sk.length}. Отдел заработает, когда ты его утвердишь`, chips)}`;
+// Kai 6.12.2026 («мне не нравится что ты сделал со страницами», then «Да»): every department page is built the same
+// way from his text: the department and its job word for word, its agent, one main number, what it does now by
+// Глеб's plan, its skills. On top of every page, the cycle «Как это работает на практике» from the same text.
+const CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
+const HELD = ['offer', 'thinking', 'invoice', 'won', 'expensive'];
+const MKT_CYCLE = [
+  ['руководство ставит бизнес-цель', ['marketing']],
+  ['маркетинг выбирает аудиторию, оффер и каналы', ['marketing/product', 'marketing/growth']],
+  ['запускает кампании', ['marketing/growth', 'marketing/content']],
+  ['продажи сообщают, какие заявки дошли до сделок', ['marketing/crm', 'marketing/analytics'], 'Продажи'],
+  ['команда меняет оффер или перераспределяет бюджет', ['marketing', 'marketing/product']],
+];
+const mktName = (r) => (MKT.find(([x]) => x === r) || [])[1] || '';
+function mktCycle() {
+  return `<section class="mc" aria-label="Как это работает на практике"><div class="mc-h">Как это работает</div><ol class="mc-steps">${MKT_CYCLE.map(([what, rs, extra], i) => {
+    const me = rs.includes(S.route);
+    const who = [extra, ...rs.map(mktName)].filter(Boolean);
+    return `<li class="${me ? 'me' : ''}"><span class="mc-n num">${i + 1}</span><b>${esc(what)}</b><small>${who.map(esc).join(', ')}</small></li>`;
+  }).join('')}</ol><span class="mc-loop" aria-hidden="true">${I('refresh', 14)}по кругу</span></section>`;
 }
-// Руководитель маркетинга (Kai «ок», 6.12.2026): agent «Руководитель маркетинга» (Глеб). Kai talks to him in the chat;
-// after Kai's «да» he saves the plan as the memory note marketing-plan, and it shows here instead of «Пока пусто».
-function mktHead(ic, sk, chips) {
-  return need(['projects', 'memory'], () => {
-    const p = (D.projects || []).find((x) => sameName(x.name, 'Руководитель маркетинга'));
+// One number per department, as his text names its job. The period: from the plan's start, before it the last 30 days.
+function mktMetric(r, plan) {
+  const start = (() => { const m = (plan?.body || '').match(/Период:\s*(\d\d)\.(\d\d)\.(\d{4})/); return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime() : 0; })();
+  const from = start && Date.now() >= start ? start : Date.now() - 30 * 864e5;
+  const when = start && Date.now() >= start ? `с ${dShort(start)}, начало плана` : 'за 30 дней';
+  const all = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && toTs(c.created_at) >= from);
+  const n = all.length, won = all.filter((c) => c.stage === 'won').length, called = all.filter((c) => CALLED.includes(c.stage)).length;
+  const held = all.filter((c) => HELD.includes(c.stage)).length;
+  const goal = Number(((plan?.body || '').match(/Цель:\s*(\d+)\s+оплат/) || [])[1]) || null;
+  const content = all.filter((c) => ['ig', 'th', 'yt', 'li', 'tg'].includes(rvSrc(c.source)[0])).length;
+  const known = all.filter((c) => rvSrc(c.source)[0] !== 'oth').length;
+  const M = {
+    'marketing': ['Оплаты против цели', goal ? `${won} из ${goal}` : String(won), goal ? `цель плана Глеба, ${when}` : when],
+    'marketing/product': ['Созвон → оплата', `${won} из ${held}`, `сколько проведённых созвонов стали оплатой, ${when}`],
+    'marketing/growth': ['Заявки → покупатели', `${won} из ${n}`, `сколько новых заявок стали покупателями, ${when}`],
+    'marketing/content': ['Заявки с контента', String(content), `Instagram, Threads, YouTube, Telegram, ${when}`],
+    'marketing/crm': ['Довели до первой покупки', `${won} из ${n}`, `до созвона дошли ${called} из ${n}, ${when}`],
+    'marketing/analytics': ['Путь до сделки виден', `${known} из ${n}`, `у скольких заявок известен источник, ${when}`],
+  };
+  return M[r] || ['', '', ''];
+}
+const MKT_AGENT = { 'marketing':'Руководитель маркетинга', 'marketing/growth':'Привлечение', 'marketing/content':'Контент', 'marketing/crm':'CRM-маркетинг' };
+function renderMktDept(ic, line) {
+  const r = S.route, name = mktName(r);
+  const sk = MKT_SKILLS[r] || [];
+  const seo = sk.filter((k) => k.startsWith('seo') && k !== 'seo-audit');
+  const chips = `<div class="mkt-sk" aria-label="Скилы отдела">${sk.filter((k) => !seo.includes(k)).map((k) => `<span class="chip gl">${esc(k)}</span>`).join('')}${seo.length ? `<span class="chip gl">ещё ${seo.length} seo-скилов</span>` : ''}</div>`;
+  const head = `${ph(esc(name), esc(line))}${subnav()}${mktCycle()}`;
+  return head + need(['projects', 'crm', 'memory'], () => {
     const plan = (S.data.memory?.notes || []).find((n) => n.name === 'marketing-plan');
-    const talk = p ? btn(plan ? 'Обсудить с Глебом' : 'Написать Глебу', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '';
-    if (!plan) return emptyBox(ic, 'Плана пока нет', `Напиши Глебу «начнём»: он задаст 4 вопроса и соберёт план на твоё «да». Скилы отдела: ${sk.length}`, `${talk}${chips}`);
-    const v = parsePlan(plan.body);
-    if (!v.goal) return `<section class="panel mkt-plan"><div class="sec-h"><h2>${esc(plan.title || 'План маркетинга')}</h2><span class="right">${talk}</span></div><div class="mkt-plan-b">${esc(plan.body)}</div>${chips}</section>`;
-    return planHtml(v, talk, chips);
+    const v = plan ? parsePlan(plan.body) : null;
+    const p = MKT_AGENT[r] ? (D.projects || []).find((x) => sameName(x.name, MKT_AGENT[r])) : null;
+    const agent = p ? (() => { const g = empG(p, projIndex(p)); return `<div class="md-ag">${empAva(p, g, 42)}<div class="md-who"><b>${esc(empName(p))}</b><small>${esc(scrub(roleOf(p)))}</small></div>${btn(`Написать`, 'chat', `data-proj="${esc(p.id)}"`, true, true)}</div>`; })()
+      : `<div class="md-ag off"><span class="md-ava0">${I(ic, 18)}</span><div class="md-who"><b>Агент не запущен</b><small>Запустим, когда дойдёт очередь по плану</small></div></div>`;
+    const d = v?.depts.find((x) => MKT_ROUTE(x.name) === r);
+    const now = r === 'marketing' ? (v?.goal ? `Цель: ${v.goal}` : 'Плана пока нет: напиши Глебу «начнём»')
+      : d ? d.what : r === 'marketing/product' && v?.later ? v.later : 'В плане Глеба для отдела пока ничего нет';
+    const [ml, mv, ms] = mktMetric(r, plan);
+    const card = `<section class="md-card"><div class="md-l">${agent}<div class="md-now"><span>Сейчас по плану</span><p>${esc(now.charAt(0).toUpperCase() + now.slice(1))}</p></div></div>
+      <div class="md-m"><span>${esc(ml)}</span><b class="num">${esc(mv)}</b><small>${esc(ms)}</small></div></section>
+      <div class="mp-skills md-sk"><span>Скилы отдела</span>${chips}</div>`;
+    const planBlock = r === 'marketing' && v?.goal ? `<h2 class="md-sec">План маркетинга</h2>${planHtml(v, '', '')}` : '';
+    return card + planBlock;
   });
 }
 // The plan note is Глеб's text («Цель: …», «Расчёт: … → … → …», «Отделы первыми:» 1. 2. …). It is read into parts
@@ -942,7 +984,6 @@ function parsePlan(body) {
   return v;
 }
 const MKT_ROUTE = (name) => (MKT.find(([, t]) => sameName(t, name) || t.toLowerCase().startsWith(String(name).toLowerCase())) || [])[0] || '';
-const MKT_AGENT = { 'marketing/crm':'CRM-маркетинг', 'marketing/growth':'Привлечение' };
 function planHtml(v, talk, chips) {
   const [a, z] = (v.period.match(/(\d\d)\.(\d\d)\.(\d{4})/g) || []).map((d) => { const [dd, mm, yy] = d.split('.').map(Number); return new Date(yy, mm - 1, dd).getTime(); });
   const total = a && z ? Math.round((z - a) / 864e5) + 1 : 0, day = a ? Math.floor((Date.now() - a) / 864e5) + 1 : 0;
@@ -957,7 +998,7 @@ function planHtml(v, talk, chips) {
       <div class="mp-goal"><b class="num">${v.n ?? ''}</b><span>${v.n ? plural(v.n, 'оплата', 'оплаты', 'оплат') : ''}${v.money ? `<em>около ${esc(v.money)}</em>` : ''}</span></div>
       <p class="mp-gl">${esc(v.goal)}</p>
       ${total ? `<div class="mp-time"><div class="mp-tl"><span>${short(a)}</span><b>${when}</b><span>${short(z)}</span></div><div class="mp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${Math.max(0, Math.min(total, day))}" aria-label="Сколько дней плана прошло"><i style="width:${pct}%"></i></div></div>` : ''}
-      <div class="mp-acts">${talk}</div>
+      ${talk ? `<div class="mp-acts">${talk}</div>` : ''}
     </div>
     <div class="mp-hr">${funnel}${v.now ? `<p class="mp-now"><b>Сейчас:</b> ${esc(v.now)}</p>` : ''}</div>
   </section>`;
@@ -976,58 +1017,7 @@ function planHtml(v, talk, chips) {
   const rules = v.rules.length ? `<section class="panel mp-rules"><div class="p-h"><span class="p-ic">${I('refresh', 13)}</span><h2>Когда меняем план</h2></div><ul>${v.rules.map((x) => `<li><span class="mp-if">${esc(x.when)}</span>${x.then ? `<span class="mp-then">${I('arrowR', 13)}${esc(x.then)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
   const risk = v.risk ? `<div class="mp-risk" role="note">${I('alert', 15)}<span><b>Риск.</b> ${esc(v.risk)}</span></div>` : '';
   const ans = v.answers ? `<details class="mp-ans"><summary>Твои ответы Глебу</summary><p>${esc(v.answers)}</p></details>` : '';
-  return `${hero}<div class="mp-3">${budget}${time}${weekly}</div><div class="mp-2">${depts}<div class="mp-col">${rules}${risk}</div></div>${ans}<div class="mp-skills"><span>Скилы отдела</span>${chips}</div>`;
-}
-// CRM-маркетинг (Kai «да», 6.12.2026): Ника; the automation itself lives in personal/crm/booking.js.
-function mktCrm(ic, chips) {
-  return need(['projects'], () => {
-    const p = (D.projects || []).find((x) => sameName(x.name, 'CRM-маркетинг'));
-    if (!p) return emptyBox(ic, 'Пока пусто', 'Отдел заработает, когда ты его утвердишь', chips);
-    const works = ['Первое сообщение от твоего имени и 2 окна для созвона', 'Время созвона ты подтверждаешь кнопкой, созвон встаёт в календарь', 'Напоминание клиенту за день и за час до созвона', 'Молчит сутки: ещё одно сообщение ему и тебе карточка «позвони в WhatsApp»', 'Молчит ещё 2 дня: этап «Не ответили»'];
-    return `<section class="panel mp-crm"><div class="p-h"><span class="p-ic">${I('users', 13)}</span><h2>Цель: от заявки до созвона доходит каждый второй</h2><span class="right">${btn('Написать Нике', 'chat', `data-proj="${esc(p.id)}"`, true, true)}</span></div>
-      <p class="mp-note">Сейчас доходит 1 из 10. После созвона клиента ведёт Макс в Продажах.</p>
-      <ul class="mp-ul mp-works">${works.map((w) => `<li>${I('check', 14)}<span>${esc(w)}</span></li>`).join('')}</ul>
-      <div class="mp-skills"><span>Скилы отдела</span>${chips}</div></section>`;
-  });
-}
-// Привлечение (Kai «Да», 6.12.2026): Тимур. Leads by source from the CRM; the ad spend from the note ads-spend that
-// Тимур saves every Monday. A call from ads dearer than $15 is the plan's signal to switch the ad off.
-const CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
-function mktGrowth(ic, chips) {
-  return need(['projects', 'crm', 'memory'], () => {
-    const p = (D.projects || []).find((x) => sameName(x.name, 'Привлечение'));
-    const notes = S.data.memory?.notes || [], plan = notes.find((n) => n.name === 'marketing-plan'), spendN = notes.find((n) => n.name === 'ads-spend');
-    const pm = (plan?.body || '').match(/Период:\s*(\d\d)\.(\d\d)\.(\d{4})/), start = pm ? new Date(Number(pm[3]), Number(pm[2]) - 1, Number(pm[1])).getTime() : 0;
-    const started = start && Date.now() >= start, from = started ? start : Date.now() - 30 * 864e5;
-    const period = started ? `с ${dShort(start)}, начало плана` : `за 30 дней, план стартует ${start ? dShort(start) : 'скоро'}`;
-    const all = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && toTs(c.created_at) >= from);
-    const groups = new Map();
-    for (const c of all) {
-      const [k, name, color] = rvSrc(c.source);
-      const g = groups.get(k) || { name, color, n: 0, call: 0, won: 0 };
-      g.n++; if (CALLED.includes(c.stage)) g.call++; if (c.stage === 'won') g.won++;
-      groups.set(k, g);
-    }
-    const rows = [...groups.values()].sort((a, b) => b.n - a.n);
-    const tot = rows.reduce((t, g) => ({ n: t.n + g.n, call: t.call + g.call, won: t.won + g.won }), { n: 0, call: 0, won: 0 });
-    const ads = groups.get('meta') || { n: 0, call: 0, won: 0 };
-    const sm = (spendN?.description || '').match(/\$\s?(\d+(?:[.,]\d+)?)/), spend = sm ? Number(sm[1].replace(',', '.')) : null;
-    const per = (n) => (spend != null && n ? `$${(spend / n).toFixed(spend / n < 10 ? 1 : 0)}` : '—');
-    const callPrice = spend != null && ads.call ? spend / ads.call : null;
-    const tile = (label, v, sub, cls = '') => `<div class="mg-t ${cls}"><span>${label}</span><b class="num">${v}</b><small>${sub}</small></div>`;
-    const spendSub = spend != null ? esc((spendN.description.match(/\(([^)]+)\)/) || [])[1] || 'с начала плана') : 'Тимур пишет по понедельникам';
-    const tiles = `<div class="mg-tiles">${tile('Заявки', tot.n, 'цель плана: 60')}${tile('Дошли до созвона', tot.call, tot.n ? `${Math.round((tot.call / tot.n) * 100)}% заявок, цель 50%` : 'цель: каждый второй')}${tile('Оплаты', tot.won, 'цель плана: 10')}${tile('Расход на рекламу', spend != null ? `$${spend}` : '—', spendSub)}${tile('Цена заявки с рекламы', per(ads.n), `${ads.n} ${plural(ads.n, 'заявка', 'заявки', 'заявок')} с рекламы`)}${tile('Цена созвона с рекламы', callPrice != null ? `$${callPrice.toFixed(0)}` : '—', 'дороже $15: меняем объявление', callPrice != null && callPrice > 15 ? 'bad' : callPrice != null ? 'ok' : '')}</div>`;
-    const max = Math.max(1, ...rows.map((g) => g.n));
-    const table = rows.length ? `<div class="mg-src" role="table" aria-label="Заявки по источникам"><div class="mg-r mg-h" role="row"><span role="columnheader">Откуда</span><span role="columnheader">Заявки</span><span role="columnheader">Созвон</span><span role="columnheader">Оплата</span></div>${rows.map((g) => `<div class="mg-r" role="row"><span role="cell" class="mg-nm"><i style="background:${g.color}"></i>${esc(g.name)}</span><span role="cell" class="mg-bar"><i style="width:${(g.n / max) * 100}%;background:${g.color}"></i><b class="num">${g.n}</b></span><span role="cell" class="num">${g.call}</span><span role="cell" class="num">${g.won}</span></div>`).join('')}</div>` : emptyBox('chart', 'Заявок пока нет', period);
-    const talk = p ? btn('Написать Тимуру', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '';
-    const adCard = (tag, usd, hook, why) => `<div class="mg-ad"><div class="mg-ah"><span class="chip gl">${tag}</span><b class="num">$${usd}</b><span class="mg-mo">в месяц</span></div><p class="mg-hook">«${esc(hook)}»</p><small>${esc(why)}</small></div>`;
-    const li = (t) => `<li>${I('check', 14)}<span>${esc(t)}</span></li>`;
-    return `<section class="panel mg-top"><div class="p-h"><span class="p-ic">${I('megaphone', 13)}</span><div><h2>Новые заявки на бесплатный созвон</h2><div class="sub">${esc(period)}</div></div><span class="right">${talk}</span></div>${tiles}</section>
-      <div class="mp-2"><section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 13)}</span><h2>Откуда пришли</h2></div>${table}</section>
-      <div class="mp-col"><section class="panel"><div class="p-h"><span class="p-ic">${I('target', 13)}</span><h2>Реклама в Instagram</h2></div><div class="mg-ads">${adCard('основное', 80, 'Внедряю ИИ в ваш бизнес, чтобы сократить расходы и рутину', 'посыл из плана')}${adCard('тест', 20, 'У вас кафе, салон или магазин?', 'такой посыл дал лучший CTR, 7,7%')}</div><p class="mp-note">Объявления создаются на паузе. Включаются и тратят деньги только после твоего «да» с суммой.</p></section>
-      <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 13)}</span><h2>Личные контакты</h2></div><ul class="mp-ul mp-works">${li('Тимур собирает до 20 человек: бизнесы в Нячанге, кто раньше спрашивал сам, знакомые')}${li('Каждому готовое короткое сообщение от твоего имени')}${li('Отправляешь ты или он, после твоего «да» по каждому')}</ul></section></div></div>
-      <div class="mp-skills"><span>Скилы отдела</span>${chips}</div>`;
-  });
+  return `${hero}<div class="mp-3">${budget}${time}${weekly}</div><div class="mp-2">${depts}<div class="mp-col">${rules}${risk}</div></div>${ans}${chips ? `<div class="mp-skills"><span>Скилы отдела</span>${chips}</div>` : ''}`;
 }
 function renderFinance() {
   const f = D.finance;
@@ -2174,7 +2164,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs: r === 'marketing' ? [...TEAMK, 'memory'] : r === 'marketing/growth' ? [...TEAMK, 'crm', 'memory'] : [...TEAMK] }])),
+  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs:[...TEAMK, 'crm', 'memory'] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
