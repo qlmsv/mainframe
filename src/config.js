@@ -145,6 +145,9 @@ config.ownerSites = env('OWNER_SITES');
 config.keepAsk = (() => { const v = env('KEEP_ASK_RE', ''); try { return v ? new RegExp(v, 'iu') : null; } catch { return null; } })();
 // An answer that ends asking for a «да» the owner gave in advance goes on by itself (AUTO_CONTINUE=0: off).
 config.autoContinue = env('AUTO_CONTINUE', '1') !== '0';
+// Agents whose questions are real questions to the owner, never answered for him (Kai 6.12.2026: Глеб asks for the
+// marketing goal and budget). Comma-separated project names.
+config.autoContinueSkip = env('AUTO_CONTINUE_SKIP', 'Руководитель маркетинга').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 // The first answer waits this long while background work goes on (at least 3 s).
 config.earlyAnswerMs = (() => { const v = Number(env('EARLY_ANSWER_SEC', '60')); return Math.max(3, Number.isFinite(v) ? v : 60) * 1000; })();
 // Work log («что сделано»): its tail goes in front of requests; WORK_LOG_AUTO=0 stops filling it from run results.

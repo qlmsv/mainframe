@@ -434,6 +434,11 @@ async function execute(runId, { fork = false } = {}) {
   const prev = get("SELECT prompt, result FROM runs WHERE project_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1", project.id, runId);
   const guard = { consent: consentOf({ prompt: r.prompt, origin: r.origin, prevResult: prev?.result || '' }), testsPassed: false, warnings: [], origin: r.origin, sysOk: sysConsent({ prompt: r.prompt, origin: r.origin }) };
   const options = baseOptions({ cwd: project.cwd, abortController, runId, tools, guard });
+  // Kai 6.12.2026: the agent's own description («Что ИИ знает о своей работе» in the pult) goes with every run,
+  // so an agent Kai writes to in the pult chat works as that agent, not as a general helper. Before, only the
+  // dispatcher saw it. Kai writes these descriptions himself, so they win over the general rules above.
+  const role = String(project.description || '').trim();
+  if (role) options.systemPrompt.append += `\n\nТы агент «${project.name}» в команде владельца. Твоя роль и правила (описание агента, его задаёт владелец; если оно расходится с общими правилами выше, следуй ему):\n${role}`;
   if (pick.model) options.model = pick.model;
   run('UPDATE runs SET model = ? WHERE id = ?', options.model || null, runId);
   addEvent(runId, 'system', `Модель: ${modelName(options.model)} (${pick.why}) · инструменты: ${tools.why}`);
@@ -619,6 +624,7 @@ async function execute(runId, { fork = false } = {}) {
   // DEPLOY_ASK_RE releases and unrequested posts still wait (guards.js asksNeedlessly). The continuation
   // runs as 'system': not the owner's own words, so it cannot release a DEPLOY_ASK_RE product.
   const autoGo = status === 'done' && !fork && ['bot', 'ui', 'system'].includes(r.origin) && config.autoContinue
+    && !config.autoContinueSkip.includes(String(project.name || '').trim().toLowerCase())
     && !String(r.prompt).startsWith(AUTO_GO) && !(config.deployAsk && config.deployAsk.test(String(project.cwd || '')))
     && asksNeedlessly(result);
   if (autoGo) {
