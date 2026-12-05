@@ -962,14 +962,6 @@ function renderAI() {
   ${schedPanel()}`;
 }
 
-/* ================= Проекты ================= */
-// Projects are long work with its own folder and history (VERDEECT, the mainframe's code).
-function renderProjects() {
-  const ps = (D.projects || []).filter((p) => isProject(p) && !isArchived(p)).sort((a, b) => lastAt(b) - lastAt(a));
-  return `${phPlace(D.projects ? `${ps.length} ${plural(ps.length, 'проект', 'проекта', 'проектов')} · у каждого своя папка и история` : 'Проекты', btn('Новый проект', 'plus', 'data-member-new="project"', true))}
-  ${need(['projects'], () => (ps.length ? `<div class="mlist">${ps.map(memberRow).join('')}</div>` : emptyBox('briefcase', 'Проектов нет', 'Создай проект: у него будет своя папка и свой чат')) + archiveList('project'), skRows(3, 64))}`;
-}
-
 /* ================= Память ================= */
 function renderMemory() {
   const m = D.memory, notes = (m?.notes || []).filter((n) => !n.replaced_by), types = m?.types || {};
@@ -1350,6 +1342,7 @@ function renderSystem() {
   const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
   return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
   ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
+  ${appPanels()}
   <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
@@ -1391,7 +1384,7 @@ async function pushStatus() {
     PWA.st = { ...(await api(`/api/push/status?endpoint=${encodeURIComponent(sub?.endpoint || '')}`)), local: Boolean(sub) };
     PWA.err = '';
   } catch (e) { if (!(e instanceof AuthError)) PWA.err = e.message; }
-  if (S.route === 'app') render({ calm:true });
+  if (S.route === 'system') render({ calm:true });
 }
 // Called straight from the click: Safari allows the permission prompt only inside a user gesture.
 async function pushOn() {
@@ -1426,8 +1419,8 @@ async function installApp() {
   try { p.prompt(); const r = await p.userChoice; if (r?.outcome !== 'accepted') toast('Установку можно сделать позже'); } catch { toast('Не получилось открыть установку', true); }
   render({ calm:true });
 }
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); PWA.prompt = e; if (S.route === 'app') render({ calm:true }); });
-window.addEventListener('appinstalled', () => { PWA.prompt = null; toast('Пульт установлен'); if (S.route === 'app') render({ calm:true }); });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); PWA.prompt = e; if (S.route === 'system') render({ calm:true }); });
+window.addEventListener('appinstalled', () => { PWA.prompt = null; toast('Пульт установлен'); if (S.route === 'system') render({ calm:true }); });
 // A tap on a notification while the pult is open moves this window to the right place.
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.nav) { window.focus(); go(e.data.nav); } });
 
@@ -1464,9 +1457,9 @@ function devList() {
   if (!list.length) return '';
   return `<div class="ps-devs"><div class="ps-dh">Устройства с уведомлениями</div>${list.map((d) => `<div class="lrow"><span class="p-ic" style="width:28px;height:28px">${I(/iPhone|Android|iPad/.test(d.device) ? 'phone' : 'grid', 13)}</span><span class="grow"><b>${txt(d.device)}${d.me ? ' · это устройство' : ''}</b><small>с ${dayWord(d.at)}</small></span>${d.me ? '' : `<button class="btn sm" type="button" data-push-rm="${esc(d.id)}">Убрать</button>`}</div>`).join('')}</div>`;
 }
-function renderApp() {
-  return `${ph('Приложение и уведомления', 'Пульт ставится на компьютер и телефон как отдельная программа и сам сообщает о важном')}
-  <div class="ps-grid">
+// Install and notifications live in «Система» since 5.12.2026 (the separate menu item is gone).
+function appPanels() {
+  return `<div class="ps-grid gap">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('download', 12)}</span><div><h2>Установить пульт</h2><div class="sub">${inTG ? 'Открыт внутри Telegram' : standalone() ? 'Уже стоит' : 'На это устройство'}</div></div></div>${installBlock()}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('bell', 12)}</span><div><h2>Уведомления</h2><div class="sub">${PWA.st?.on && PWA.st?.local ? 'Включены на этом устройстве' : 'Пуш на этот экран'}</div></div></div>${pushBlock()}</section>
   </div>`;
@@ -2014,16 +2007,15 @@ const PLACES = {
   inbox:{ t:'Входящие', ic:'inbox' },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
-  team:{ t:'Команда', ic:'ai', subs:[['team', 'Сотрудники'], ['team/projects', 'Проекты']] },
+  team:{ t:'Команда', ic:'ai' },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
-  app:{ t:'Приложение и уведомления', ic:'download' },
 };
 // Kai's order (4.12.2026): Главная, Входящие, Продажи, Команда, Деньги. «Дела» removed for good 5.12.2026.
 const MAIN = ['home', 'inbox', 'crm', 'team', 'finance'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
 const MAIN_PHONE = ['home', 'inbox', 'crm', 'team'];
-const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['app', 'Приложение и уведомления', 'download']];
+const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings']];
 const MORE_PHONE = [['finance', 'Деньги', 'finance'], ...MENU];
 const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
@@ -2034,13 +2026,11 @@ const ROUTES = {
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
-  system:{ t:'Система', r:renderSystem, needs:['state', 'log'] },
+  system:{ t:'Система', r:renderSystem, needs:['state', 'log'], after:() => pushStatus() },
   team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state', 'tasks'] },
-  'team/projects':{ t:'Проекты', r:renderProjects, needs:['projects', 'home', 'worklog', 'state'] },
-  app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team/projects', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', marketing:'home', 'marketing/factory':'home', 'marketing/smm':'home', 'marketing/video':'home', 'marketing/studio':'home', 'marketing/plan':'home', more:'home' };
+const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', marketing:'home', 'marketing/factory':'home', 'marketing/smm':'home', 'marketing/video':'home', 'marketing/studio':'home', 'marketing/plan':'home', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest|wa|wa-link|wa-unlink))$/;
 function focusSel(el) {
@@ -2333,14 +2323,14 @@ function setEye(on, rerender = true) {
   if (rerender) { render({ calm:true }); renderDrawer(); }
 }
 function buildNav() {
-  $('#tabs').innerHTML = `${MAIN.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}<button class="tab tab-more" type="button" data-menu="tabs" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Ещё: память, система, приложение" title="Ещё">${I('dots', 18)}</button>`;
+  $('#tabs').innerHTML = `${MAIN.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}<button class="tab tab-more" type="button" data-menu="tabs" aria-haspopup="true" aria-expanded="false" aria-controls="menu" aria-label="Ещё: память, система" title="Ещё">${I('dots', 18)}</button>`;
   $('#tabbar').innerHTML = `${MAIN_PHONE.map((k) => `<button class="tb" type="button" data-nav="${goOf(k)}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="false" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
   $('#bell').innerHTML = I('bell', 17);
   $('#inbBtn').innerHTML = I('inbox', 18);
   const u = $('#user');
   u.removeAttribute('data-nav'); u.dataset.menu = 'top';
   u.setAttribute('aria-haspopup', 'true'); u.setAttribute('aria-expanded', 'false'); u.setAttribute('aria-controls', 'menu');
-  u.setAttribute('aria-label', 'Меню: память, система, приложение');
+  u.setAttribute('aria-label', 'Меню: память, система');
   const m = document.createElement('nav');
   m.id = 'menu'; m.className = 'menu'; m.setAttribute('aria-label', 'Ещё'); m.hidden = true;
   $('#win').appendChild(m);

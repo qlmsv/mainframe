@@ -58,9 +58,9 @@ test('refused widget → a message with one «Открыть» Mini App button, 
   assert.equal(rows[0][0].web_app.url, 'https://mf.example.test/w/today');
   assert.match(rows[0][0].text, /Открыть/);
   api.log.length = 0;
-  await w.sendWidget(777, 'todo');
+  await w.sendWidget(777, 'money');
   assert.ok(!api.log.some((x) => x[0] === 'sendWidget'), 'known refusal: straight to the Mini App');
-  assert.equal(api.log[0][3].reply_markup.inline_keyboard[0][0].web_app.url, 'https://mf.example.test/w/todo');
+  assert.equal(api.log[0][3].reply_markup.inline_keyboard[0][0].web_app.url, 'https://mf.example.test/w/money');
 });
 
 test('in a group topic: a card without web_app, a t.me link to the private chat', async () => {
@@ -101,15 +101,9 @@ test('daily probe: refused stays quiet; allowed deletes the test, switches on, t
   assert.ok(api.log.some((x) => x[0] === 'sendWidget'), 'allowed: real widget');
 });
 
-test('Mini App requests: data and the «done» action of the task list', async () => {
-  const { addTodo, getTodo } = await import('../src/todos.js');
-  const t = addTodo({ title: 'Проверить мини-приложение', status: 'week' });
-  assert.ok(JSON.parse(await w.miniQuery('todo')).t.some((x) => x[0] === t.id));
-  await w.miniQuery(`todo:today.${t.id}`);
-  assert.equal(getTodo(t.id).status, 'today');
-  await w.miniQuery(`todo:done.${t.id}`);
-  assert.equal(getTodo(t.id).status, 'done');
+test('Mini App requests: unknown kinds are refused (the task list is gone)', async () => {
   await assert.rejects(() => w.miniQuery('nope'));
+  await assert.rejects(() => w.miniQuery('todo'));
 });
 
 after(() => setTimeout(() => process.exit(0), 100).unref());

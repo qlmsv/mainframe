@@ -2,7 +2,6 @@
 // buttons, copy buttons. Screens are edited in place; the reply keyboard opens them.
 import { InlineKeyboard, Keyboard } from 'grammy';
 import { quickButtons } from './quickbuttons.js';
-import { listTodos, todoCounts, todoLine, STATUSES } from './todos.js';
 import { config } from './config.js';
 import { all, get, run, db, kvGet, defaultProject } from './db.js';
 import { activeRuns, isPaused } from './agent.js';
@@ -88,7 +87,7 @@ export function tok(value) {
 export const untok = (key) => { const r = get('SELECT value FROM bot_tokens WHERE key = ?', key); return r ? JSON.parse(r.value) : undefined; };
 
 // ---------- reply keyboard (main menu) ----------
-export const MENU = { home: '🏠 Пульт', todos: '📋 Задачи', inbox: '📥 Входящие', today: '📅 Сегодня', sessions: '🧠 Сессии', more: '⚙️ Ещё' };
+export const MENU = { home: '🏠 Пульт', inbox: '📥 Входящие', today: '📅 Сегодня', sessions: '🧠 Сессии', more: '⚙️ Ещё' };
 export const menuFor = (text) => Object.entries(MENU).find(([, v]) => v === text)?.[0] || null;
 
 // Quick requests 2 in a row (src/quickbuttons.js), then the screens: Пульт, Входящие, Ещё
@@ -98,7 +97,7 @@ export function mainKeyboard(project) {
   quickButtons().forEach((b, i) => { kb.text(b.label); if (i % 2 === 1) kb.row(); });
   if (quickButtons().length % 2 === 1) kb.row();
   return kb
-    .text(MENU.home).text(MENU.todos).text(MENU.inbox).text(MENU.more)
+    .text(MENU.home).text(MENU.inbox).text(MENU.more)
     // Not persistent: on a phone two rows of buttons took a third of the screen. The ▦ button
     // in the input field opens it, and it hides again after a tap.
     .resized().oneTime()
@@ -140,11 +139,9 @@ export function homeScreen() {
     .text(`📥 Входящие${waiting ? ` · ${waiting}` : ''}`, 'n:inbox').primary();
   open('☀️ Сегодня', 'today'); kb.row()
     .text('🧠 Сессии', 'n:sess').row();
-  if (mini && miniUrl('todo')) kb.webApp(`📋 Задачи${todoCounts().today ? ` · ${todoCounts().today}` : ''}`, miniUrl('todo'));
-  else kb.text(`📋 Задачи${todoCounts().today ? ` · ${todoCounts().today}` : ''}`, 'n:tasks');
   kb.text('⚙️ Система', 'n:sys');
   // Widgets, two per row.
-  widgetKinds().filter((w) => w.menu && w.kind !== 'todo').forEach((w, i) => { if (i % 2 === 0) kb.row(); open(w.menu, w.kind); });
+  widgetKinds().filter((w) => w.menu).forEach((w, i) => { if (i % 2 === 0) kb.row(); open(w.menu, w.kind); });
   if (appUrl()) kb.row().webApp('📱 Открыть пульт', appUrl());
   return { text: lines.join('\n'), kb };
 }
@@ -276,7 +273,6 @@ export async function screen(name, arg) {
     case 'inbox': return inboxScreen();
     case 'today': return todayScreen();
     case 'sess': return sessionsScreen();
-    case 'tasks': return todosScreen();
     case 'sched': return scheduleScreen();
     case 'sys': return systemScreen();
     case 'proj': return projectScreen(Number(arg));

@@ -4,7 +4,6 @@
 // answered by answerWidgetQuery (≤1024 bytes). Every widget also gets a text caption for old apps.
 import net from 'node:net';
 import { LOCAL_OFFSET, config } from './config.js';
-import { topTodos, listTodos, doneTodo, updateTodo, todoCounts } from './todos.js';
 import { all, get, kvGet, kvSet, addLog } from './db.js';
 import { financeSummary, rates } from './finance.js';
 import { agenda } from './apple.js';
@@ -190,9 +189,6 @@ export async function todayData() {
     ev = evs.slice(0, 4).map((e) => [e.time || 'весь день', cut(e.title, 30)]);
     rm = a.reminders.slice(0, 4).map((r) => cut(r.title, 34));
   } catch { /* the Mac is off: no calendar */ }
-  // «Дела»: the owner's tasks for today (src/todos.js) first, then reminders from the Mac.
-  const td = topTodos(6);
-  rm = [...td.map((t) => cut(t.title, 34)), ...rm].slice(0, 6);
   const wi = get("SELECT COUNT(*) n FROM inbox WHERE status IN ('new','routed')").n;
   const wn = waitingRows().slice(0, 3).map((r) => cut(r.name || r.username || 'кто-то', 18) + ': ' + cut(String(r.text || '').replace(/\s+/g, ' '), 26));
   const x = modules.map((m) => { try { return m.dayLine?.() || null; } catch { return null; } }).filter(Boolean).map((t) => cut(t, 60));
@@ -233,25 +229,11 @@ function spin(){const t=D.t||[];if(!t.length)return;const n=t.length,s=360/n;con
 requestAnimationFrame(()=>{document.getElementById('wh').style.transform='rotate('+A+'deg)'});setTimeout(()=>{P=k;draw();W.HapticFeedback&&W.HapticFeedback.notificationOccurred('success')},3100)}`, 'spin', 600);
 
 export async function spinData() {
-  // Today's tasks first, then the rest of the open ones, reminders, people waiting for an answer.
-  const t = topTodos(8).map((x) => cut(x.title, 26));
-  for (const x of listTodos()) if (t.length < 6 && x.status !== 'waiting' && !t.includes(cut(x.title, 26))) t.push(cut(x.title, 26));
+  // Reminders from the Mac, then people waiting for an answer.
+  const t = [];
   try { (await agenda()).reminders.slice(0, 6).forEach((r) => t.push(cut(r.title, 26))); } catch { /* no Mac */ }
   for (const r of waitingRows()) if (t.length < 8) t.push(cut(`Ответить: ${r.name || r.username || 'кто-то'}`, 26));
   return fit({ t: t.slice(0, 8) });
-}
-
-// ---------- 9. «Задачи»: the owner's open tasks, «готово» in one tap ----------
-const TODO = page('', `const SPK=${JSON.stringify(SPARK(36, 'sq'))};const IC={today:'☀️',week:'📆',waiting:'⏳',inbox:'📥'};
-function render(d){const w=document.getElementById('w');const t=d.t||[];w.innerHTML='<div class="row">'+SPK.replace('class="spk"','class="spk '+(t.length?'working':'done')+'"')+'<div class="sp"><div class="b">Задачи</div><div class="m">сегодня '+(d.c?d.c[0]:0)+' · неделя '+(d.c?d.c[1]:0)+' · ждут '+(d.c?d.c[2]:0)+'</div></div><button class="btn" onclick="pull()">↻</button></div>'
-+(t.length?t.map(x=>'<div class="row l fade" id="t'+x[0]+'"><button class="btn" style="padding:4px 8px" onclick="done('+x[0]+',this)">✓</button><span class="sp nw">'+(IC[x[2]]||'')+' '+x[1]+'</span>'+(x[3]?'<span class="m">'+x[3]+'</span>':'')+(x[2]!=='today'?'<button class="btn" style="padding:4px 8px" onclick="today('+x[0]+',this)">→☀️</button>':'')+'</div>').join(''):'<div class="m" style="margin-top:8px">Открытых задач нет 🌿</div>')}
-function act(a,b){b.disabled=true;W.request('todo:'+a).then(r=>{if(r&&r.result){D=JSON.parse(r.result);draw()}W.HapticFeedback&&W.HapticFeedback.notificationOccurred('success')},()=>{b.disabled=false})}
-function done(id,b){const r=document.getElementById('t'+id);if(r)r.style.opacity=.35;act('done.'+id,b)}function today(id,b){act('today.'+id,b)}`, 'todo', 60);
-
-export async function todoData() {
-  const c = todoCounts();
-  const day = (due) => (due ? new Date(due.length <= 10 ? `${due}T12:00` : due).toLocaleDateString('ru', { day: 'numeric', month: 'short' }) : '');
-  return fit({ c: [c.today, c.week, c.waiting, c.inbox], t: listTodos().slice(0, 10).map((x) => [x.id, cut(x.title, 34), x.status, day(x.due)]) });
 }
 
 // ---------- cards: the same widgets as ordinary messages, for apps or bots without HTML widgets ----------
@@ -262,7 +244,6 @@ const CARDS = {
   work: (d) => [`${(d.r || []).length ? '⚡' : '😴'} <b>${NAME} ${d.st ? 'на паузе' : (d.r || []).length ? 'работает' : 'отдыхает'}</b> · ${e(d.tm)}`,
     `Сейчас ${(d.r || []).length} · ждут тебя ${d.i || 0} · сделано ${d.d || 0}${d.q ? ` · в очереди ${d.q}` : ''}`, ...(d.r || []).map((r) => `${r[2] ? '⏰' : '⚙️'} ${e(r[0])} · ${r[1]} мин`)].join('\n'),
   money: (d) => [`💳 <b>Всего: ${e(d.tot)}</b>`, `Траты: сегодня ${e(d.td)} · 7 дней ${e(d.wk)} · месяц ${e(d.mo)}`, ...(d.c || []).map((c) => `• ${e(c[0])}: ${e(c[2])}`)].join('\n'),
-  todo: (d) => ((d.t || []).length ? [`📋 <b>Задачи</b> · сегодня ${(d.c || [])[0] || 0} · неделя ${(d.c || [])[1] || 0}`, ...(d.t || []).map((x) => `• ${e(x[1])}${x[3] ? ` · ${e(x[3])}` : ''}`)].join('\n') : '📋 Открытых задач нет'),
   spin: (d) => ((d.t || []).length ? [`🎡 <b>Что сделать первым?</b>`, ...(d.t || []).map((x, i) => `${i === d.p ? '👉 <b>' : ''}${i + 1}. ${e(x)}${i === d.p ? '</b>' : ''}`)].join('\n') : '🎡 На сегодня дел нет. Отдыхай!'),
 };
 CARDS.day = CARDS.today; CARDS.board = CARDS.work;
@@ -275,15 +256,13 @@ const KINDS = {
   work: { html: WORK, data: workData, caption: `⚡ ${NAME} в работе`, description: `В работе: что делает ${NAME}, кнопка «Стоп»`, menu: '⚡ В работе', actions: { stop: () => stopAll() } },
   money: { html: MONEY, data: moneyData, caption: '💳 Деньги', description: 'Деньги: остатки и траты', menu: '💳 Деньги' },
   spin: { html: SPIN, data: spinData, caption: '🎡 Что сделать первым', description: 'Рулетка: что сделать первым', menu: '🎡 Рулетка' },
-  todo: { html: TODO, data: todoData, caption: '📋 Задачи', description: 'Задачи: сегодня, неделя, ждут ответа', menu: '📋 Задачи',
-    actions: { done: (id) => doneTodo(Number(id)), today: (id) => updateTodo(Number(id), { status: 'today' }) } },
   // Old names, kept for the commands people already know.
   day: { html: TODAY, data: todayData, caption: '☀️ Сегодня', hidden: true },
   board: { html: WORK, data: workData, caption: `⚡ ${NAME} в работе`, hidden: true, actions: { stop: () => stopAll() } },
 };
 
-export const _html = { DAY, MONEY, BOARD, TODAY, WORK, SPIN, TODO };
-export const _data = { todayData, workData, spinData, moneyData, todoData };
+export const _html = { DAY, MONEY, BOARD, TODAY, WORK, SPIN };
+export const _data = { todayData, workData, spinData, moneyData };
 // Built-in widgets plus the ones optional modules bring (/kind commands in the bot).
 const kinds = () => ({ ...KINDS, ...moduleWidgets() });
 export const widgetKinds = () => Object.entries(kinds()).map(([kind, k]) => ({ kind, description: k.description || k.caption, menu: k.menu || null, hidden: !!k.hidden }));
