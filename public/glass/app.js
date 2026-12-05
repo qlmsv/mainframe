@@ -292,7 +292,7 @@ const S = {
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments', thr:'/api/threads' };
+const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', studio:'/api/video/studio', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments', thr:'/api/threads' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
@@ -2045,7 +2045,7 @@ function videoRun(r) {
     ${files.length ? `<div class="vr-files">${files.map((f) => `<span class="chip gl">${I('film', 12)}${esc(f)}</span>`).join('')}</div>` : ''}</article>`;
 }
 // Video generation by API (Kai 4.12.2026): three models on OpenRouter, a monthly limit, the key pasted here and never shown back.
-const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['err', 'не вышло'] };
+const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['bad', 'не вышло'] };
 const vgUsd = (v) => `$${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2)}`;
 function vgenPanel() {
   return need(['vgen'], () => {
@@ -2054,7 +2054,7 @@ function vgenPanel() {
     const missing = ['openrouter'].filter((k) => !g.keys[k]);
     const ready = g.models.filter((m) => g.keys[m.provider]);
     const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
-    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
+    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(j.name || g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
     return `<section class="panel vg" aria-labelledby="vg-h">
       <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2>${hint('Платная генерация по API. Запускается из «Завода», готовое приходит в бот')}</div></div>
       <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
@@ -2384,26 +2384,154 @@ function facRecPrompt(c, link, about) {
   ].filter((x) => x !== '').join('\n');
 }
 /* ================= Маркетинг: Студия ================= */
-// higgsfree in the pult (Kai, 5.12.2026): images and video on the server's OpenRouter key, at /studio (mf-studio.service).
-// The studio is a page of its own in a frame that lives next to #page, not in it: a re-render of the section would
-// otherwise reload it and lose what is being made. render() shows it only on this tab.
+// The pult's own studio (Kai, 5.12.2026: «стилизуй под нашу, не их окно в нашем, а всё в нашем»): every video and
+// image model OpenRouter lists, the price before the button, the same monthly limit as the factory's clips
+// (personal/video). Finished files live on the server and open at /studio/media/ behind the pult sign-in.
+const stUI = () => (S.ui.studio ||= { kind:'video', vm:null, im:null, ar:'9:16', dur:null, res:null, audio:true, ref:null, show:'all' });
+// Clips made before the studio carry the factory's short model names.
+const ST_OLD = { wan:'Wan 3.0', heygen:'HeyGen Video 1', seedance:'Seedance 2.5' };
+const ST_SHORT = { '360p':360, '480p':480, '720p':720, '768p':768, '1080p':1080, '2K':1440, '4K':2160 };
+function stDims(res, ar) { const [a, b] = String(ar || '9:16').split(':').map(Number), sh = ST_SHORT[res] || 720, lg = Math.round((sh * Math.max(a, b)) / Math.min(a, b)); return a >= b ? [lg, sh] : [sh, lg]; }
+// The same reading of OpenRouter's price SKUs as the server (personal/video videoPrice).
+function stPrice(skus, { duration, resolution, aspect_ratio, audio }) {
+  const s0 = skus || {}, r = String(resolution || '').toLowerCase();
+  const pick = (bases) => { for (const b of bases) for (const k of [`${b}_${r}`, b]) if (s0[k] != null && Number.isFinite(Number(s0[k]))) return Number(s0[k]); return null; };
+  const ps = pick(audio ? ['duration_seconds_with_audio', 'duration_seconds'] : ['duration_seconds_without_audio', 'duration_seconds', 'duration_seconds_with_audio']);
+  if (ps != null) return ps * duration;
+  const c = pick(['cents_per_video_output_second', 'cents_per_second_output']);
+  if (c != null) return (c / 100) * duration;
+  const t = pick(audio ? ['video_tokens'] : ['video_tokens_without_audio', 'video_tokens']);
+  if (t != null) { const [w, h] = stDims(resolution, aspect_ratio); return ((w * h * duration * 24) / 1024) * t; }
+  return null;
+}
+function stModel(g, u) { const list = u.kind === 'video' ? g.video : g.image, id = u.kind === 'video' ? u.vm : u.im; return list.find((m) => m.id === id) || list[0]; }
+// The choices, fitted to what the model can do.
+function stOpts(m, u) {
+  const ar = m.ars.includes(u.ar) ? u.ar : m.ars.includes('9:16') ? '9:16' : m.ars[0];
+  const res = m.res?.length ? (m.res.includes(u.res) ? u.res : m.res.includes('720p') ? '720p' : m.res.includes('1K') ? '1K' : m.res[0]) : '';
+  const dur = u.kind === 'video' ? (m.durs.includes(u.dur) ? u.dur : m.durs.includes(5) ? 5 : m.durs[0]) : null;
+  return { ar, res, dur, audio: u.kind === 'video' && m.audio && u.audio !== false };
+}
+const stSel = (key, label, vals, cur, fmt = (v) => v) => `<label class="fld">${label}<select class="inp" data-st="${key}">${vals.map((v) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(fmt(v))}</option>`).join('')}</select></label>`;
+function stModelSel(list, cur) {
+  const top = list.slice(0, 12), rest = list.slice(12);
+  const opt = (m) => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.name)}</option>`;
+  return `<label class="fld st-mfld">Модель<select class="inp" data-st="model"><optgroup label="Главные">${top.map(opt).join('')}</optgroup>${rest.length ? `<optgroup label="Все остальные">${rest.map(opt).join('')}</optgroup>` : ''}</select></label>`;
+}
+function stCard(j) {
+  const [k, lab] = VG_ST[j.status] || ['', j.status];
+  const [w, h] = String(j.aspect_ratio || '9:16').split(':').map(Number);
+  const src = j.media ? `/studio/media/${encodeURIComponent(j.media)}` : '';
+  const media = j.status === 'completed' && src
+    ? (j.kind === 'image' ? `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(String(j.prompt).slice(0, 80))}" loading="lazy"></a>` : `<video src="${src}" controls playsinline preload="metadata"></video>`)
+    : j.status === 'failed' ? `<div class="st-state fail">${I('alert', 18)}<span>${esc(/402|balance|credit/i.test(j.error || '') ? 'на счёте OpenRouter нет денег' : String(j.error || 'не вышло').slice(0, 140))}</span></div>`
+      : `<div class="st-state"><span class="st-spin" aria-hidden="true"></span><span>${j.kind === 'image' ? 'рисуется' : 'снимается'}, начато ${when(j.created)}</span></div>`;
+  const price = j.status === 'completed' || j.status === 'failed' ? j.cost : j.est;
+  return `<article class="st-card">
+    <div class="st-media" style="aspect-ratio:${w || 9}/${h || 16}">${media}</div>
+    <div class="st-meta">
+      <span class="r1"><b class="clamp1">${esc(j.name || ST_OLD[j.model] || j.model)}</b>${stChip(k, lab)}</span>
+      <small class="clamp2">${esc(j.prompt)}</small>
+      <span class="st-row"><span class="muted num">${j.kind === 'image' ? 'картинка' : `${j.duration} с`} · ${vgUsd(price)}</span><span class="st-acts">
+        ${src && j.status === 'completed' ? `<a class="ibtn sm" href="${src}" download aria-label="Скачать" title="Скачать">${I('download', 14)}</a>` : ''}
+        <button class="ibtn sm" type="button" data-st-again="${esc(j.id)}" aria-label="Ещё раз с этим описанием" title="Ещё раз">${I('refresh', 14)}</button>
+        ${['completed', 'failed'].includes(j.status) ? `<button class="ibtn sm" type="button" data-st-del="${esc(j.id)}" aria-label="Удалить" title="Удалить">${I('x', 14)}</button>` : ''}
+      </span></span>
+    </div>
+  </article>`;
+}
 function renderStudio() {
-  // The place head and the sub-tab pills, without the team row: the studio needs the height.
-  return ph('Маркетинг', 'Студия: картинки и видео на Veo 3.1, Seedance, Wan 3.0, Nano Banana и других. Платишь OpenRouter за каждый запуск, ключ на сервере',
-    `<a class="btn" href="/studio/video" target="_blank" rel="noopener">На весь экран</a>`) + subnav();
+  const head = ph('Маркетинг', 'Студия: видео и картинки на любых моделях OpenRouter. Каждый запуск платный и идёт из лимита на месяц') + subnav();
+  return head + need(['studio'], () => {
+    const g = D.studio, u = stUI();
+    if (!g.key) return emptyBox('film', 'Нет ключа OpenRouter', 'Вставь ключ в «Маркетинг → Видео», и студия заработает');
+    if (!g.video.length) return emptyBox('alert', 'Каталог моделей не загрузился', esc(g.error || 'OpenRouter не ответил, обнови страницу через минуту'));
+    const m = stModel(g, u), o = stOpts(m, u), vid = u.kind === 'video';
+    const est = vid ? stPrice(m.skus, { duration: o.dur, resolution: o.res, aspect_ratio: o.ar, audio: o.audio }) : null;
+    const over = vid && est != null && (est > g.left || est > 5);
+    const pct = Math.min(100, Math.round(((g.spent + g.reserved) / g.limit) * 100));
+    const list = g.jobs.filter((j) => u.show === 'all' || (u.show === 'image' ? j.kind === 'image' : j.kind !== 'image'));
+    const showSeg = [['all', 'Все'], ['video', 'Видео'], ['image', 'Картинки']].map(([k, t]) => `<button type="button" data-st-show="${k}" aria-pressed="${u.show === k}">${t}</button>`).join('');
+    return `<div class="studio">
+      <section class="panel st-comp" aria-label="Новый запуск">
+        <div class="st-top">
+          <div class="seg" role="group" aria-label="Что делаем"><button type="button" data-st-kind="video" aria-pressed="${vid}">${I('film', 13)} Видео</button><button type="button" data-st-kind="image" aria-pressed="${!vid}">${I('camera', 13)} Картинка</button></div>
+          <div class="st-money"><span>Осталось <b class="num">${vgUsd(g.left)}</b> из ${vgUsd(g.limit)} за месяц</span><span class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></span></div>
+        </div>
+        <form class="st-form" data-form="studio" autocomplete="off">
+          <textarea class="inp st-prompt" name="prompt" data-keep="st-prompt" rows="3" placeholder="${vid ? 'Опиши кадр: кто в кадре, что происходит, как движется камера, свет, звук. На английском модели понимают точнее' : 'Опиши картинку: что на ней, стиль, свет, цвета, надписи'}"></textarea>
+          <div class="st-opts">
+            ${stModelSel(vid ? g.video : g.image, m.id)}
+            ${stSel('ar', 'Формат', m.ars, o.ar)}
+            ${vid ? stSel('dur', 'Длительность', m.durs, o.dur, (v) => `${v} с`) : ''}
+            ${o.res ? stSel('res', 'Качество', m.res, o.res) : ''}
+            ${vid && m.audio ? `<label class="st-check"><input type="checkbox" data-st="audio" ${o.audio ? 'checked' : ''}> Со звуком</label>` : ''}
+          </div>
+          <div class="st-go">
+            ${(vid ? m.frame : m.refs) ? (u.ref ? `<span class="pill-sm st-ref on">${I('camera', 13)}<span class="clamp1">${esc(u.ref.name)}</span><button type="button" data-st-unref aria-label="Убрать картинку">${I('x', 12)}</button></span>`
+              : `<label class="pill-sm st-ref">${I('plus', 13)}${vid ? 'Первый кадр' : 'Картинка-образец'}<input type="file" accept="image/*" data-st-ref hidden></label>`) : ''}
+            <span class="st-price ${over ? 'down' : ''}">${vid ? (est == null ? 'цена неизвестна' : `≈ <b class="num">${vgUsd(est)}</b>${est > 5 ? ', дороже $5 за ролик: сократи или возьми качество ниже' : est > g.left ? ', не хватает лимита' : ''}`) : 'картинка стоит центы, точная цена после'}</span>
+            <button class="btn pri" type="submit" ${over ? 'disabled' : ''}>${I('send', 14)}${vid ? 'Снять видео' : 'Нарисовать'}</button>
+          </div>
+        </form>
+      </section>
+      <section class="st-gal" aria-labelledby="st-gh">
+        <div class="st-gh"><h2 id="st-gh">Готовое</h2><div class="seg" role="group" aria-label="Показать">${showSeg}</div></div>
+        ${list.length ? `<div class="st-grid">${list.map(stCard).join('')}</div>` : emptyBox(vid ? 'film' : 'camera', 'Пока пусто', 'Опиши, что нужно, и нажми кнопку: готовое появится здесь')}
+      </section>
+    </div>`;
+  }, skRows(3, 140));
 }
-function studioFrame() {
-  const on = S.route === 'marketing/studio';
-  let f = document.getElementById('studioFrame');
-  if (!f && !on) return;
-  if (!f) {
-    f = document.createElement('iframe');
-    f.id = 'studioFrame'; f.title = 'Студия'; f.src = '/studio/video';
-    f.allow = 'clipboard-read; clipboard-write; fullscreen';
-    $('#page').after(f);
+// While something is being made, the list is looked at every 10 s; the page redraws only when a status changed.
+let stTimer = null;
+const stSig = () => (D.studio?.jobs || []).map((j) => `${j.id}:${j.status}`).join(',');
+function stPoll() {
+  clearTimeout(stTimer);
+  if (S.route !== 'marketing/studio' || !(D.studio?.jobs || []).some((j) => ['pending', 'in_progress'].includes(j.status))) return;
+  stTimer = setTimeout(async () => {
+    const before = stSig();
+    try { await load(['studio']); } catch { /* the next look tries again */ }
+    if (S.route !== 'marketing/studio') return;
+    if (stSig() !== before) render({ calm:true });
+    stPoll();
+  }, 10000);
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target; if (!t.closest?.('.studio')) return;
+  const u = stUI();
+  const kd = t.closest('[data-st-kind]'); if (kd) { u.kind = kd.dataset.stKind; return render({ calm:true }); }
+  const sh = t.closest('[data-st-show]'); if (sh) { u.show = sh.dataset.stShow; return render({ calm:true }); }
+  if (t.closest('[data-st-unref]')) { u.ref = null; return render({ calm:true }); }
+  const ag = t.closest('[data-st-again]');
+  if (ag) {
+    const j = (D.studio?.jobs || []).find((x) => x.id === ag.dataset.stAgain); if (!j) return;
+    Object.assign(u, { kind: j.kind === 'image' ? 'image' : 'video', ar: j.aspect_ratio, res: j.resolution || null, dur: j.duration || null });
+    if (j.kind === 'image') u.im = j.model; else u.vm = j.model;
+    render({ calm:true });
+    const ta = document.querySelector('.studio [data-keep="st-prompt"]'); if (ta) { ta.value = j.prompt; ta.focus(); ta.scrollIntoView({ block:'center', behavior:'smooth' }); }
+    return;
   }
-  f.hidden = !on;
-}
+  const dl = t.closest('[data-st-del]');
+  if (dl) { if (!(await ask('Удалить из студии? Файл пропадёт с сервера, потраченные деньги останутся в лимите.'))) return; return act(() => api(`/api/video/studio/${encodeURIComponent(dl.dataset.stDel)}`, { method:'DELETE' }), 'Удалено', ['studio']); }
+});
+document.addEventListener('change', async (e) => {
+  const t = e.target; if (!t.closest?.('.studio')) return;
+  const u = stUI();
+  if (t.matches('[data-st-ref]')) {
+    const f = t.files?.[0]; if (!f) return;
+    if (f.size > 20e6) { toast('Картинка больше 20 МБ, возьми поменьше', true); return; }
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+    const out = await act(() => api('/api/upload', { method:'POST', body:{ name: f.name, data } }), null);
+    if (out?.path) { u.ref = { path: out.path, name: f.name }; render({ calm:true }); }
+    return;
+  }
+  const k = t.dataset.st; if (!k) return;
+  if (k === 'model') { if (u.kind === 'video') u.vm = t.value; else u.im = t.value; }
+  else if (k === 'audio') u.audio = t.checked;
+  else if (k === 'dur') u.dur = Number(t.value);
+  else u[k] = t.value;
+  render({ calm:true });
+});
 function renderVideo() {
   const vp = videoProj();
   // Ordering a reel lives in «Завод» (audit 4.12.2026); this tab keeps the history, the limit and the keys.
@@ -2915,7 +3043,7 @@ const ROUTES = {
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', 'thr', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
   'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
-  'marketing/studio':{ t:'Студия', r:renderStudio, needs:[] },
+  'marketing/studio':{ t:'Студия', r:renderStudio, needs:['studio'], after:() => stPoll() },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   tasks:{ t:'Задачи', r:renderTasks, needs:['todos', ...TEAMK] },
@@ -2980,7 +3108,6 @@ function render({ calm = false } = {}) {
   restoreInputs(page, kept);
   markBusy(page);
   if (calm) sc.scrollTop = top;
-  studioFrame();
   topbar();
   if (document.querySelector('.fl-board')) requestAnimationFrame(drawFlow);
   if (document.querySelector('[data-river]')) requestAnimationFrame(drawRiver);
@@ -3492,6 +3619,12 @@ document.addEventListener('submit', async (e) => {
     if (kind === 'vkey') {
       const key = str(fd.key); if (!key) return;
       await act(() => api('/api/video/keys', { method:'POST', body:{ [fd.which]: key } }), 'Ключ сохранён', ['vgen'], () => f.reset());
+    } else if (kind === 'studio') {
+      const prompt = str(fd.prompt); if (!prompt) { toast('Опиши, что нужно сделать', true); return; }
+      const g = D.studio, u = stUI(), m = stModel(g, u), o = stOpts(m, u);
+      const body = u.kind === 'image' ? { kind:'image', model: m.id, prompt, aspect_ratio: o.ar, resolution: o.res || undefined, image: u.ref?.path }
+        : { kind:'video', model: m.id, prompt, duration: o.dur, aspect_ratio: o.ar, resolution: o.res, audio: o.audio, image: u.ref?.path };
+      await act(() => api('/api/video/studio/run', { method:'POST', body }), u.kind === 'image' ? 'Рисую, картинка появится ниже' : 'Снимаю, ролик появится ниже', ['studio'], () => { clear(); u.ref = null; stPoll(); });
     } else if (kind === 'vgen') {
       const prompt = str(fd.prompt); if (!prompt) return;
       await act(() => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt, duration: Number(fd.duration), aspect_ratio:'9:16' } }), 'Ролик делается, пришлю в бот', ['vgen'], clear);

@@ -1582,7 +1582,46 @@ button.fac-st:hover{background:var(--glass-2)}
 .rv-hits .r2{display:flex;gap:8px;flex-wrap:wrap}
 .idea-f button{flex:none;white-space:nowrap}
 
-/* Маркетинг → Студия (higgsfree at /studio), 5.12.2026 */
-#studioFrame{display:block;width:100%;height:calc(100dvh - 190px);min-height:480px;border:0;border-radius:18px;background:#0a0a0a;margin-top:10px}
-#studioFrame[hidden]{display:none}
-@media (max-width:760px){#studioFrame{height:calc(100dvh - 230px);border-radius:14px}}
+
+/* Маркетинг → Студия: своя студия пульта (5.12.2026) */
+.studio{display:flex;flex-direction:column;gap:16px}
+.st-comp{display:flex;flex-direction:column;gap:14px}
+.st-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.st-top .seg button{display:inline-flex;align-items:center;gap:6px}
+.st-money{display:flex;flex-direction:column;gap:6px;min-width:200px;font-size:12px;color:var(--ink-2)}
+.st-money .vg-bar{display:block}
+.st-form{display:flex;flex-direction:column;gap:12px}
+.st-prompt{min-height:96px}
+.st-opts{display:grid;grid-template-columns:minmax(200px,2fr) repeat(auto-fit,minmax(110px,1fr));gap:10px;align-items:end}
+.st-check{display:inline-flex;align-items:center;gap:8px;height:40px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.st-check input{width:18px;height:18px;accent-color:#fff}
+.st-go{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-go .btn{margin-left:auto}
+.st-ref{position:relative;max-width:240px}
+.st-ref.on{color:#fff;background:var(--glass-3)}
+.st-ref button{border:0;background:none;color:inherit;display:inline-flex;padding:0;cursor:pointer}
+.st-price{font-size:13px;color:var(--ink-2)}
+.st-price b{color:#fff}
+.st-gh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.st-gh h2{margin:0;font-size:16px}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.st-card{display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.st-media{position:relative;background:rgba(0,0,0,.35);max-height:420px;width:100%;overflow:hidden}
+.st-media video,.st-media img{display:block;width:100%;height:100%;object-fit:cover;background:#000}
+.st-media a{display:block;height:100%}
+.st-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;text-align:center;font-size:12px;color:var(--ink-2)}
+.st-state.fail{color:#f3a99a}
+.st-spin{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.18);border-top-color:#fff;animation:stspin 1s linear infinite}
+@keyframes stspin{to{transform:rotate(360deg)}}
+.st-meta{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px}
+.st-meta .r1{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.st-meta small{font-size:12px;color:var(--ink-2);line-height:1.4}
+.st-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.st-acts{display:flex;gap:4px}
+@media (max-width:760px){
+  .st-opts{grid-template-columns:1fr 1fr}
+  .st-mfld{grid-column:1/-1}
+  .st-go .btn{width:100%;margin-left:0}
+  .st-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+@media (prefers-reduced-motion:reduce){.st-spin{animation:none}}
