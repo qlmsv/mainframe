@@ -1561,3 +1561,51 @@ button.fac-st:hover{background:var(--glass-2)}
   .st-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
 @media (prefers-reduced-motion:reduce){.st-spin{animation:none}}
+
+/* ---------- Маркетинг: страница отдела (цель, план, канбан, отчёт), строгий стиль ---------- */
+.mk{display:grid;gap:12px}
+.mk-sec{border-radius:var(--r-lg);background:var(--glass);border:1px solid var(--line);padding:16px 18px;min-width:0}
+.mk-h{display:flex;align-items:baseline;gap:8px;margin-bottom:12px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.mk-h .c{margin-left:auto;font-size:12px;font-weight:500;letter-spacing:0;text-transform:none}
+.mk-goal{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mk-goal b{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.mk-goal span{color:var(--ink-2);font-size:14px}
+.mk-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin:14px 0 9px;overflow:hidden}
+.mk-bar i{display:block;height:100%;border-radius:2px;background:var(--ok)}
+.mk-meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--ink-3);font-size:12px}
+.mk-t{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:6px}
+.mk-t th{text-align:left;font-weight:500;font-size:12px;color:var(--ink-3);padding:0 0 8px;border-bottom:1px solid var(--line)}
+.mk-t td{padding:8px 0;border-bottom:1px solid var(--line)}
+.mk-t .n{text-align:right;width:84px;font-variant-numeric:tabular-nums}
+.mk-rows{display:grid;grid-template-columns:170px minmax(0,1fr);margin:0;font-size:13px}
+.mk-rows dt{color:var(--ink-3);padding:9px 12px 9px 0;border-top:1px solid var(--line)}
+.mk-rows dd{margin:0;padding:9px 0;border-top:1px solid var(--line);color:var(--ink-2)}
+.mk-rows dt:first-of-type,.mk-rows dt:first-of-type + dd{border-top:0}
+.mk-rows ol,.mk-rows ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.mk-kb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mk-col{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:140px;padding:10px;border-radius:var(--r);border:1px solid var(--line);background:rgba(0,0,0,.14)}
+.mk-ch{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--ink-2)}
+.mk-col.wait .mk-ch{color:var(--wait)}
+.mk-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mk-card{display:grid;gap:6px;padding:9px 10px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--glass-2)}
+.mk-card p{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.mk-cm{display:flex;align-items:center;gap:6px;min-height:28px;font-size:12px;color:var(--ink-3)}
+.mk-mv{margin-left:auto;display:flex;gap:4px}
+.mk-mv button{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer}
+.mk-mv button:hover{background:var(--glass-3);color:#fff}
+.mk-add{display:grid;gap:6px;margin-top:auto;padding-top:4px}
+.mk-add .inp{min-height:36px;padding:7px 10px;font-size:13px;border-radius:10px}
+.mk-feed{list-style:none;margin:0;padding:0}
+.mk-r{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.mk-day + .mk-r,.mk-feed > .mk-r:first-child{border-top:0}
+.mk-r time{padding-top:1px;font-size:12px;color:var(--ink-3)}
+.mk-r b{font-size:13px;font-weight:600}
+.mk-r p{margin-top:3px;font-size:13px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:anywhere}
+.mk-k{margin-left:8px;padding:1px 6px;border:1px solid var(--line);border-radius:6px;font-size:11px;color:var(--ink-3)}
+.mk-day{padding:12px 0 4px;font-size:12px;font-weight:600;color:var(--ink-3)}
+.mk-feed > .mk-day:first-child{padding-top:0}
+.mk-dec{margin-bottom:12px;padding:10px 12px;border-radius:var(--r);border:1px solid rgba(248,200,102,.35);background:rgba(248,200,102,.06)}
+.mk-dh{font-size:12px;font-weight:600;color:var(--wait);margin-bottom:2px}
+.mk-live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--ok);vertical-align:1px}
+@media (max-width:1000px){.mk-kb{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.mk-sec{padding:14px}.mk-kb{grid-template-columns:1fr}.mk-col{min-height:0}.mk-rows{grid-template-columns:1fr}.mk-rows dt{padding-bottom:0}.mk-rows dd{border-top:0;padding-top:3px}.mk-goal b{font-size:28px}}

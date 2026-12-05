@@ -13,6 +13,7 @@ import { mcpSummary } from './mcp.js';
 import { healthState } from './limits.js';
 import { bridgeStates } from './bridges.js';
 import { listWork } from './worklog.js';
+import * as mkt from './mkt.js';
 import { tgState } from './telegram-mcp.js';
 import { botState, ownerId } from './bot.js';
 import { tunnelState } from './tunnel.js';
@@ -172,6 +173,10 @@ export const route = (method, pattern, handler) => {
 
 route('GET', '/api/state', ({ req }) => state(req));
 route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
+// Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
+route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
+route('POST', '/api/mkt/tasks', ({ body }) => mkt.addTask({ dept: body.dept, title: body.title, owner: body.owner || '', note: body.note || '', status: body.status, by: 'Кай' }));
+route('PATCH', '/api/mkt/tasks/:id', ({ p, body }) => mkt.updateTask(p.id, { status: body.status, title: body.title, owner: body.owner, note: body.note }));
 
 route('GET', '/api/inbox', ({ url }) => {
   const filter = url.searchParams.get('filter') || 'open';

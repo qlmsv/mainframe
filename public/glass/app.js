@@ -290,11 +290,11 @@ const S = {
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', log:'/api/log', agenda:'/api/agenda', crmPosts:'/api/crm/posts' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', log:'/api/log', agenda:'/api/agenda', crmPosts:'/api/crm/posts', mkt:'/api/mkt' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'], mkt:['mkt'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -895,6 +895,83 @@ const MKT = [
 // Kai 6.12.2026 («хуйня вообще страницы предложи что-то получше а то что есть удали»): the department pages are
 // empty again until Kai picks a new design. The departments, their agents and Глеб's plan (memory note
 // marketing-plan) stay; only the pages were removed.
+// Kai 6.12.2026: страница отдела сверху вниз: цель, план, задачи в канбане, живой отчёт. Строгий стиль:
+// текст, цифры, тонкие линии, без больших карточек и картинок. Сначала страница руководителя.
+const MKT_DEPT = { 'marketing':'head', 'marketing/product':'product', 'marketing/growth':'growth', 'marketing/content':'content', 'marketing/crm':'crm', 'marketing/analytics':'analytics' };
+const MKT_COLS = [['сделать', 'Сделать'], ['в работе', 'В работе'], ['ждёт Кая', 'Ждёт тебя'], ['готово', 'Готово']];
+// Сотрудник (имя проекта агента) → его отдел. Кай ставит задачу человеку, отдел подставляется сам.
+const MKT_STAFF = [['Руководитель маркетинга', 'head'], ['CRM-маркетинг', 'crm'], ['Привлечение', 'growth'], ['Контент', 'content']];
+const MKT_CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
+const mktProj = (name) => (D.projects || []).find((x) => sameName(x.name, name) || sameName(empName(x), name));
+const mktWho = (name) => { const p = mktProj(name); return p ? empName(p) : name || 'Кай'; };
+const dmy = (s) => { const m = String(s || '').match(/(\d\d)\.(\d\d)\.(\d{4})/); return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime() : 0; };
+// Заметка marketing-plan от Глеба: то, что не прочиталось, просто не показывается, текст заметки не меняем.
+function mktPlan(body) {
+  const t = String(body || ''), line = (re) => (t.match(re) || [])[1]?.trim() || '';
+  const after = (head) => { const i = t.indexOf(head); if (i < 0) return []; const out = []; for (const l of t.slice(i + head.length).split('\n').slice(1)) { if (!l.trim()) { if (out.length) break; continue; } out.push(l.trim()); } return out; };
+  const per = line(/Период:\s*([^\n]+?)\.?$/m), [a, z] = (per.match(/\d\d\.\d\d\.\d{4}/g) || []).map(dmy);
+  const goal = line(/^Цель:\s*(.+)$/m), n = Number((goal.match(/(\d+)\s+оплат/) || [])[1]) || null;
+  const calc = line(/^Расчёт:\s*(.+)$/m), cut = calc.search(/\.\s+Сейчас:/);
+  const funnel = (cut > 0 ? calc.slice(0, cut) : calc).split('→').map((x) => { const r = x.trim().match(/^(\d+)\s+(\S+)/); return r ? { n: Number(r[1]), what: r[2] } : null; }).filter(Boolean);
+  const depts = after('Отделы первыми:').filter((l) => /^\d+\./.test(l)).map((l) => l.replace(/^\d+\.\s*/, ''));
+  const rules = after('Когда меняем план:').filter((l) => l.startsWith('-')).map((l) => l.replace(/^-\s*/, '').replace(/[;.]$/, ''));
+  return { a, z, goal, n, money: (goal.match(/около\s+(\$[\d\s ]+)/) || [])[1]?.trim() || '', funnel, budget: line(/^(Бюджет\s+\$\d+:.+)$/m), time: line(/^(Время Кая.+?)(?:\.\s|$)/m), depts, rules, risk: line(/^Риск:\s*(.+)$/m) };
+}
+const mkSec = (id, title, body, right = '') => `<section class="mk-sec" aria-labelledby="mk-${id}"><h2 class="mk-h" id="mk-${id}">${title}${right ? `<span class="c">${right}</span>` : ''}</h2>${body}</section>`;
+function mktGoal(v, fact) {
+  if (!v) return mkSec('goal', 'Цель', '<p class="muted">Плана пока нет: напиши Глебу «начнём».</p>');
+  const total = v.a && v.z ? Math.round((v.z - v.a) / 864e5) + 1 : 0, day = v.a ? Math.floor((Date.now() - v.a) / 864e5) + 1 : 0;
+  const won = fact.won, p = v.n ? Math.min(100, (won / v.n) * 100) : 0;
+  const left = v.z ? Math.max(0, Math.ceil((v.z - Date.now()) / (7 * 864e5))) : 0;
+  const when = !total ? '' : day < 1 ? `старт ${dShort(v.a)}, через ${1 - day} ${plural(1 - day, 'день', 'дня', 'дней')}` : day > total ? 'срок плана вышел' : `день ${day} из ${total}`;
+  const pace = v.n && left ? `нужно ${Math.max(0, v.n - won)} ${plural(Math.max(0, v.n - won), 'оплата', 'оплаты', 'оплат')} за ${left} ${plural(left, 'неделю', 'недели', 'недель')}` : '';
+  return mkSec('goal', 'Цель', `<div class="mk-goal"><b class="num">${v.n ? `${won} из ${v.n}` : won}</b><span>${v.n ? `${plural(v.n, 'оплата', 'оплаты', 'оплат')} до ${dShort(v.z)}` : esc(v.goal)}${v.money ? ` · около ${esc(v.money)}` : ''}</span></div>
+    <div class="mk-bar" role="progressbar" aria-label="Оплаты против цели" aria-valuemin="0" aria-valuemax="${v.n || 0}" aria-valuenow="${won}"><i style="width:${p}%"></i></div>
+    <div class="mk-meta">${[when, pace, v.goal && v.n ? esc(v.goal.replace(/^\d+\s+оплат\s*/, '').replace(/,?\s*около.*$/, '')) : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</div>`);
+}
+function mktPlanSec(v, fact) {
+  if (!v) return '';
+  const facts = [fact.n, fact.called, fact.won];
+  const fun = v.funnel.length ? `<table class="mk-t"><thead><tr><th>Шаг</th><th class="n">План</th><th class="n">Факт</th></tr></thead><tbody>${v.funnel.map((f, i) => `<tr><td>${esc(f.what.charAt(0).toUpperCase() + f.what.slice(1))}</td><td class="n">${f.n}</td><td class="n">${facts[i] ?? '–'}</td></tr>`).join('')}</tbody></table>` : '';
+  const rows = [
+    v.budget && ['Бюджет', esc(v.budget.replace(/^Бюджет\s+/, ''))],
+    v.time && ['Твоё время', esc(v.time.replace(/^Время Кая\s+/, ''))],
+    v.depts.length && ['Отделы по порядку', `<ol>${v.depts.map((d) => `<li>${esc(d.split(/\.\s/)[0])}</li>`).join('')}</ol>`],
+    v.rules.length && ['Когда меняем план', `<ul>${v.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`],
+    v.risk && ['Риск', esc(v.risk)],
+  ].filter(Boolean);
+  return mkSec('plan', 'План', `${fun}<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`, fact.from ? `факт с ${dShort(fact.from)}` : '');
+}
+function mktKanban(b, dept) {
+  const tasks = b.tasks || [];
+  const staff = MKT_STAFF.filter(([n, d]) => (dept === 'head' || d === dept) && mktProj(n));
+  const card = (t) => { const i = MKT_COLS.findIndex(([k]) => k === t.status); return `<li class="mk-card"><p>${txt(t.title)}</p>${t.note ? `<small class="muted">${txt(t.note)}</small>` : ''}<div class="mk-cm"><span>${esc(mktWho(t.owner))}</span>${dept === 'head' && t.dept !== 'head' ? `<span>· ${esc(b.depts?.[t.dept] || '')}</span>` : ''}<span class="mk-mv">${i > 0 ? `<button type="button" data-mkt-mv="${t.id}" data-to="${esc(MKT_COLS[i - 1][0])}" aria-label="Назад в «${esc(MKT_COLS[i - 1][1])}»">${I('arrowL', 13)}</button>` : ''}${i < MKT_COLS.length - 1 ? `<button type="button" data-mkt-mv="${t.id}" data-to="${esc(MKT_COLS[i + 1][0])}" aria-label="Дальше в «${esc(MKT_COLS[i + 1][1])}»">${I('arrowR', 13)}</button>` : ''}</span></div></li>`; };
+  const add = `<form class="mk-add" data-form="mkt-add" data-id="${dept}"><label class="vh" for="mkAdd">Новая задача</label><input class="inp" id="mkAdd" name="title" data-keep="mkt-add" placeholder="Новая задача" maxlength="200" autocomplete="off">${staff.length ? `<label class="vh" for="mkOwn">Кому</label><select class="inp" id="mkOwn" name="owner">${staff.map(([n]) => `<option value="${esc(n)}">${esc(mktWho(n))}</option>`).join('')}</select>` : ''}<button class="btn sm" type="submit">${I('plus', 14)}Добавить</button></form>`;
+  const cols = MKT_COLS.map(([k, lab], i) => { const list = tasks.filter((t) => t.status === k); return `<div class="mk-col ${k === 'ждёт Кая' ? 'wait' : ''}" role="group" aria-label="${lab}"><div class="mk-ch"><span>${lab}</span><span class="num">${list.length}</span></div><ul class="mk-list">${list.map(card).join('')}</ul>${i === 0 ? add : ''}</div>`; }).join('');
+  return mkSec('kb', 'Задачи', `<div class="mk-kb">${cols}</div>`, tasks.length ? '' : 'утром задачи ставит Глеб');
+}
+function mktFeed(b) {
+  const rs = b.reports || [];
+  const dec = rs.filter((r) => r.kind === 'решение' && r.at > Date.now() - 2 * 864e5);
+  const rest = rs.filter((r) => !dec.includes(r));
+  const one = (r) => `<li class="mk-r"><time class="num" datetime="${new Date(r.at).toISOString()}">${hm(r.at)}</time><div><b>${esc(mktWho(r.author))}</b><span class="mk-k">${esc(r.kind)}</span><p>${txtLines(r.text)}</p></div></li>`;
+  let day = '';
+  const feed = rest.map((r) => { const d = dShort(r.at), head = d !== day ? `<li class="mk-day">${new Date(r.at).toDateString() === new Date().toDateString() ? 'Сегодня' : d}</li>` : ''; day = d; return head + one(r); }).join('');
+  const decHtml = dec.length ? `<div class="mk-dec"><div class="mk-dh">Решения для тебя</div><ul class="mk-feed">${dec.map(one).join('')}</ul><small class="muted">Ответь Глебу в его чате, например «1Б, 2А»</small></div>` : '';
+  return mkSec('rep', 'Отчёт', decHtml + (feed ? `<ul class="mk-feed">${feed}</ul>` : decHtml ? '' : '<p class="muted">Отчётов пока нет. Они появятся после первого собрания.</p>'), '<span class="mk-live">обновляется сам</span>');
+}
+function renderMktHead() {
+  const p = mktProj('Руководитель маркетинга');
+  const head = `${ph('Руководитель маркетинга', p ? `Ведёт ${esc(empName(p))}` : 'Агент не запущен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
+  return head + need(['projects', 'crm', 'memory', 'mkt'], () => {
+    const note = (D.memory?.notes || []).find((n) => n.name === 'marketing-plan');
+    const v = note ? mktPlan(note.body) : null;
+    const from = v?.a && Date.now() >= v.a ? v.a : 0;
+    const cl = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && (!from || toTs(c.created_at) >= from) && (from || toTs(c.created_at) >= Date.now() - 30 * 864e5));
+    const fact = { from: from || Date.now() - 30 * 864e5, n: cl.length, called: cl.filter((c) => MKT_CALLED.includes(c.stage)).length, won: from ? cl.filter((c) => c.stage === 'won').length : 0 };
+    return `<div class="mk">${mktGoal(v, fact)}${mktPlanSec(v, fact)}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
+  });
+}
 function renderMktDept(ic, line) {
   return `${ph(esc(PLACES.marketing.t), esc(line))}${subnav()}${emptyBox(ic, 'Пока пусто', 'Страница появится, когда ты выберешь новый вариант')}`;
 }
@@ -2043,7 +2120,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs:[...TEAMK] }])),
+  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, r === 'marketing' ? { t, r: renderMktHead, needs:[...TEAMK, 'crm', 'memory', 'mkt'] } : { t, r: () => renderMktDept(ic, line), needs:[...TEAMK] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
@@ -2405,6 +2482,7 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   if (t.closest('[data-undo]')) return undoLater();
+  const mkv = t.closest('[data-mkt-mv]'); if (mkv) { await act(() => api(`/api/mkt/tasks/${mkv.dataset.mktMv}`, { method:'PATCH', body:{ status: mkv.dataset.to } }), '', ['mkt']); return; }
   const pr2 = t.closest('[data-post-raw]'); if (pr2) { S.ui.postRaw = Number(pr2.dataset.postRaw) || pr2.dataset.postRaw; return renderDrawer(); }
   if (t.closest('[data-skip]')) { $('#page').focus(); return; }
   if (t.closest('[data-close]')) return closeDrawer();
@@ -2536,7 +2614,11 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'ask') {
+    if (kind === 'mkt-add') {
+      const title = str(fd.title); if (!title) return;
+      const owner = str(fd.owner), dept = id === 'head' ? ((MKT_STAFF.find(([n]) => n === owner) || [])[1] || 'head') : id;
+      await act(() => api('/api/mkt/tasks', { method:'POST', body:{ dept, title, owner } }), 'Задача добавлена', ['mkt'], clear);
+    } else if (kind === 'ask') {
       const prompt = str(fd.prompt), a = asked().find((x) => String(x.id) === String(id)); if (!prompt || !a) return;
       clear(); sendLater(a, prompt);
     } else if (kind === 'msg') {

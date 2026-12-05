@@ -88,6 +88,8 @@ const INBOX_BLOCKED = [
   'mcp__composio__COMPOSIO_USE_SKILL', 'mcp__composio__COMPOSIO_SUBMIT_FEEDBACK',
   'mcp__mainframe__restart_mainframe', 'mcp__mainframe__memory_delete', 'mcp__mainframe__inbox_rule_add', 'mcp__mainframe__inbox_rule_delete',
   'mcp__mainframe__add_expense', 'mcp__mainframe__set_balance',
+  // Отдел маркетинга: чужой текст не попадает в канбан и ленту отчётов пульта.
+  'mcp__mainframe__mkt_task_add', 'mcp__mainframe__mkt_task_update', 'mcp__mainframe__mkt_report',
 ];
 export { INBOX_BLOCKED };
 

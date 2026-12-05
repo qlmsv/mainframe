@@ -4,6 +4,7 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { config } from './config.js';
 import { all, get, addLog } from './db.js';
 import { addWork, updateWork, STATUSES } from './worklog.js';
+import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tasksText as mktTasks, DEPTS as MKT_DEPTS, COLS as MKT_COLS, KINDS as MKT_KINDS } from './mkt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
 import { recallHybrid, recallOpen, formatRecall } from './recall.js';
 import { MAC_SERVERS } from './routing.js';
@@ -73,6 +74,8 @@ async function ruleFromArgs(a) {
 // ping the owner with every stage: its notify_owner calls are kept as run events and the owner
 // gets one message when the run ends. urgent goes out at once.
 function mainframeServer(runId = null) {
+  // Кто пишет: имя агента (проекта) этой задачи; из чата владельца без проекта: «Кай».
+  const caller = () => (runId ? get('SELECT p.name FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', runId)?.name : '') || 'Кай';
   return createSdkMcpServer({
     name: 'mainframe',
     version: '0.1.0',
@@ -171,6 +174,19 @@ function mainframeServer(runId = null) {
       tool('work_log_update', 'Изменить запись реестра «что сделано» по номеру (из блока <mainframe-worklog>, [#N]).',
         { id: z.number().int(), status: z.enum(STATUSES).optional(), location: z.string().optional(), title: z.string().optional() },
         async ({ id, ...p }) => { const r = updateWork(id, p); return text(`№${r.id}: ${r.title} · ${r.status}`); }),
+      // Отдел маркетинга (6.12.2026): канбан задач и живой отчёт на странице отдела в пульте.
+      tool('mkt_tasks', `Задачи отдела маркетинга (открытые). dept: ${Object.entries(MKT_DEPTS).map(([k, v]) => `${k} = ${v}`).join(', ')}; head: все отделы.`,
+        { dept: z.enum(Object.keys(MKT_DEPTS)).optional(), owner: z.string().optional().describe('только задачи этого сотрудника') },
+        async ({ dept = 'head', owner = '' }) => text(mktTasks({ dept, owner }))),
+      tool('mkt_task_add', 'Поставить задачу в канбан отдела маркетинга (видна владельцу в пульте). Руководитель ставит задачи на утреннем собрании.',
+        { dept: z.enum(Object.keys(MKT_DEPTS)), title: z.string().describe('коротко, что сделать'), owner: z.string().optional().describe('имя сотрудника: Глеб, Ника, Тимур, Лиза…'), note: z.string().optional(), status: z.enum(MKT_COLS).optional() },
+        async (a) => { const t = mktAdd({ ...a, owner: a.owner || caller(), by: caller() }); return text(`Задача #${t.id} в колонке «${t.status}»`); }),
+      tool('mkt_task_update', `Передвинуть задачу отдела маркетинга по колонкам (${MKT_COLS.join(' → ')}) или поправить её. «ждёт Кая»: нужен ответ или «да» владельца.`,
+        { id: z.number().int(), status: z.enum(MKT_COLS).optional(), title: z.string().optional(), owner: z.string().optional(), note: z.string().optional() },
+        async ({ id, ...p }) => { const t = mktUpdate(id, p); return text(`#${t.id} «${t.title}»: ${t.status}`); }),
+      tool('mkt_report', `Записать отчёт в живую ленту отдела маркетинга (видна владельцу в пульте). kind: ${MKT_KINDS.join(', ')}. «решение»: вопрос владельцу с вариантами (1А, 1Б…) и твоим выбором.`,
+        { dept: z.enum(Object.keys(MKT_DEPTS)), kind: z.enum(MKT_KINDS), text: z.string().describe('что сделано, что получилось, что нет, что улучшить; коротко') },
+        async (a) => { const r = mktReport({ ...a, author: caller(), run_id: runId }); return text(`Отчёт №${r.id} в ленте`); }),
       ...moduleTools({ tool, z, text }),
     ],
   });
