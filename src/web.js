@@ -19,14 +19,11 @@ import { tunnelState } from './tunnel.js';
 import { voiceState } from './voice.js';
 import { mailState } from './mail.js';
 import { financeSummary, addExpense, deleteExpense, rates } from './finance.js';
-import * as linkedin from './linkedin.js';
 import { clientModules, clientFile } from './modules.js';
 import { modelState, saveModelSettings, testModel } from './models.js';
-import * as content from './content.js';
 import * as memory from './memory.js';
 import { recallHybrid, recallOpen, recallStats } from './recall.js';
 import { saveUpload } from './uploads.js';
-import { channelStats, socialState, refreshReport } from './social.js';
 import { agenda, upcomingReminders, completeReminder, createReminder, createEvent, notesList, noteBody, createNote } from './apple.js';
 
 import { addTodo, listTodos, updateTodo, doneTodo, deleteTodo, todoCounts } from './todos.js';
@@ -145,7 +142,6 @@ function state(req) {
     tunnel: tunnelState,
     voice: { ...voiceState, language: config.whisper.language || 'ru' },
     mail: { ...mailState, enabled: config.mail.enabled },
-    linkedin: linkedin.status(),
     mcp: mcpSummary(),
     workspace: config.workspaceDir,
     // Secrets are shown only on the Mac itself.
@@ -292,40 +288,6 @@ route('POST', '/api/claude-sessions/attach', ({ body }) => {
   bus.change('project');
   return { id: Number(res.lastInsertRowid) };
 });
-
-// Social: the Telegram channel live plus the latest Metricool report.
-route('GET', '/api/social', async ({ url }) => {
-  let channel = null;
-  let channelError = null;
-  try { channel = await channelStats(url.searchParams.get('force') === '1'); } catch (e) { channelError = e.message; }
-  return { ...socialState(), channel, channelError, goal: content.goalState(channel?.subscribers ?? null), linkedin: { ...linkedin.status(), posts: linkedin.posts().slice(0, 10) } };
-});
-route('POST', '/api/social/refresh', () => ({ runId: refreshReport() }));
-
-// Content studio (src/content.js).
-route('GET', '/api/content', () => content.contentState());
-route('GET', '/api/content/insights', async ({ url }) => {
-  const part = url.searchParams.get('part');
-  const safe = (p) => p.catch((e) => ({ error: e.message }));
-  if (part === 'analysis') return safe(content.analysis());
-  if (part === 'rivals') return safe(content.competitorStats());
-  throw new Error('part: analysis или rivals');
-});
-route('POST', '/api/content/generate', ({ body }) => content.generate({ topic: body.topic, networks: body.networks, link: Boolean(body.link), ideaId: body.idea_id ? Number(body.idea_id) : null, source: body.source || null }));
-route('PATCH', '/api/content/posts/:id', ({ p, body }) => content.updatePost(Number(p.id), body));
-route('DELETE', '/api/content/posts/:id', ({ p }) => content.deletePost(Number(p.id)));
-route('POST', '/api/content/posts/:id/publish', ({ p }) => content.publishNow(Number(p.id)));
-route('POST', '/api/content/posts/:id/schedule', ({ p, body }) => content.schedule(Number(p.id), Number(body.at)));
-route('POST', '/api/content/posts/:id/unschedule', ({ p }) => content.unschedule(Number(p.id)));
-route('POST', '/api/content/ideas', ({ body }) => content.addIdea({ title: body.title, angle: body.angle ? String(body.angle).slice(0, 600) : null, source: body.source === 'конкуренты' ? 'конкуренты' : 'вручную', link: body.link || null }));
-route('POST', '/api/content/ideas/refresh', () => { content.refreshIdeas().catch((e) => addLog('error', `Банк идей: ${e.message}`)); return { ok: true }; });
-route('PATCH', '/api/content/ideas/:id', ({ p, body }) => content.setIdeaStatus(Number(p.id), body.status === 'dropped' ? 'dropped' : 'new'));
-route('POST', '/api/content/competitors', ({ body }) => content.addCompetitor(body.username));
-route('POST', '/api/content/competitors/find', () => ({ runId: content.findCompetitors() }));
-route('DELETE', '/api/content/competitors/:u', ({ p }) => content.removeCompetitor(decodeURIComponent(p.u)));
-route('POST', '/api/content/goal', ({ body }) => content.setGoal(body));
-route('POST', '/api/content/auto', ({ body }) => content.setAutoConfig(body));
-route('POST', '/api/content/auto/run', () => { content.autoFromRivals(6).catch((e) => addLog('error', `Автопосты: ${e.message}`)); return { ok: true }; });
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
@@ -636,25 +598,6 @@ export function startWeb() {
       const t = url.searchParams.get('token');
       if (t && safeEq(t, config.dashboardToken)) {
         return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });
-      }
-      // LinkedIn login: only from this Mac (the registered callback is localhost).
-      if (url.pathname.startsWith('/oauth/linkedin/')) {
-        // Start: only the owner (this machine or the dashboard cookie). Callback: guarded by the one-time state.
-        const tok = cookies(req).mf_token;
-        const owner = isLocal(req) || (tok && safeEq(String(tok), config.dashboardToken));
-        if (url.pathname === '/oauth/linkedin/start' && !owner) return send(res, 403, 'Открой пульт по личной ссылке, потом нажми «Подключить LinkedIn» в «Системе».');
-        const page = (title, text) => send(res, 200, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><body style="font:16px -apple-system,sans-serif;display:grid;place-items:center;height:90vh;background:#0f1012;color:#eee"><div style="text-align:center;max-width:420px"><h2>${title}</h2><p style="color:#aaa">${text}</p><a href="/" style="color:#ec7a48">Вернуться в пульт</a></div>`, { 'content-type': 'text/html; charset=utf-8' });
-        if (url.pathname === '/oauth/linkedin/start') {
-          if (!linkedin.configured()) return page('LinkedIn не настроен', 'Впиши LINKEDIN_CLIENT_ID и LINKEDIN_CLIENT_SECRET в .env и перезапусти мейнфрейм.');
-          return send(res, 302, '', { location: linkedin.authUrl() });
-        }
-        if (url.pathname === '/oauth/linkedin/callback') {
-          if (url.searchParams.get('error')) return page('LinkedIn не подключён', url.searchParams.get('error_description') || url.searchParams.get('error'));
-          try {
-            const me = await linkedin.handleCallback(url.searchParams.get('code'), url.searchParams.get('state'));
-            return page('LinkedIn подключён ✅', `Аккаунт ${me.name || ''}. Теперь сессии могут публиковать посты от твоего имени (только после твоего «да»).`);
-          } catch (e) { return page('Не получилось', e.message); }
-        }
       }
       // Dashboard files of optional modules (only the ones each module declared).
       const mf = url.pathname.match(/^\/modules\/([\w-]+)\/([\w.-]+)$/);

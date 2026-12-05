@@ -9,9 +9,6 @@ import { watchFeed } from './feed.js';
 import { handleFeedEvent, handleMail, handleGroupBatch, classify } from './dispatcher.js';
 import { watchGroups, stopGroups } from './groups.js';
 import { watchMail, stopMail } from './mail.js';
-import { saveReport, ensureSocialTask } from './social.js';
-import * as linkedin from './linkedin.js';
-import * as content from './content.js';
 import { startRecall } from './recall.js';
 import { startMemory } from './memory.js';
 import { startMemoryExtract } from './memory-extract.js';
@@ -37,7 +34,7 @@ const restartIfIdle = () => {
   }, 5000);
 };
 onRunFinished(() => restartIfIdle());
-setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), saveSocial: (r) => saveReport(r), addExpense: (e) => addExpense(e), linkedinPost: (a) => linkedin.post(a), linkedinStatus: () => linkedin.status(), contentSaveDrafts: (a) => content.saveDrafts(a), contentMark: (a) => content.markPost(a), contentAddCompetitor: (u) => content.addCompetitor(u), contentAddIdea: (i) => content.addIdea(i), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: { today: financeSummary().today, month: financeSummary().month, categories: financeSummary().categories } }), requestRestart: () => { restartRequested = true; addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
+setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), addExpense: (e) => addExpense(e), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: { today: financeSummary().today, month: financeSummary().month, categories: financeSummary().categories } }), requestRestart: () => { restartRequested = true; addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
 
 // Optional modules (modules/ and your own personal/): loaded before the web routes and the bot.
 await loadModules();
@@ -50,7 +47,6 @@ try {
   process.exit(1);
 }
 registerRoutes(route);
-ensureSocialTask();
 try { ensureMemorySleepTask(); } catch (e) { addLog('error', `Ночная уборка памяти: ${e.message}`); }
 reloadTasks();
 startBot();
@@ -81,7 +77,6 @@ if (config.tg.enabled) {
     if (!event?.chat_id) return;
     await handleFeedEvent(event);
   });
-  content.startContent();
   startRecall();
   // Tasks cut off by the last stop continue by themselves, once (25.11.2026: the owner wants long
   // work finished without «продолжай»). A chat message older than 2 hours is not repeated: he moved on.
@@ -101,7 +96,6 @@ if (config.tg.enabled) {
 }
 
 watchMail(async (m) => { await handleMail(m); });
-import('./bot.js').then(({ sendOwner }) => linkedin.watchExpiry((t) => sendOwner(t).catch(() => {})));
 import('./alerts.js').then(({ startAlerts }) => import('./bot.js').then(({ sendOwner }) => startAlerts((t) => sendOwner(t, { disable_notification: false }))));
 startModules();
 

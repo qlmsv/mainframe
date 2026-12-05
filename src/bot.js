@@ -18,8 +18,6 @@ import * as topics from './topics.js';
 import { addTodo, doneTodo, updateTodo, todoLine, STATUSES } from './todos.js';
 import { saveUpload, withAttachments } from './uploads.js';
 import { completeReminder } from './apple.js';
-import { refreshReport } from './social.js';
-import { contentCallback, todayPosts } from './content.js';
 import { queueSend, cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
 import { modelState, saveModelSettings } from './models.js';
 import { listMemory, listPending, approvePending, rejectPending, markAnnounced, announced } from './memory.js';
@@ -566,7 +564,6 @@ export function startBot() {
   };
   for (const { kind } of widgets.widgetKinds()) bot.command(kind, (ctx) => openWidget(ctx.chat.id, kind));
   bot.command('projects', (ctx) => showScreen(ctx, 'sess'));
-  bot.command('social', (ctx) => showScreen(ctx, 'soc'));
   bot.command('tasks', (ctx) => showScreen(ctx, 'tasks'));
   bot.command('schedule', (ctx) => showScreen(ctx, 'sched'));
   bot.command('setup', async (ctx) => {
@@ -669,7 +666,7 @@ export function startBot() {
     }
     const menu = menuFor(ctx.message.text);
     if (menu) {
-      const map = { home: 'home', todos: 'tasks', inbox: 'inbox', today: 'today', sessions: 'sess', social: 'soc', more: 'sys' };
+      const map = { home: 'home', todos: 'tasks', inbox: 'inbox', today: 'today', sessions: 'sess', more: 'sys' };
       return showScreen(ctx, map[menu]).catch((e) => ctx.reply(`Не открылось: ${e.message}`));
     }
     try {
@@ -839,10 +836,6 @@ export function startBot() {
         const t = get('SELECT * FROM tasks WHERE id = ?', Number(a));
         if (t) updateTask(t.id, { enabled: t.enabled ? 0 : 1 });
         await edit(ctx, await screen('sched'));
-      } else if (kind === 'soc') {
-        refreshReport();
-        toast = 'Собираю сводку, 1–3 минуты';
-        await edit(ctx, await screen('soc'));
       } else if (kind === 'rc') {
         const id = untok(a);
         if (!id) throw new Error('Кнопка устарела, открой «Сегодня» заново');
@@ -874,18 +867,6 @@ export function startBot() {
         for (const n of items) (a === 'ok' ? approvePending : rejectPending)(n.name);
         toast = a === 'ok' ? `Запомнил: ${items.length}` : `Отклонил: ${items.length}`;
         await edit(ctx, memoryScreen());
-      } else if (kind === 'cpn' && config.sendUndoSec > 0) {
-        const post = get('SELECT id, network, text FROM content_posts WHERE id = ?', Number(a));
-        if (!post) throw new Error('Пост не найден');
-        toast = await undoMessage(ctx, queueSend({ kind: 'post', channel: `post-${post.network}`, target: post.network, text: post.text, payload: { id: post.id } }), `пост в ${post.network}`);
-        const rows = (ctx.callbackQuery.message?.reply_markup?.inline_keyboard || []).filter((r) => !r.some((x) => /^cp[xn]:/.test(x.callback_data || '') && x.callback_data.split(':')[1] === String(a)));
-        await ctx.editMessageReplyMarkup(rows.length ? { reply_markup: { inline_keyboard: rows } } : undefined).catch(() => {});
-      } else if (kind === 'cpok' || kind === 'cpx' || kind === 'cpn' || kind === 'cpd') {
-        toast = await contentCallback(kind, a);
-        // In the morning message only the tapped post's row goes; other buttons stay.
-        const rows = (ctx.callbackQuery.message?.reply_markup?.inline_keyboard || []).filter((r) => !r.some((x) => /^cp[xn]:/.test(x.callback_data || '') && x.callback_data.split(':')[1] === String(a)));
-        const keep = kind !== 'cpok' && kind !== 'cpd' && rows.length;
-        await ctx.editMessageReplyMarkup(keep ? { reply_markup: { inline_keyboard: rows } } : undefined).catch(() => {});
       } else if (kind === 'mdl') {
         const cur = modelState();
         if (a !== 'claude' && a !== cur.provider && !cur.keySet) throw new Error('Сначала введи ключ этого провайдера в пульте: Система → Модель');
@@ -1030,11 +1011,6 @@ export function startBot() {
     const digest = digestKind(task);
     const { text, md: md0, kb } = resultMessage(r, project);
     let md = md0;
-    if (digest === 'morning') {
-      // Today's posts with their buttons (they used to come as a separate card at 8:30).
-      const p = todayPosts();
-      if (p) { md += `\n\n${p.md}`; kb.inline_keyboard = [...kb.inline_keyboard.filter((x) => x.length), ...p.rows]; }
-    }
     if (digest === 'evening') {
       const a = alertsDigest();
       if (a) md += `\n\n${a}`;
@@ -1076,7 +1052,6 @@ export function startBot() {
     { command: 'menu', description: 'Пульт и меню' },
     { command: 'inbox', description: 'Входящие' },
     { command: 'projects', description: 'Сессии: куда идут команды' },
-    { command: 'social', description: 'Соцсети и советы' },
     { command: 'tasks', description: 'Мои задачи: сегодня, неделя, ждут ответа' },
     { command: 'schedule', description: 'Задачи по расписанию' },
     { command: 'memory', description: 'Память: что я знаю, одобрить новое' },

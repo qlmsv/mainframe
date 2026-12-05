@@ -8,12 +8,6 @@
 // name: the project in the mainframe; nick: what Kai calls the agent; role and job: the line under the name
 // (Kai 28.11.2026: «всем агентам нужны имена, а подзаголовок должен показывать, за что ответственен»).
 const TEAM = {
-  marketing: [
-    { name:'Соцсети', nick:'Лиза', role:'СММщик', job:'посты в Threads, LinkedIn и Instagram' },
-    { name:'Видео', nick:'Марк', role:'Видеомонтажёр', job:'рилсы и рекламные ролики, на Mac' },
-    { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Meta и заявки с неё' },
-    { name:'Сайты', nick:'Артём', role:'Разработчик', job:'everydayagent.app и блог' },
-  ],
   crm: [
     { name:'Входящие', nick:'Макс', role:'Продажник', job:'заявки и переписка с клиентами' },
     { name:'Задачи', nick:'Аня', role:'Секретарь', job:'дела, календарь и 3 главных дела утром' },
@@ -154,8 +148,6 @@ function merchantName(v) {
   return /^[A-Z0-9 .&'-]+$/.test(out) && out.length > 3 ? out.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : out;
 }
 const cap1 = (t) => { t = String(t || ''); return t ? t[0].toUpperCase() + t.slice(1) : t; };
-// Post topics carry the source stats and link («По мотивам «…» (31173 просм., ×1.1): https://…»).
-const topicName = (t) => clean(String(t || '').replace(/\s*\([^)]*просм[^)]*\)/gi, '').replace(/:?\s*https?:\/\/\S+/g, '')).replace(/[:\s]+$/, '');
 // A prompt that is a shell command (a check of the tools) is service work, not a task to show.
 const isCmd = (t) => /^\s*(node|npm|npx|ffprobe|ffmpeg|ls|cd|git|python3?|uv|which|echo|cat|ssh|hostname)\b[^\n]*(;|\||&&|-v|--version)/i.test(String(t || ''));
 const firstLine = (s) => clean(String(s ?? '').split('\n').find((l) => clean(l)) || '');
@@ -283,20 +275,19 @@ const curRows = (rows) => (rows || []).map((r) => r.currency);
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const S = {
   route:'home', data:{}, err:{}, busy:{}, money: LS.get('mf_money') === '1',
-  ui:{ hero:0, dview:'board', tday:null, ops:40, mtype:'all', posts:12, notes:30, ideas:8, ideaSrc:'all', smmNet:'all', smmSt:'all', qadd:'todo',
-    // Calendar state per place: Дела show meetings, deals and tasks (publications one tap away), the plan only publications.
+  ui:{ hero:0, dview:'board', tday:null, ops:40, mtype:'all', notes:30, qadd:'todo',
+    // Calendar state per place: Дела show meetings, deals and tasks (publications one tap away).
     cal:{
-      crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, post:false, ai:false } },
-      plan:{ view:'month', at:null, layers:{ post:true, ai:true } },
+      crm:{ view:'month', at:null, layers:{ meet:true, deal:true, todo:true, ai:false } },
     },
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
-const EP = { rivals:'/api/content/insights?part=rivals', home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', growth:'/api/growth', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', social:'/api/social', content:'/api/content', log:'/api/log', agenda:'/api/agenda', vgen:'/api/video', studio:'/api/video/studio', factory:'/api/factory', crmPosts:'/api/crm/posts', igc:'/api/igcomments', thr:'/api/threads' };
+const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', todos:'/api/todos', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', log:'/api/log', agenda:'/api/agenda', crmPosts:'/api/crm/posts' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], growth:['growth'], lead:['growth'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], social:['social'], content:['content', 'factory'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], todo:['todos', 'home'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -426,8 +417,6 @@ function projectOf(p) {
   return { title: m.nick || d.title || p.name, about: m.job || d.about || clean(p.description).split(/[.:;(]/)[0] || 'Проект' };
 }
 const empName = (p) => (isNekit(p) || isHidden(p) ? teamMeta(nekit()).nick || 'Некит' : projectOf(p)?.title || teamEntry(p)?.nick || p.name);
-// The agent's name by its project name (flows name agents by project).
-const nickOf = (project) => { const p = (D.projects || []).find((x) => projMatch(x.name, project)); return p ? empName(p) : project; };
 // The employee that shows a project's work: a hidden project's work belongs to Некит.
 const shownProj = (p) => (p && isHidden(p) ? nekit() || p : p);
 const projById = (id) => shownProj((D.projects || []).find((x) => x.id === Number(id)));
@@ -543,7 +532,7 @@ const teamRow = (place) => teamStrip(() => (ROWS[place] ? teamOf('crm').filter((
 /* ================= Главная: карта команды ================= */
 // The team as a tree (Kai, 27.11.2026: «красиво со связями»): Kai → Некит → departments → employees.
 // Whoever works glows and work runs along the line from Некит to him; a question for Kai turns him amber.
-const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
+const DEPTS = [['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
 function teamMapHtml() {
   const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
   const deptOf = placeOfAgent;
@@ -671,8 +660,6 @@ function moneyPanel() {
 // Hero: the first open decision; without decisions, the top deal or the latest work.
 function homeWaits() {
   const out = [];
-  const bat = D.factory?.batch?.length || 0;
-  if (bat) out.push({ ic:'check', t:'Пачка постов', s:'отметь лишнее и одобри', n: bat, nav:'marketing/factory', go:'Открыть пачку', big:`${bat} ${plural(bat, 'пост ждёт', 'поста ждут', 'постов ждут')} твоего «да»` });
   if (D.crm) { const L = todayList(); if (L.length) out.push({ ic:'send', t:'Кому написать сегодня', s: clean(L[0].c.name) + (L.length > 1 ? ` и ещё ${L.length - 1}` : ''), n: L.length, nav:'crm', go:'Кому написать', big:`${L.length} ${plural(L.length, 'человек ждёт', 'человека ждут', 'человек ждут')} твоего ответа` }); }
   const od = Number(D.todos?.counts?.overdue) || 0;
   if (od) out.push({ ic:'calendar', t:'Просроченные задачи', s:'сделай или перенеси', n: od, nav:'tasks', go:'Открыть задачи', big:`${od} ${plural(od, 'задача просрочена', 'задачи просрочены', 'задач просрочено')}` });
@@ -1103,76 +1090,10 @@ function renderInbox() {
   <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
     <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
   <p class="muted inb-note">ИИ складывает сюда всё тихо, без карточек в боте, как ты просил 11.11. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
-  ${igcLine()}
   <section class="panel inb-panel">${feed}</section>`;
 }
 // WhatsApp pairing: the mainframe becomes a linked device of Kai's WhatsApp, like WhatsApp Web.
 let waPoll = null;
-// Instagram comments through the official API (audit 4.12.2026: «напишите ИИ в комментариях» → a lead).
-function igcLine() {
-  const g = D.igc; if (!g) return '';
-  if (!g.connected) return `<button class="banner link igc-b" type="button" data-igc><span class="xi">${I('camera', 18)}</span><span><b>Подключить комментарии Instagram</b><small>Кто напишет «${esc((g.codewords || ['ИИ'])[0])}» под постом, сам попадёт в Продажи как заявка</small></span>${I('chevR', 16)}</button>`;
-  return `<p class="muted igc-l">${I(g.error ? 'alert' : 'camera', 13)} Комментарии Instagram${g.username ? ` @${esc(g.username)}` : ''}: ${g.error ? `<span class="down">${esc(g.error)}</span>` : g.last_check ? `проверено ${when(g.last_check)}` : 'первая проверка через минуту'} · кодовые слова ${(g.codewords || []).map((w) => `«${esc(w)}»`).join(', ')}. <button class="linkbtn" type="button" data-igc>Настройки</button></p>`;
-}
-function igcDrawer() {
-  const g = D.igc || {};
-  const words = `<form class="form" data-form="igc-words" autocomplete="off"><label class="fld">Кодовые слова<input class="inp" name="words" value="${esc((g.codewords || ['ИИ']).join(', '))}" maxlength="200"></label><small class="muted">Через запятую. Слова из постов вида «Напишите «X» в комментариях» добавляются сами.</small><button class="btn" type="submit">${I('check', 14)}Сохранить слова</button></form>`;
-  const body = g.connected
-    ? `${okLine(g.error ? 'alert' : 'check', g.error ? `Не получилось: ${esc(g.error)}` : `Подключено${g.username ? `: @${esc(g.username)}` : ''}`, g.last_check ? `Проверяю каждые 10 минут, последний раз ${when(g.last_check)}` : 'Первая проверка через минуту')}
-      <p class="ps-p">Каждый новый комментарий под твоими постами падает во «Входящие». Комментарий с кодовым словом сразу становится сделкой «Новая заявка» в Продажах, а тебе приходит сообщение в бот. Людям сам ничего не пишу. Ответ из пульта уходит ответом под их комментарий.</p>
-      <p class="ps-p">Рилсы с готовым видео выходят в Instagram сами, когда ты одобришь их в пачке. Посты, которые ты выложил сам, пульт находит и отмечает «Вышел» со ссылкой.</p>
-      ${words}
-      <div class="r2 gap" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-igc-check>${I('refresh', 14)}Проверить сейчас</button><button class="btn danger" type="button" data-igc-off>${I('x', 14)}Отключить</button></div>`
-    : `<p class="ps-p">Комментарии читаются через официальный API Instagram, без браузера. Это бесплатно. Нужен один ключ (токен), его выдаёт Meta за пару минут.</p>
-      <ol class="ps-steps">
-        ${step(1, 'Проверь, что Instagram профессиональный: в приложении <b>Настройки → Тип аккаунта и инструменты</b>. Подойдёт «Бизнес» или «Автор»')}
-        ${step(2, 'Открой <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> и нажми «Создать приложение». Назови его как угодно, вариант использования выбери про Instagram (управление сообщениями и контентом)')}
-        ${step(3, 'В приложении слева: <b>Instagram → Настройка API со входом через Instagram</b> (API setup with Instagram login)')}
-        ${step(4, 'Добавь свой аккаунт и нажми <b>Сгенерировать токен</b> (Generate token) рядом с ним. Войди в Instagram и разреши доступ к комментариям')}
-        ${step(5, 'Скопируй токен и вставь ниже. Он живёт 60 дней, мейнфрейм сам продлевает его раз в неделю')}
-      </ol>
-      <p class="muted" style="font-size:12px;margin:6px 0 12px">Проверка приложения в Meta не нужна: ты читаешь свой аккаунт. Если Meta попросит роль, добавь свой Instagram в <b>Роли приложения → Тестировщики Instagram</b> и подтверди приглашение в Instagram.</p>
-      ${g.error ? `<p class="down" style="font-size:12px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
-      <form class="form" data-form="igc-token" autocomplete="off"><label class="fld">Токен Instagram<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false" placeholder="IG…"></label><button class="btn pri" type="submit">${I('check', 14)}Подключить</button><small class="muted">Токен уйдёт на сервер и больше нигде не покажется</small></form>`;
-  return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero"><div class="r1"><span class="chip">${I('camera', 12)}Instagram</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <h2 id="dr-t">${g.connected ? 'Комментарии Instagram' : 'Подключить комментарии Instagram'}</h2><p>Комментарии, заявки и выход рилсов</p></div>
-    <div class="dr-body"><section class="dr-s">${body}</section></div>
-  </aside>`;
-}
-// Threads through the official API (4.12.2026): Metricool is not used since 18.11, approved posts go out from the mainframe.
-function thrLine() {
-  const g = D.thr; if (!g) return '';
-  if (!g.connected) return `<button class="banner link igc-b" type="button" data-thr><span class="xi">${I('chat', 18)}</span><span><b>Подключить Threads</b><small>${g.waiting ? `${num(g.waiting)} ${plural(g.waiting, 'пост ждёт', 'поста ждут', 'постов ждут')}. ` : ''}Одобренные посты будут выходить сами, без Metricool и браузера</small></span>${I('chevR', 16)}</button>`;
-  return `<p class="muted igc-l">${I(g.error ? 'alert' : 'chat', 13)} Threads${g.username ? ` @${esc(g.username)}` : ''}: ${g.error ? `<span class="down">${esc(g.error)}</span>` : 'одобренные посты выходят сами'}. <button class="linkbtn" type="button" data-thr>Настройки</button></p>`;
-}
-function thrDrawer() {
-  const g = D.thr || {};
-  const back = g.redirect || `${location.origin}/app/`;
-  const appForm = `<form class="form" data-form="thr-app" autocomplete="off"><label class="fld">ID приложения Threads<input class="inp" name="app_id" inputmode="numeric" autocomplete="off" spellcheck="false"></label><label class="fld">Секрет приложения Threads<input class="inp" type="password" name="app_secret" autocomplete="off" spellcheck="false"></label><button class="btn pri" type="submit">${I('check', 14)}Сохранить</button><small class="muted">Секрет уйдёт на сервер и больше нигде не покажется</small></form>`;
-  const tokenForm = `<form class="form" data-form="thr-token" autocomplete="off"><label class="fld">Токен Threads<input class="inp" type="password" name="token" autocomplete="off" spellcheck="false"></label><button class="btn" type="submit">${I('check', 14)}Подключить токеном</button></form>`;
-  const body = g.connected
-    ? `${okLine(g.error ? 'alert' : 'check', g.error ? `Не получилось: ${esc(g.error)}` : `Подключено${g.username ? `: @${esc(g.username)}` : ''}`, g.last_check ? `Сверяю каждые 30 минут, последний раз ${when(g.last_check)}` : 'Первая проверка через минуту')}
-      <p class="ps-p">Пост в Threads выходит сам, когда ты его одобрил: в пачке завода, кнопкой «Опубликовать» или по плану. Без твоего «да» ничего не уходит. Если выложил пост сам, пульт найдёт его в Threads и отметит «Вышел».</p>
-      ${g.quota ? `<p class="muted" style="font-size:12.5px;margin:0 0 12px">За сутки вышло ${num(g.quota.used)} из ${num(g.quota.total)} возможных</p>` : ''}
-      <div class="r2 gap" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-thr-check>${I('refresh', 14)}Проверить сейчас</button><button class="btn danger" type="button" data-thr-off>${I('x', 14)}Отключить</button></div>`
-    : `<p class="ps-p">Threads подключается через официальный API Meta, бесплатно. Нужно то же приложение Meta, что и для Instagram, и минут 5.</p>
-      <ol class="ps-steps">
-        ${step(1, 'Открой <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a>, своё приложение, <b>Варианты использования → Добавить</b> и выбери доступ к API Threads (Access the Threads API). Отметь разрешения <b>threads_basic</b>, <b>threads_content_publish</b>, <b>threads_read_replies</b>, <b>threads_manage_replies</b>')}
-        ${step(2, `В настройках Threads в этом же приложении вставь адрес возврата во все поля с адресами (Redirect Callback, Uninstall, Delete): <b>${esc(back)}</b>`)}
-        ${step(3, '<b>Роли приложения → Роли → Добавить людей → Тестировщик Threads</b>, впиши свой ник. Потом в Threads: <b>Настройки → Аккаунт → Разрешения сайтов → Приглашения</b> и прими')}
-        ${step(4, 'Скопируй <b>ID приложения Threads</b> и <b>секрет приложения Threads</b> из настроек Threads и вставь ниже')}
-        ${step(5, 'Нажми «Войти через Threads» с компьютера, в браузере, где открыт пульт, и разреши доступ')}
-      </ol>
-      ${g.error ? `<p class="down" style="font-size:12.5px;margin-bottom:10px">${esc(g.error)}</p>` : ''}
-      ${g.app ? `${okLine('check', 'Приложение сохранено', 'Осталось войти')}<button class="btn pri" type="button" data-thr-login>${I('chat', 14)}Войти через Threads</button><details class="fold gap"><summary>Поменять ID и секрет</summary>${appForm}</details>` : appForm}
-      <details class="fold gap"><summary>Уже есть токен Threads</summary>${tokenForm}</details>`;
-  return `<aside class="drawer g-indigo" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero"><div class="r1"><span class="chip">${I('chat', 12)}Threads</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <h2 id="dr-t">${g.connected ? 'Threads подключён' : 'Подключить Threads'}</h2><p>Одобренные посты выходят сами</p></div>
-    <div class="dr-body"><section class="dr-s">${body}</section></div>
-  </aside>`;
-}
 function waDrawer() {
   const w = D.wa || { state:'off' };
   const body = w.state === 'qr' && w.qr ? `<div class="wa-qr"><img src="${esc(w.qr)}" alt="QR-код для привязки WhatsApp" width="260" height="260"></div>
@@ -1238,78 +1159,15 @@ async function loadMsgHistory(id) {
   if (S.drawer?.type === 'msg') renderDrawer();
 }
 
-/* ================= Маркетинг: Обзор ================= */
+/* ================= Соцсети: названия (для постов в CRM) ================= */
 const NET = { instagram:['Instagram', 'camera'], youtube:['YouTube', 'chart'], threads:['Threads', 'chat'], telegram:['Telegram', 'send'], tiktok:['TikTok', 'megaphone'], linkedin:['LinkedIn', 'briefcase'], facebook:['Facebook', 'users'] };
-const netName = (n) => clean(D.content?.networks?.[n]) || (NET[n] || [n])[0] || 'Сеть';
-const netIc = (n) => (NET[n] || [0, 'doc'])[1];
+const netName = (n) => (NET[n] || [n])[0] || 'Сеть';
 const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'в плане'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'ошибка'], metricool_draft:['free', 'черновик'] };
-/* ================= Маркетинг: флоу ================= */
-// The marketing conveyor from an idea to a lead in the CRM (Kai, 27.11.2026). Live: whoever runs now glows
-// and work runs along the lines to the next stage; the gate glows while posts wait for Kai's «да».
-const DAY0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
-// «0 11,13,15 * * *» → «в 11, 13, 15»; «30 7 * * *» → «каждый день в 07:30»; «0 10 * * 1» → «пн в 10:00».
-function cronText(c) {
-  const [m, h, dom, , dow] = String(c || '').split(/\s+/);
-  if (!h || /[*/]/.test(h) || dom !== '*') return '';
-  const hs = h.split(',');
-  const t = hs.length > 1 ? `в ${hs.join(', ')}` : `в ${hs[0].padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
-  const days = { 0:'вс', 1:'пн', 2:'вт', 3:'ср', 4:'чт', 5:'пт', 6:'сб', 7:'вс' };
-  return dow && dow !== '*' ? `${dow.split(',').map((d) => days[d] || d).join(', ')} ${t}` : hs.length > 1 ? t : `каждый день ${t}`;
-}
-const taskBy = (re) => (D.tasks || []).find((t) => t.enabled && re.test(t.name || ''));
-const sched = (re, dflt) => { const t = taskBy(re); return (t && cronText(t.cron)) || dflt; };
-const isProj = (r, name) => projMatch(r.project, name);
-// Who in the conveyor a running task belongs to.
-const FLOW_RUN = {
-  ideas:(r) => /иде[яи]|конкурент/i.test(r.prompt || ''),
-  report:(r) => /сводка по соцсетям/i.test(r.prompt || ''),
-  smm:(r) => isProj(r, 'Соцсети') && !FLOW_RUN.ideas(r) && !FLOW_RUN.report(r),
-  video:(r) => isProj(r, 'Видео'),
-  sites:(r) => isProj(r, 'Сайты') || /блог everydayagent/i.test(r.prompt || ''),
-  ads:(r) => isProj(r, 'Реклама'),
-};
-const MKT_PROJ = ['Соцсети', 'Видео', 'Сайты', 'Реклама'];
 const sinceMin = (t) => { const m = Math.max(1, Math.round((Date.now() - (toTs(t) || Date.now())) / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
 const runWhat = (r) => clean(r.progress?.text || String(r.prompt || '').replace(/^⏰\s*/, '')).slice(0, 90);
 
-function flowState() {
-  const runs = running().filter((r) => r.status === 'running');
-  const runOf = (k) => runs.find(FLOW_RUN[k]);
-  const today = worklog().filter((w) => (toTs(w.at) || 0) >= DAY0() && /выложен/i.test(w.status || ''));
-  const outN = (re, proj) => today.filter((w) => re.test(w.title || '') && (!proj || projMatch(w.project, proj))).length;
-  const screens = outN(/скрин-пост|threads/i, 'Соцсети');
-  const asks = asked().filter((a) => MKT_PROJ.some((n) => projMatch(a.project, n)));
-  const leads = clients().filter((c) => /^сайт/i.test(c.source || ''));
-  const leadsToday = leads.filter((c) => (toTs(c.created_at) || 0) >= DAY0());
-  const fresh = leads.find((c) => Date.now() - (toTs(c.created_at) || 0) < 15 * 60000);
-  return {
-    runs, asks, run: Object.fromEntries(Object.keys(FLOW_RUN).map((k) => [k, runOf(k)])),
-    out: { threads: screens, linkedin: outN(/скрин-пост|linkedin/i, 'Соцсети'), insta: outN(/instagram|рилс/i), blog: outN(/блог|blog|стать/i) },
-    leads, leadsToday, fresh, gen: D.content?.generating || D.content?.ideasBusy,
-  };
-}
-// Which lines carry work right now: from the one who works to the next stage.
-const FLOW_EDGES = [['ideas', 'smm'], ['ideas', 'video'], ['ideas', 'sites'], ['report', 'smm'], ['smm', 'gate'], ['video', 'gate'], ['sites', 'blog', 'auto'], ['gate', 'threads'], ['gate', 'linkedin'], ['gate', 'insta'], ['threads', 'form'], ['linkedin', 'form'], ['insta', 'form'], ['blog', 'form'], ['ads', 'form'], ['form', 'crm']];
-function flowHot(f) {
-  const hot = [];
-  if (f.run.ideas || f.gen) hot.push(['ideas', 'smm']);
-  if (f.run.report) hot.push(['report', 'smm']);
-  if (f.run.smm || f.gen) hot.push(['smm', 'gate']);
-  if (f.run.video) hot.push(['video', 'gate']);
-  if (f.run.sites) hot.push(['sites', 'blog']);
-  if (f.run.ads) hot.push(['ads', 'form']);
-  if (f.fresh) hot.push(['form', 'crm']);
-  return hot;
-}
 // Every flow on the page registers its lines and which of them carry work now; drawFlow draws them all.
 const FLOWS = {};
-const flowCol = (t, nodes) => `<div class="fl-col"><h3>${t}</h3><div class="fl-st">${nodes}</div></div>`;
-// The «ждёт тебя» card: the first waiting question with its buttons, or a quiet line about the rule.
-function flowGate(id, asks, idle, o = {}) {
-  const a = asks[0], on = asks.length || o.wait;
-  const attrs = a ? `data-askopen="${esc(a.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'home'}"`;
-  return `<button class="fl-n fl-gate ${on ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs}><span class="fl-ava" style="--c:#b8873a">${I('help', 19)}</span><span class="fl-t"><b>${asks.length ? `Ждёт тебя: ${asks.length}` : o.title || 'Ждёт тебя'}</b><small>${a ? esc(clean(a.question || a.title).slice(0, 70)) : esc(idle)}</small></span>${a ? `<span class="fl-acts">${(a.choices || []).slice(0, 3).map((c, i) => `<span class="${i ? '' : 'pri'}">${esc(c)}</span>`).join('')}</span>` : ''}</button>`;
-}
 // The line above the board: who works now, else what waits for Kai, else when the next task runs.
 function flowBar(now, role, asks, idle) {
   return now ? `<i class="fl-dot"></i><b>${esc(role(now))}</b><span>${esc(runWhat(now))} · ${sinceMin(now.started_at)}</span>`
@@ -1328,27 +1186,9 @@ function flowPanel({ key, title, sub, bar, cols, body, edges, hot, legend }) {
 function flowNode(id, ic, color, name, sub, o = {}) {
   const r = o.run;
   const line = r ? `<small class="fl-live">${esc(runWhat(r) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></small>` : `<small>${o.html ? sub : esc(sub)}</small>`;
-  const attrs = o.proj ? `data-proj="${esc(o.proj.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'marketing/smm'}"`;
+  const attrs = o.proj ? `data-proj="${esc(o.proj.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'team'}"`;
   return `<button class="fl-n ${r ? 'run' : ''} ${o.wait ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs} aria-label="${esc(name)}: ${esc(r ? `работает, ${runWhat(r)}` : o.html ? sub.replace(/<[^>]+>/g, '') : sub)}">
     <span class="fl-ava ${o.avaHtml ? 'own' : ''}" style="--c:${color}">${o.avaHtml || I(ic, 17)}</span><span class="fl-t"><b>${esc(name)}</b>${line}</span>${o.cnt != null ? `<span class="fl-c num">${o.cnt}</span>` : ''}</button>`;
-}
-function flowHtml() {
-  const f = flowState(), pj = (n) => projByName(n);
-  const now = f.runs.filter((r) => Object.values(FLOW_RUN).some((fn) => fn(r)))[0];
-  const nextT = (D.tasks || []).filter((t) => t.enabled && t.next_run && mktTask(t)).sort((x, y) => x.next_run - y.next_run)[0];
-  const role = (r) => empName(shownProj(projById(r.project_id)) || { name: r.project });
-  const lead = f.leads[0];
-  return flowPanel({
-    key:'mkt', title:'Как работает маркетинг', sub:'От идеи до заявки в Продажах. Горит тот, кто работает сейчас', edges: FLOW_EDGES, hot: flowHot(f),
-    bar: flowBar(now, role, f.asks, nextT ? `дальше: ${clean(nextT.name).slice(0, 60)}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'),
-    cols: [
-      flowCol('Идеи', flowNode('ideas', 'bulb', '#7a63c9', nekit() ? empName(nekit()) : 'Некит', sched(/конкурент/i, 'идеи и конкуренты'), { run: f.run.ideas, proj: pj('Мейнфрейм') }) + flowNode('report', 'chart', '#4f7bbf', nickOf('Соцсети'), `сводка соцсетей ${sched(/сводка по соцсетям/i, 'каждое утро')}`, { run: f.run.report, proj: pj('Соцсети') })),
-      flowCol('Создание', flowNode('smm', 'chat', '#c9638a', nickOf('Соцсети'), `СММщик, посты ${sched(/скрин-пост/i, 'по плану')}`, { run: f.run.smm, proj: pj('Соцсети') }) + flowNode('video', 'film', '#c98a3a', nickOf('Видео'), 'видеомонтажёр, ролики по заказу', { run: f.run.video, proj: pj('Видео') }) + flowNode('sites', 'globe', '#3f9e86', nickOf('Сайты'), `разработчик, статья в блог ${sched(/блог/i, 'каждый день').replace('каждый день ', '')}`, { run: f.run.sites, proj: pj('Сайты') })),
-      flowCol('Твоё «да»', flowGate('gate', f.asks, 'посты и ролики выходят только после твоего «да»', { nav:'marketing/factory' })),
-      flowCol('Выход к людям', flowNode('threads', 'chat', '#5b5b5b', 'Threads', 'вышло сегодня', { cnt: f.out.threads }) + flowNode('linkedin', 'briefcase', '#2f6fb3', 'LinkedIn', 'вышло сегодня', { cnt: f.out.linkedin }) + flowNode('insta', 'camera', '#c0517a', 'Instagram', 'рилсы сегодня', { cnt: f.out.insta }) + flowNode('blog', 'doc', '#3f9e86', 'Блог', 'статьи сегодня', { cnt: f.out.blog, proj: pj('Сайты') }) + flowNode('ads', 'target', '#d0683f', nickOf('Реклама'), 'таргетолог, реклама Meta', { run: f.run.ads, proj: pj('Реклама') })),
-      flowCol('Заявки', flowNode('form', 'inbox', '#6a5a4e', 'Форма на сайте', 'заявок сегодня', { cnt: f.leadsToday.length, nav:'crm' }) + flowNode('crm', 'clients', '#3f9e86', 'Продажи', lead ? `последняя: ${clean(lead.name)}` : 'заявки с сайта попадут сюда', { cnt: f.leads.length, nav:'crm' })),
-    ],
-  });
 }
 
 /* ================= CRM: река продаж ================= */
@@ -1502,141 +1342,14 @@ function drawFlow() {
 }
 addEventListener('resize', () => { if (document.querySelector('.fl-board')) drawFlow(); });
 
-function renderMktOverview() {
-  const rep = D.social?.report, nets = (rep?.networks || []).filter((n) => n.followers != null);
-  const netTiles = need(['social'], () => (nets.length ? nets.map((n) => { const [name, ic] = NET[n.network] || [n.network, 'chart']; const ch = n.followers_change == null ? null : Number(n.followers_change) || 0; return tile({ lab:esc(name), ic, icr:true, val: num(n.followers), cap: ch == null ? 'прирост за неделю появится после 7 дней сводок' : ch > 0 ? `<span class="up">+${ch}</span> за неделю` : ch < 0 ? `<span class="down">${ch}</span> за неделю` : 'без изменений за неделю' }); }).join('') : emptyBox('chart', 'Сводки пока нет', 'Она соберётся по расписанию')), [...Array(4)].map(() => '<div class="sk" style="height:92px;border-radius:16px"></div>').join(''));
-  // Итоги недели: one line with the conclusion (the report's first advice), the rest under «Подробнее» (audit 4.12.2026).
-  const summary = need(['social'], () => { if (!rep) return emptyBox('doc', 'Сводки пока нет', 'Некит соберёт её утром');
-    const adv = (rep.advice || []).map((a) => (typeof a === 'string' ? a : a.text || a.title)).filter(Boolean);
-    const main = adv[0] || rep.summary, more = adv[0] ? [rep.summary, ...adv.slice(1)].filter(Boolean) : [];
-    return `<p class="wk-main"><span class="wk-l">Вывод</span>${txt(main)}</p>${more.length ? `<details class="fold"><summary>Подробнее · ещё ${more.length}</summary><ul class="tl" style="padding-left:18px">${more.map((a) => `<li>${txt(a)}</li>`).join('')}</ul></details>` : ''}`; });
-  return `${phPlace(rep?.period ? `Соцсети за неделю ${esc(rep.period)}, заявки и работа ИИ` : 'Соцсети, заявки и работа ИИ')}
-  ${need(['projects', 'home'], flowHtml, '<div class="sk" style="height:420px;border-radius:24px;margin-bottom:16px"></div>')}
-  <section class="tiles" style="--n:${Math.max(3, Math.min(5, nets.length || 4))}" aria-label="Подписчики по сетям">${netTiles}</section>
-  <div class="fin-a">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Итоги недели</h2><div class="sub">${rep?.generated_at ? `собрано ${when(rep.generated_at)}` : 'Сводка по соцсетям'}</div></div></div>${summary}</section>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('inbox', 12)}</span><div><h2>Заявки</h2><div class="sub">Сайт, Instagram, WhatsApp</div></div></div>${need(['crm'], () => { const L = clients().filter((c) => /^(сайт|instagram|whatsapp)/i.test(c.source || '')), wk = L.filter((c) => (toTs(c.created_at) || 0) > Date.now() - 7 * 864e5).length, work = L.filter((c) => !CLOSED.includes(c.stage)).length, won = L.filter((c) => ['won', 'paid'].includes(c.stage)).length;
-      return `<div class="lead-sum"><div><b class="num">${wk}</b><small>за неделю</small></div><div><b class="num">${work}</b><small>в работе</small></div><div><b class="num">${won}</b><small>оплатили</small></div></div><button class="btn gap" type="button" data-nav="crm">${I('clients', 15)}Открыть воронку</button>`; }, skRows(2, 60))}</section>
-  </div>
-  ${need(['crm', 'crmPosts'], postLeadsPanel, skRows(2, 60))}`;
-}
-
-/* ================= Маркетинг: СММ ================= */
-const SMM_GROUPS = [
-  { id:'draft', name:'Черновики', has:(st) => !['scheduled', 'sending', 'published', 'skipped'].includes(st) },
-  { id:'plan', name:'По плану', has:(st) => ['scheduled', 'sending'].includes(st) },
-  { id:'pub', name:'Вышли', has:(st) => st === 'published' },
-];
-const postAt = (p) => (p.status === 'published' ? toTs(p.published_at) : toTs(p.scheduled_at)) || null;
-// Drafts older than a week (audit 4.12.2026): the batch takes the newest ones, and while there are more than
-// two batches of drafts the factory stops writing new posts from ideas.
-const oldDrafts = (list) => list.filter((p) => p.status === 'draft' && (toTs(p.created_at) || Date.now()) < Date.now() - 7 * DAY);
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null);
-// Post → lead (audit 4.12.2026): a deal keeps the post it came from (post_id: the link's mark or Kai's choice).
-function postLeads() {
-  const m = new Map();
-  for (const c of clients()) { const k = Number(c.post_id); if (k) { if (!m.has(k)) m.set(k, []); m.get(k).push(c); } }
-  return m;
-}
-const leadWord = (n) => `${n} ${plural(n, 'заявка', 'заявки', 'заявок')}`;
 // Posts as the CRM gives them ({ id, network, title, published_at, url, marked }): the content list holds only 80.
 const postLabel = (p) => `${netName(p.network)} · ${p.published_at ? dShort(toTs(p.published_at)) : 'не вышел'} · ${clean(p.title || firstLine(p.text)).slice(0, 60) || 'без текста'}`;
-// A post opens in the pult when the content list has it, else on its network, else it is just text.
+// A post opens on its network, else it is just text.
 function postRef(p, label, cls = 'lnk') {
-  if ((D.content?.posts || []).some((x) => Number(x.id) === Number(p.id))) return `<button class="${cls}" type="button" data-post="${esc(p.id)}">${label}</button>`;
   const u = safeUrl(p.url);
   return u ? `<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener">${label}</a>` : `<span>${label}</span>`;
 }
-function postLeadsPanel() {
-  const m = postLeads(), pub = D.crmPosts?.posts || [];
-  const top = [...m].map(([id, ds]) => ({ id, p: ds.find((c) => c.post)?.post, n: ds.length, paid: ds.filter(isWon).length })).sort((a, b) => b.paid - a.paid || b.n - a.n).slice(0, 3);
-  const marked30 = pub.filter((p) => p.marked && (toTs(p.published_at) || 0) > Date.now() - 30 * DAY).length;
-  const last = pub.find((p) => p.marked);
-  const rows = top.map((x) => `<div class="lrow pl-r"><span class="grow"><b class="clamp1">${x.p ? postRef(x.p, txt(x.p.title) || 'Без текста') : `Пост №${x.id}, удалён`}</b><small>${x.p ? esc(netName(x.p.network)) : ''}${x.p?.published_at ? ` · ${dShort(toTs(x.p.published_at))}` : ''}</small></span><span class="pl-n"><b class="num">${leadWord(x.n)}</b>${x.paid ? `<small class="ok">оплатили ${x.paid}</small>` : ''}</span></div>`).join('');
-  return `<section class="panel pl" aria-labelledby="pl-h"><div class="p-h"><span class="p-ic">${I('link', 12)}</span><div><h2 id="pl-h">Посты, которые приводят заявки</h2><div class="sub">Метка ставится сама, если в посте есть ссылка. Постов со ссылкой за 30 дней: ${marked30}</div></div></div>
-    ${rows ? `<div class="mlist">${rows}</div>` : emptyBox('link', 'Пока ни одна заявка не пришла с поста', last ? `Последний пост со ссылкой вышел ${dShort(toTs(last.published_at))}. Если человек пришёл с поста без ссылки, отметь пост в сделке: «Изменить» → «С какого поста»` : 'Добавь ссылку в пост, и заявки с него будут видны здесь')}
-  </section>`;
-}
-function postCard(p) {
-  const [k, lab] = POST_ST[p.status] || ['free', p.status];
-  const at = postAt(p), url = safeUrl(p.url);
-  const time = p.status === 'published' ? `вышел ${when(at)}` : p.scheduled_at ? `${p.status === 'failed' ? 'должен был выйти' : 'выйдет'} ${when(p.scheduled_at)}` : `создан ${when(p.created_at)}`;
-  return `<article class="pcard">
-    <div class="pc-top"><span class="chip gl">${I(netIc(p.network), 12)}${esc(netName(p.network))}</span>${stChip(k, lab)}</div>
-    <button class="pc-body" type="button" data-post="${esc(p.id)}"><span class="pc-t clamp2">${txt(firstLine(p.text)) || 'Без текста'}</span>${p.topic ? `<span class="chip gl pc-topic clamp1">${esc(topicName(p.topic))}</span>` : ''}<span class="pc-text">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</span></button>
-    ${p.status === 'failed' && p.error ? `<small class="down clamp2">${txt(p.error)}</small>` : ''}
-    <small class="muted">${time}</small>${(() => { const ds = postLeads().get(Number(p.id)) || [], paid = ds.filter(isWon).length; return ds.length ? `<span class="pc-lead">${I('deals', 12)}${leadWord(ds.length)}${paid ? `, оплатили ${paid}` : ''}</span>` : ''; })()}
-    <div class="pc-acts">${p.status === 'published' ? (url ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">${I('link', 13)}Открыть пост</a>` : '') : p.status === 'failed' ? `<button class="btn sm" type="button" data-publish="${esc(p.id)}">${I('send', 13)}Опубликовать снова</button>` : ''}</div>
-  </article>`;
-}
-function renderSMM() {
-  const c = D.content, posts = c?.posts || [];
-  const nets = [...new Set(posts.map((p) => p.network))];
-  const byNet = posts.filter((p) => S.ui.smmNet === 'all' || p.network === S.ui.smmNet);
-  const gCount = (g) => byNet.filter((p) => g.has(p.status)).length;
-  const head = phPlace(c ? `Посты: ${gCount(SMM_GROUPS[0])} в черновиках, ${gCount(SMM_GROUPS[1])} в плане, ${gCount(SMM_GROUPS[2])} вышли` : 'Посты, идеи и конкуренты');
-  const filt = c ? `<div class="filters" role="group" aria-label="Сеть">${[['all', 'Все сети', posts.length], ...nets.map((n) => [n, netName(n), posts.filter((p) => p.network === n).length])].map(([id, name, n]) => `<button class="fp" type="button" data-net="${esc(id)}" aria-pressed="${S.ui.smmNet === id}">${esc(name)}<span class="num">${n}</span></button>`).join('')}</div>
-    <div class="toolbar"><div class="seg" role="group" aria-label="Статус">${[['all', 'Все'], ...SMM_GROUPS.map((g) => [g.id, g.name])].map(([id, name]) => `<button type="button" data-pst="${id}" aria-pressed="${S.ui.smmSt === id}">${name}</button>`).join('')}</div></div>` : '';
-  const gen = c?.generating ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Пишу посты</b><small>${txt(c.generating.topic)}, это около минуты</small></span></div>` : '';
-  // Approving lives in one place, the factory batch (audit 4.12.2026); here posts are read and edited.
-  const nBatch = D.factory?.batch?.length;
-  const toBatch = `<button class="banner link" type="button" data-nav="marketing/factory"><span class="xi">${I('check', 18)}</span><span><b>${nBatch ? `В пачке ждут ${nBatch}` : 'Одобрять посты в Заводе'}</b><small>Одобряй пачкой в «Заводе»: там видно, что и когда выйдет</small></span>${I('chevR', 16)}</button>`;
-  const groups = need(['content'], () => {
-    const gs = SMM_GROUPS.filter((g) => S.ui.smmSt === 'all' || g.id === S.ui.smmSt);
-    const html = gs.map((g) => {
-      const list = byNet.filter((p) => g.has(p.status)).sort((a, b) => (g.id === 'plan' ? (postAt(a) || 0) - (postAt(b) || 0) : (postAt(b) || b.created_at || 0) - (postAt(a) || a.created_at || 0)));
-      if (!list.length && S.ui.smmSt === 'all' && g.id !== 'draft') return '';
-      const lim = S.ui.posts, old = g.id === 'draft' ? oldDrafts(list).length : 0;
-      return `<section class="pgroup"><div class="sec-h"><h2>${g.name}</h2><span class="cnt num">${list.length}</span>${old ? `<button class="pill-sm sec-r" type="button" data-act="drafts-clean">${I('x', 12)}Убрать старше 7 дней · ${old}</button>` : ''}</div>${list.length ? `<div class="pgrid">${list.slice(0, lim).map(postCard).join('')}</div>${list.length > lim ? `<button class="btn sm gap" type="button" data-act="more-posts">Показать ещё</button>` : ''}` : emptyBox('doc', g.id === 'draft' ? 'Черновиков нет' : 'Пусто', g.id === 'draft' ? 'Возьми идею в работу в «Заводе», и ИИ напишет посты' : 'Здесь появятся посты')}</section>`;
-    }).join('');
-    return html || emptyBox('doc', 'Постов нет', 'Возьми идею в работу в «Заводе»');
-  }, skRows(3, 140));
-  return `${head}${toBatch}${filt}${gen}${groups}`;
-}
-// Ideas and rivals are the factory's first step, so they live in «Завод» (audit 4.12.2026).
-// Ideas: the 40 best, grouped by where they came from; repeats and old ones go to the archive on the server.
-const IDEA_SRC = [['all', 'Все'], ['mine', 'Твои мысли'], ['rivals', 'Конкуренты'], ['best', 'Что зашло у тебя']];
-const ideaSrc = (i) => (/^мысли|сесси/i.test(i.source || '') ? 'mine' : /конкурент/i.test(i.source || '') ? 'rivals' : /лучшие/i.test(i.source || '') ? 'best' : 'other');
-const tmeUrl = (u) => (/^https:\/\/t\.me\/\S+$/.test(String(u || '')) ? String(u) : null);
-// A rival's post that did better than that channel usually does: views against the channel's average.
-function rivalHits(items) {
-  return (items || []).flatMap((c) => (c.top || []).map((p) => ({ ...p, ch: c.title || c.username, x: c.avgViews ? p.views / c.avgViews : 1 })))
-    .filter((p) => p.views && !/^\[/.test(p.text || '') && !RIVAL_ADS.test(p.text || '')).sort((a, b) => b.x - a.x || b.views - a.views).slice(0, 6);
-}
-// Ads and launch reminders get views from the push, not from the topic: they are not ideas.
-const RIVAL_ADS = /erid|#реклама|реклама\b|партн[её]рск|розыгрыш|промокод|скидк|старт\S* (курса|потока|группы)|мастер-групп|набор (открыт|закрыва)|последнее напоминание|успейте/i;
-const xTimes = (x) => `×${x.toFixed(1).replace('.', ',')}`;
-function ideasPanels() {
-  const c = D.content;
-  const ideas = need(['content'], () => {
-    const all = (c.ideas || []).filter((i) => i.status === 'new' && !S.gone.has(`idea${i.id}`)).sort((a, b) => (b.score || 0) - (a.score || 0));
-    if (!all.length) return emptyBox('bulb', 'Идей нет', 'Некит соберёт новые утром');
-    const cnt = (k) => (k === 'all' ? all.length : all.filter((i) => ideaSrc(i) === k).length);
-    const src = IDEA_SRC.some(([k]) => k === S.ui.ideaSrc) && cnt(S.ui.ideaSrc) ? S.ui.ideaSrc : 'all';
-    const list = src === 'all' ? all : all.filter((i) => ideaSrc(i) === src);
-    const chips = `<div class="seg idea-f" role="group" aria-label="Откуда идеи">${IDEA_SRC.filter(([k]) => cnt(k)).map(([k, t]) => `<button type="button" data-idea-src="${k}" aria-pressed="${src === k}">${t} <span class="num">${cnt(k)}</span></button>`).join('')}</div>`;
-    return `${chips}<div class="scrollbox">${list.slice(0, S.ui.ideas).map((i) => { const href = tmeUrl(i.link); return `<div class="idea"><div class="r1"><b>${txt(i.title)}</b>${i.score ? `<span class="chip gl num">оценка ${Number(i.score)}/10</span>` : ''}</div>${i.angle ? `<p class="clamp2">${txt(i.angle)}</p>` : ''}<div class="r2"><small class="muted clamp1">${esc(topicName(i.source))}${href ? ` · <a href="${esc(href)}" target="_blank" rel="noopener">пост конкурента</a>` : ''}</small><button class="btn sm" type="button" data-idea-drop="${esc(i.id)}">Убрать</button><button class="btn sm pri" type="button" data-idea-use="${esc(i.id)}" ${c.generating ? 'disabled' : ''}>${I('bulb', 13)}Взять в работу</button></div></div>`; }).join('')}</div>${list.length > S.ui.ideas ? `<button class="btn sm gap" type="button" data-act="more-ideas">Показать ещё</button>` : ''}`;
-  }, skRows(3, 70));
-  const total = c?.ideasTotal ?? (c?.ideas || []).length;
-  // Rivals: what worked for them this week first (with «В идеи»), then the channels with their numbers.
-  const hits = S.data.rivals === undefined ? (S.err.rivals ? `<p class="muted">Не получилось собрать посты конкурентов: ${esc(S.err.rivals)}</p>` : skRows(2, 60))
-    : (() => { const h = rivalHits(D.rivals?.items); return h.length ? `<ul class="rv-hits">${h.map((p, n) => { const href = tmeUrl(p.link); return `<li><div class="r1"><b>${esc(p.ch)}</b><span class="chip gl num" title="Просмотров против обычного у этого канала">${xTimes(p.x)}</span><small class="muted num">${compact(p.views)} просм.</small></div><p class="clamp2">${txt(p.text)}</p><div class="r2">${href ? `<a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener">${I('link', 13)}Открыть</a>` : ''}<button class="btn sm" type="button" data-rival-idea="${n}">${I('bulb', 13)}В идеи</button></div></li>`; }).join('')}</ul>` : '<p class="muted">За неделю у конкурентов нет постов с просмотрами</p>'; })();
-  const rivals = need(['content'], () => {
-    const list = c.competitors || [];
-    if (!list.length) return emptyBox('users', 'Список пуст', 'Нажми «Найти ещё», Лиза подберёт похожие каналы');
-    const st = new Map((D.rivals?.items || []).map((r) => [String(r.username), r]));
-    return `<div class="scrollbox">${list.map((r) => { const u = String(r.username || ''), x = st.get(u), link = /^[a-z0-9_]{4,}$/i.test(u) ? `https://t.me/${u}` : null;
-      const line = !x ? (/^-?\d+$/.test(u) ? 'закрытый канал' : `@${esc(u)}`) : x.error ? '<span class="down">не читается</span>' : !x.posts7 ? '<span class="down">молчит неделю</span>' : `${x.subscribers ? `${compact(x.subscribers)} подп. · ` : ''}${x.posts7} ${plural(x.posts7, 'пост', 'поста', 'постов')} за неделю${x.avgViews ? ` · ${compact(x.avgViews)} просм. в среднем` : ''}`;
-      return `<div class="lrow"><span class="ava g-${hashG(u)}" style="--s:32px" aria-hidden="true">${esc(initials(r.title || u))}</span><span class="grow"><b>${txt(r.title) || esc(u)}</b><small>${line}</small></span>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Открыть канал ${txt(r.title || u)}">${I('link', 13)}Открыть</a>` : ''}<button class="ibtn sm" type="button" data-rival-off="${esc(u)}" aria-label="Не смотреть ${txt(r.title || u)}">${I('x', 14)}</button></div>`; }).join('')}</div>`;
-  }, skRows(4, 44));
-  return `<div class="fin-b gap" id="fac-ideas">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Идеи</h2><div class="sub">${total ? `${total} в банке, лучшие сверху. Повторы и старше 3 недель уходят в архив` : 'Банк идей'}</div></div></div>${ideas}</section>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Конкуренты</h2><div class="sub">Что у них зашло за неделю и сами каналы</div></div><button class="btn sm" type="button" data-rival-find>${I('plus', 13)}Найти ещё</button></div>
-      <h3 class="rv-h">Зашло за неделю</h3>${hits}
-      <h3 class="rv-h">Каналы</h3>${rivals}</section>
-  </div>`;
-}
-
 /* ================= Система ================= */
 function lampsList(st) {
   const L = [];
@@ -1845,7 +1558,6 @@ const LAYERS = {
   meet:{ name:'Встречи', c:'#86aaff', key:'agenda', ic:'users' },
   deal:{ name:'Сделки', c:'#f6b955', key:'crm', ic:'deals' },
   todo:{ name:'Задачи', c:'#58d6c9', key:'todos', ic:'check' },
-  post:{ name:'Публикации', c:'#ff9fd6', key:'content', ic:'send' },
   ai:{ name:'Расписание ИИ', c:'#ad92ff', key:'tasks', ic:'ai' },
 };
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -1868,7 +1580,6 @@ function calItems(scope, layers = S.ui.cal[scope].layers) {
       if (at) out.push({ k:'todo', id:t.id, at, allDay: dayOnly, time: dayOnly ? 'весь день' : hm(at), title: clean(t.title) || 'Задача', late: isoDay(at) < today });
     }
   }
-  if (layers.post) for (const p of D.content?.posts || []) { const at = postAt(p); if (at && p.status !== 'draft') out.push({ k:'post', id:p.id, at, time: hm(at), title: `${netName(p.network)}: ${firstLine(p.topic || p.text)}`, st:p.status }); }
   if (layers.ai) for (const t of D.tasks || []) if (t.enabled && t.next_run && (scope !== 'plan' || mktTask(t))) out.push({ k:'ai', id:t.id, at: Number(t.next_run), time: hm(t.next_run), title: clean(t.name) || 'Задача по расписанию' });
   return out.sort((a, b) => a.at - b.at);
 }
@@ -1919,9 +1630,6 @@ function calendarView(scope) {
 function renderCalendar() {
   return `${phPlace('Встречи, сделки и задачи по дням. Публикации включаются слоем')}${calendarView('crm')}`;
 }
-function renderPlan() {
-  return `${phPlace('Что выйдет и что уже вышло, по дням')}${calendarView('plan')}`;
-}
 // Day drawer: the day's items in time order, and quick add (CRM only).
 function dayDrawer(d) {
   const k = d.id, date = new Date(`${k}T12:00`), its = calItems(d.scope).filter((x) => isoDay(x.at) === k);
@@ -1938,23 +1646,6 @@ function dayDrawer(d) {
 // The back arrow in a drawer that was opened from a day.
 const backBtn = () => (S.drawer?.back ? `<button class="ibtn sm" type="button" data-back aria-label="${S.drawer.back.type === 'deal' ? 'Назад к сделке' : 'Назад к дню'}">${I('arrowL', 16)}</button>` : '');
 const drClose = `<button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button>`;
-const localInput = (ts) => { const d = new Date(ts); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-function postDrawer(id) {
-  const p = (D.content?.posts || []).find((x) => String(x.id) === String(id)); if (!p) return '';
-  const [k, lab] = POST_ST[p.status] || ['free', p.status], url = safeUrl(p.url), at = postAt(p);
-  const canPlan = !['published', 'sending'].includes(p.status);
-  return `<aside class="drawer g-magenta" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I(netIc(p.network), 12)}${esc(netName(p.network))}</span></span>${drClose}</div>
-      <h2 id="dr-t">${txt(p.topic) || 'Пост'}</h2><p>${esc(lab)}${at ? ` · ${p.status === 'published' ? 'вышел' : 'выйдет'} ${when(at)}` : ` · создан ${when(p.created_at)}`}</p>
-      <div class="acts">${p.status !== 'published' ? `<button class="btn pri" type="button" data-publish="${esc(p.id)}">${I('send', 15)}Опубликовать</button>` : ''}${!['published', 'sending'].includes(p.status) ? `<button class="btn" type="button" data-post-edit="${esc(p.id)}">${I('settings', 15)}Изменить</button>` : ''}${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${I('link', 15)}Открыть пост</a>` : ''}${p.status === 'scheduled' ? `<button class="btn" type="button" data-unplan="${esc(p.id)}">${I('x', 15)}Снять с плана</button>` : ''}</div></div>
-    <div class="dr-body">
-      ${p.status === 'failed' && p.error ? `<div class="err" style="margin-top:14px"><span class="e-ic">${I('alert', 15)}</span><b>Не вышел</b><span>${txt(p.error)}</span></div>` : ''}
-      <section class="dr-s"><h3>Текст</h3><div class="prose" style="padding:0">${(S.money || S.ui.postRaw === p.id ? esc(clean(p.text, true)) : txtLines(p.text)) || '<span class="muted">Текста нет</span>'}</div>${!S.money && S.ui.postRaw !== p.id && String(p.text || '').search(MONEY_RE) >= 0 ? `<button class="linkbtn" type="button" data-post-raw="${esc(p.id)}">${I('eye', 13)} Суммы в тексте скрыты, показать текст полностью</button>` : ''}</section>
-      ${p.notes ? `<section class="dr-s"><details class="fold"><summary>Сценарий и заметки</summary><div class="prose">${txtLines(p.notes)}</div></details></section>` : ''}
-      ${canPlan ? `<section class="dr-s"><h3>Когда выйдет</h3><form class="form" data-form="sched" data-id="${esc(p.id)}"><label class="fld">Когда выйдет<input class="inp" id="schedAt" type="datetime-local" name="at" required data-keep="ps-${esc(p.id)}" value="${localInput(p.scheduled_at && p.scheduled_at > Date.now() ? p.scheduled_at : Date.now() + 3600e3)}"></label><div><button class="btn pri sm" type="submit">${I('calendar', 14)}Поставить в план</button></div></form></section>` : ''}
-    </div>
-  </aside>`;
-}
 function todoDrawer(id) {
   const t = (D.todos?.items || []).find((x) => String(x.id) === String(id)); if (!t || S.gone.has(`t${t.id}`)) return '';
   const grp = TGROUPS.find((g) => g.id === t.status)?.name || 'Без срока';
@@ -1995,565 +1686,11 @@ function itemDrawer(d) {
     </div></section></div>
   </aside>`;
 }
-
-/* ================= Маркетинг: Видео ================= */
-const VF = {
-  nets:[['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['youtube', 'YouTube Shorts'], ['telegram', 'Telegram'], ['threads', 'Threads'], ['linkedin', 'LinkedIn']],
-};
-// The task the Видеомонтажёр gets: every field in plain Russian, the tool to use and what to send back.
-function videoPrompt(v, topic, link) {
-  const fmt = { reels:'Рилс, вертикальный 9:16', youtube:'Ролик для YouTube, горизонтальный 16:9', cut:'Нарезка коротких роликов из длинного видео' }[v.fmt];
-  const style = { head:'Говорящая голова', faceless:'Без лица: озвучка и субтитры', broll:'Монтаж из кадров: стоки, скриншоты, графика' }[v.style];
-  const nets = v.nets.map((n) => VF.nets.find((x) => x[0] === n)?.[1]).filter(Boolean);
-  const tool = v.fmt === 'cut'
-    ? 'OpenShorts: нарежь короткие ролики из длинного видео (по ссылке или из файла).'
-    : 'OpenMontage: собери ролик с нуля.';
-  return [
-    'Задача из пульта: сделай ролик.',
-    '',
-    `Тема или текст: ${topic || 'возьми самые сильные моменты из исходника'}`,
-    `Формат: ${fmt}`,
-    ...(v.fmt === 'cut' ? [`Исходник: ${link}`] : []),
-    `Стиль: ${style}`,
-    `Длительность: ${v.dur} секунд${v.fmt === 'cut' ? ' каждый ролик' : ''}`,
-    `Сети: ${nets.join(', ') || 'на твой выбор'}`,
-    '',
-    `Чем делать: ${tool} OpenMontage и OpenShorts установлены в ~/Studio, как ими пользоваться, написано в CLAUDE.md проекта.`,
-    ...(v.style === 'head' ? ['Говорящей головы с лицом Кая пока нет (MuseTalk подключим позже). Если без съёмки Кая не получится, так и напиши, чужое лицо не подставляй.'] : []),
-    '',
-    'Что вернуть:',
-    '1. Путь к готовому файлу на Mac (если роликов несколько, пути ко всем).',
-    `2. Черновик поста к ролику для ${nets.length ? nets.join(', ') : 'выбранных сетей'}: подпись в стиле Кая, простыми словами, без длинных тире.`,
-  ].join('\n');
-}
 // Answer text with clickable http(s) links. The text is escaped first, so a link can never break out of href.
 function linkify(text) {
   const t = esc(scrub(clean(String(text || '').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1 $2'), true)));
   return t.replace(/https?:\/\/[^\s<"']+/g, (u) => { const m = /(?:[.,;:!?)»]|&quot;|&#39;)+$/.exec(u); const url = m ? u.slice(0, m.index) : u; return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m ? m[0] : ''}`; });
 }
-function videoRun(r) {
-  const live = ['running', 'queued'].includes(r.status);
-  const texts = (r.events || []).filter((e) => e.kind === 'text');
-  const answer = live ? '' : r.result || texts[texts.length - 1]?.content || '';
-  const [k, lab] = RUN_ST[r.status] || ['free', r.status];
-  const topic = /^Тема или текст:\s*(.+)$/m.exec(r.prompt || '')?.[1];
-  const title = topic ? clean(topic) : runTitle(r.prompt);
-  const files = [...new Set((String(answer).match(/(?:~|\/Users\/[^\s/]+)(?:\/[^\s/,;:)»"'`]+)+\.(?:mp4|mov|m4v|webm|mkv)/gi) || []).map((f) => f.split('/').pop()))];
-  const long = answer.length > 600;
-  return `<article class="vrun"><div class="r1">${stChip(k, lab)}<small class="muted">${when(r.started_at)}</small></div><b class="clamp2">${esc(scrub(title)) || 'Задача'}</b>
-    ${answer ? `<div class="vr-a ${long ? 'cut' : ''}" id="vr${esc(r.id)}">${linkify(answer)}</div>${long ? `<button class="linkbtn" type="button" data-expand="vr${esc(r.id)}">Показать полностью</button>` : ''}` : live ? '<p class="muted">Работает над этим…</p>' : ''}
-    ${files.length ? `<div class="vr-files">${files.map((f) => `<span class="chip gl">${I('film', 12)}${esc(f)}</span>`).join('')}</div>` : ''}</article>`;
-}
-// Video generation by API (Kai 4.12.2026): three models on OpenRouter, a monthly limit, the key pasted here and never shown back.
-const VG_ST = { pending:['wait', 'в очереди'], in_progress:['wait', 'делается'], completed:['ok', 'готово'], failed:['bad', 'не вышло'] };
-const vgUsd = (v) => `$${(Math.round((Number(v) || 0) * 100) / 100).toFixed(2)}`;
-function vgenPanel() {
-  return need(['vgen'], () => {
-    const g = D.vgen, pct = Math.min(100, Math.round(((g.spent + g.reserved) / g.limit) * 100));
-    const keyRow = (k, name) => `<span class="vg-key ${g.keys[k] ? 'on' : ''}">${I(g.keys[k] ? 'check' : 'x', 12)}${name}</span>`;
-    const missing = ['openrouter'].filter((k) => !g.keys[k]);
-    const ready = g.models.filter((m) => g.keys[m.provider]);
-    const why = (j) => (j.status === 'failed' && j.error ? (/402|balance/i.test(j.error) ? 'на счёте провайдера нет денег, пополни его' : j.error) : j.prompt);
-    const jobs = (g.jobs || []).slice(0, 6).map((j) => { const [k, lab] = VG_ST[j.status] || ['', j.status]; return `<li><span class="r1"><b>${esc(j.name || g.models.find((m) => m.id === j.model)?.name || j.model)}</b>${stChip(k, lab)}<span class="muted num">${j.duration} с · ${vgUsd(j.status === 'completed' ? j.cost : j.status === 'failed' ? j.cost : j.est)}</span></span><small class="clamp1">${esc(why(j))}</small></li>`; }).join('');
-    return `<section class="panel vg" aria-labelledby="vg-h">
-      <div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="vg-h">Генерация видео</h2>${hint('Платная генерация по API. Запускается из «Завода», готовое приходит в бот')}</div></div>
-      <div class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></div>
-      <div class="vg-sum"><span><b class="num">${vgUsd(g.spent)}</b> из ${vgUsd(g.limit)} за месяц${g.reserved ? `, в работе ${vgUsd(g.reserved)}` : ''}</span><span class="vg-keys">${keyRow('openrouter', 'OpenRouter')}</span></div>
-      <ul class="vg-models">${g.models.map((m) => `<li class="${g.keys[m.provider] ? '' : 'off'}"><b>${esc(m.name)}</b><span>${esc(m.note)}</span><span class="num">${vgUsd(m.sample10)} за 10 с</span></li>`).join('')}</ul>
-      ${missing.length ? `<form class="form vg-keyf" data-form="vkey" autocomplete="off"><label class="fld">Ключ OpenRouter<input class="inp" type="password" name="key" autocomplete="off" spellcheck="false" placeholder="sk-or-…"></label><input type="hidden" name="which" value="${missing[0]}"><button class="btn" type="submit">${I('check', 14)}Сохранить ключ</button><small class="muted">Ключ уйдёт на сервер и больше нигде не покажется</small></form>` : ''}
-      ${jobs ? `<ul class="vg-jobs">${jobs}</ul>` : ''}
-    </section>`;
-  }, skRows(3, 60));
-}
-/* ================= Завод ================= */
-// The content factory (Kai 4.12.2026): one screen from ideas to the numbers. Two inputs: with Kai's
-// recording and without it (ideas → posts, clips by montage or by the video models). Kai approves
-// one batch a day; the approved pieces go to the slots by themselves. Kai also shows this screen
-// to other people, so the setup is written as a recipe in plain words.
-const FAC_TXT = ['instagram', 'tiktok', 'youtube'];
-const facUI = () => (S.ui.fac ||= { no: new Set(), clip: null });
-const facNets = (c, video) => c.nets.filter((n) => FAC_TXT.includes(n) === video);
-const facHours = (c) => c.hours.map((h) => `${h}:00`).join(', ');
-function facStation(o) {
-  const tag = o.nav || o.jump ? 'button' : 'div';
-  return `<${tag} ${o.nav ? `type="button" data-nav="${o.nav}"` : o.jump ? `type="button" data-jump="${o.jump}"` : ''} class="fac-st ${o.kai ? 'kai' : ''}" style="--c:${o.c}">
-    <span class="fac-dot">${I(o.ic, 18)}</span>
-    <span class="fac-t"><small>${o.step}</small><b>${o.t}</b><span>${o.who}</span></span>
-    <span class="fac-n ${o.tone || ''}">${o.n}</span>
-  </${tag}>`;
-}
-function facBelt(f) {
-  const c = f.config, k = f.counts, v = D.vgen;
-  const busy = (v?.jobs || []).filter((j) => ['pending', 'in_progress'].includes(j.status)).length + (f.generating ? 1 : 0);
-  const inputs = [c.record && 'с записью', c.gen && 'без записи'].filter(Boolean).join(' и ');
-  const st = [
-    { step:'1', t:'Идеи', who:'Некит, каждое утро', ic:'bulb', c:'#ad92ff', n:`${num(k.ideas)} новых`, jump:'fac-ideas' },
-    { step:'2', t:'Вход', who:inputs, ic:'film', c:'#ffd27a', n: c.record ? 'запись раз в неделю' : 'из идей', kai: c.record },
-    { step:'3', t:'Сборка', who:'Марк и Лиза', ic:'layers', c:'#ffa0d8', n: busy ? `${num(busy)} в работе` : 'ждут сырьё', tone: busy ? 'wait' : '' },
-    { step:'4', t:'Твоё «да»', who:`пачка в ${c.batchHour}:00`, ic:'check', c:'#ffd27a', n:`${num(k.drafts)} ждут`, tone: k.drafts > c.batchSize * 2 ? 'bad' : '', kai:true },
-    { step:'5', t:'В плане', who:`до ${c.perDay} в день в сеть`, ic:'calendar', c:'#86aaff', n:`${num(k.planned)} в плане`, nav:'marketing/plan' },
-    { step:'6', t:'Вышло', who:'за 30 дней', ic:'send', c:'#82ecdf', n:`${num(k.published30)}${k.failed30 ? `, упало ${num(k.failed30)}` : ''}`, tone: k.failed30 ? 'bad' : 'ok', nav:'marketing/smm' },
-    { step:'7', t:'Цифры', who:'заявки и деньги', ic:'chart', c:'#9ff0c8', n:'в Продажах', tone:'ok', nav:'crm' },
-  ];
-  return `<section class="panel fac-p"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Как идёт завод</h2>${hint('Жёлтый пунктир: тут нужен ты. Остальное делают сотрудники')}</div></div>
-    <div class="fac-belt">${st.map(facStation).join('')}</div>
-    <div class="fac-loop" aria-hidden="true"><i></i><span>цифры обратно в выбор тем</span></div>
-  </section>`;
-}
-function facBatch(f) {
-  const u = facUI(), c = f.config, list = f.batch || [];
-  if (!list.length) return `<section class="panel"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня</h2><div class="sub">Черновиков нет</div></div></div>${emptyBox('doc', 'Проверять нечего', 'Запусти завод справа, и части появятся здесь')}</section>`;
-  const yes = list.filter((p) => !u.no.has(p.id)).length, inC = new Set((D.content?.posts || []).map((p) => String(p.id)));
-  const tiles = list.map((p) => {
-    const no = u.no.has(p.id), vid = FAC_TXT.includes(p.network);
-    return `<div class="fac-tile ${no ? 'no' : ''} ${vid ? 'vid' : ''}" role="checkbox" tabindex="0" aria-checked="${!no}" data-fac-tile="${esc(p.id)}" aria-label="${esc(netName(p.network))}: ${txt(firstLine(p.text))}">
-      <span class="fac-th">${I((NET[p.network] || [])[1] || 'doc', 13)}${esc(netName(p.network))}${vid ? (/https:\/\/\S+\.mp4/i.test(p.notes || '') ? '<small class="ok-t">видео готово</small>' : '<small>сценарий</small>') : p.direct === false ? '<small>сам не выйдет</small>' : ''}</span>
-      <b class="clamp2">${txt(firstLine(p.text)) || 'Без текста'}</b>
-      <small class="clamp2">${txt(String(p.text || '').split('\n').slice(1).join(' '))}</small>
-      <span class="fac-mk" aria-hidden="true">${I(no ? 'x' : 'check', 12)}</span>
-      ${inC.has(String(p.id)) ? `<button class="fac-open" type="button" data-post="${esc(p.id)}" aria-label="Открыть и поправить">${I('eye', 13)}</button>` : ''}
-    </div>`;
-  }).join('');
-  const rest = Math.max(0, f.counts.drafts - list.length);
-  return `<section class="panel fac-bat"><div class="p-h"><span class="p-ic">${I('check', 12)}</span><div><h2>Пачка на сегодня: <span class="num">${yes}</span> из ${list.length}</h2>${hint('Всё отмечено «да». Нажми на часть, чтобы убрать, глаз открывает текст для правки')}</div></div>
-    ${thrLine()}
-    <div class="fac-grid">${tiles}</div>
-    <div class="fac-acts"><button class="btn pri" type="button" data-fac-go ${yes || u.no.size ? '' : 'disabled'}>${I('send', 15)}${yes ? `Одобрить ${yes}` : 'Убрать отмеченное'}${u.no.size ? `, убрать ${u.no.size}` : ''}</button>${u.no.size ? `<button class="btn" type="button" data-fac-all>Вернуть всё в «да»</button>` : ''}</div>
-    <p class="muted fac-note">Одобренное само встанет в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}. Убранное не удаляется.${list.some((p) => p.network === 'threads' && p.direct === false) ? ' Посты Threads останутся черновиками, пока Threads не подключён.' : ''}${rest ? ` Ещё ${num(rest)} в очереди, следующая пачка завтра.` : ''}</p>
-  </section>`;
-}
-function facInputs(f) {
-  const c = f.config, u = facUI(), clip = u.clip || c.clip, v = D.vgen;
-  const tn = facNets(c, false), vn = facNets(c, true);
-  const rec = c.record ? `<form class="panel form fac-in" data-form="fac-rec" autocomplete="off">
-      <div class="p-h"><span class="p-ic">${I('camera', 12)}</span><div><h2>С записью</h2>${hint('Ты записываешь, Марк режет рилсы, Лиза пишет посты из расшифровки')}</div></div>
-      <label class="fld">Ссылка на запись или путь к файлу на Mac<input class="inp" name="link" data-keep="fac-link" maxlength="1000" placeholder="https://youtube.com/watch?v=… или ~/Movies/запись.mov"></label>
-      <label class="fld">О чём запись, если хочешь подсказать<input class="inp" name="about" data-keep="fac-about" maxlength="500" placeholder="5 тем недели, главное про агентов в продажах"></label>
-      <button class="btn pri" type="submit">${I('send', 15)}Отдать в сборку</button>
-      <small class="muted">Ролики: ${vn.map(netName).join(', ') || 'сети не выбраны'}. Посты: ${tn.map(netName).join(', ') || 'сети не выбраны'}. Всё придёт в пачку</small>
-    </form>` : '';
-  const ready = (v?.models || []).filter((m) => v.keys[m.provider]);
-  const gen = c.gen ? `<form class="panel form fac-in" data-form="fac-gen" autocomplete="off">
-      <div class="p-h"><span class="p-ic">${I('bulb', 12)}</span><div><h2>Без записи</h2>${hint('Из темы или лучшей идеи: посты пишет Лиза, ролик собирает Марк или генерация')}</div></div>
-      <label class="fld">Тема<textarea class="inp" name="topic" data-keep="fac-topic" maxlength="2000" placeholder="Пусто: возьму лучшую идею Некита"></textarea></label>
-      <fieldset class="opts"><legend>Ролик</legend><div class="opt-l">${[['none', 'Без ролика'], ['montage', 'Монтаж, бесплатно'], ['scenes', 'Генерация, платно']].map(([k, l]) => `<label class="opt"><input type="radio" name="clip" value="${k}" ${clip === k ? 'checked' : ''} data-fac-clip><span>${l}</span></label>`).join('')}</div></fieldset>
-      ${clip === 'scenes' ? (ready.length ? `<label class="fld">Что в кадре<textarea class="inp" name="scene" data-keep="fac-scene" maxlength="2000" placeholder="Пусто: опишу кадр по теме сам"></textarea></label>
-        <div class="two"><label class="fld">Модель<select class="inp" name="model">${ready.map((m) => `<option value="${m.id}">${esc(m.name)}, ${vgUsd(m.sample10 / 2)} за 5 с</option>`).join('')}</select></label><label class="fld">Длительность<select class="inp" name="duration">${[5, 8, 10].map((d) => `<option value="${d}">${d} с</option>`).join('')}</select></label></div>
-        <small class="muted">Из лимита ${vgUsd(v.limit)} в месяц, осталось ${vgUsd(v.limit - v.spent - v.reserved)}</small>` : `<small class="muted">Для генерации нужен ключ и деньги на счёте провайдера: Маркетинг → Видео</small>`) : ''}
-      <button class="btn pri" type="submit">${I('bulb', 15)}Запустить</button>
-      <small class="muted">Посты: ${tn.map(netName).join(', ') || 'сети не выбраны'}. Сам завод берёт ${c.autoPosts ? `${c.autoPosts} идею в день, пока в очереди мало` : 'идеи только по кнопке'}</small>
-    </form>` : '';
-  const off = [!c.record && ['record', 'С записью'], !c.gen && ['gen', 'Без записи']].filter(Boolean);
-  return `<div class="fac-ins">${rec}${gen}${off.map(([k, l]) => `<section class="panel fac-off"><b>${l}</b><span class="muted">выключено</span><button class="btn sm" type="button" data-fac-set="${k}" data-v="1">Включить</button></section>`).join('')}</div>`;
-}
-function facSetup(f) {
-  const c = f.config;
-  const chk = (key, val, on, lab) => `<label class="opt"><input type="checkbox" ${on ? 'checked' : ''} data-fac-cfg="${key}" value="${val}"><span>${lab}</span></label>`;
-  const rad = (key, vals, cur, fmt) => `<div class="opt-l">${vals.map((x) => `<label class="opt"><input type="radio" name="fac-${key}" ${String(cur) === String(x) ? 'checked' : ''} data-fac-cfg="${key}" value="${x}"><span>${fmt(x)}</span></label>`).join('')}</div>`;
-  const nets = Object.keys(f.networks || {});
-  const steps = [
-    'Некит каждое утро собирает идеи: вопросы из заявок, конкуренты, что зашло раньше.',
-    c.record && 'Раз в неделю ты записываешь одно видео до часа и кидаешь ссылку сюда. Марк режет рилсы с субтитрами, Лиза пишет посты из расшифровки.',
-    c.gen && `Без записи: ${c.autoPosts ? `каждый день ${c.autoPosts === 1 ? 'одна лучшая идея' : `${c.autoPosts} лучшие идеи`} сами становятся постами` : 'по кнопке тема становится постами'}${c.clip === 'montage' ? ', ролик Марк собирает монтажом' : c.clip === 'scenes' ? ', ролик делает генерация видео в пределах лимита' : ''}.`,
-    `В ${c.batchHour}:00 приходит пачка до ${c.batchSize} частей${c.notify ? ' в бот и сюда' : ' сюда'}. Убираешь лишнее, жмёшь одну кнопку.`,
-    `Одобренное встаёт в план: до ${c.perDay} в день в каждую сеть, в ${facHours(c)}.`,
-    'Какие посты приносят заявки, видно в «Цифрах». Темы, которые привели людей, идут в следующую неделю.',
-  ].filter(Boolean);
-  return `<div class="fac-set">
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Как настроен завод</h2><div class="sub">Меняется сразу, сохранять не нужно</div></div></div>
-      <div class="fac-form">
-        <fieldset class="opts"><legend>Откуда берётся контент</legend><div class="opt-l">${chk('record', 1, c.record, 'С записью')}${chk('gen', 1, c.gen, 'Без записи')}</div></fieldset>
-        <fieldset class="opts"><legend>Соцсети</legend><div class="opt-l">${nets.map((n) => chk('nets', n, c.nets.includes(n), netName(n))).join('')}</div></fieldset>
-        <fieldset class="opts"><legend>Ролики без записи</legend>${rad('clip', ['none', 'montage', 'scenes'], c.clip, (x) => ({ none:'не делать', montage:'монтаж, бесплатно', scenes:'генерация, платно' }[x]))}</fieldset>
-        <fieldset class="opts"><legend>Постов по идеям в день</legend>${rad('autoPosts', [0, 1, 2, 3], c.autoPosts, (x) => (x ? `${x}` : 'только по кнопке'))}</fieldset>
-        <fieldset class="opts"><legend>В день в каждую сеть</legend>${rad('perDay', [1, 2, 3], c.perDay, (x) => `${x}`)}</fieldset>
-        <fieldset class="opts"><legend>Пачка приходит</legend>${rad('batchHour', [9, 10, 12, 18], c.batchHour, (x) => `в ${x}:00`)}</fieldset>
-        <fieldset class="opts"><legend>Размер пачки</legend>${rad('batchSize', [8, 12, 20], c.batchSize, (x) => `${x}`)}</fieldset>
-        <fieldset class="opts"><legend>Пачка в бот</legend><div class="opt-l">${chk('notify', 1, c.notify, 'присылать')}</div></fieldset>
-      </div>
-    </section>
-    <section class="panel fac-rec"><div class="p-h"><span class="p-ic">${I('doc', 12)}</span><div><h2>Рецепт завода</h2><div class="sub">Так это работает. Можно показать кому угодно</div></div></div>
-      <ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
-      <p class="muted">Твоё время: ${c.record ? 'запись до часа в неделю и ' : ''}5 минут в день на пачку.</p>
-    </section>
-  </div>`;
-}
-// Reels from parts (Kai 4.12.2026): hooks × middles × endings, two modes with a switch per kit.
-const FK_PART = { hooks:['Хуки', 'хук', 'h'], mids:['Середины', 'середина', 'm'], ends:['Концовки', 'концовка', 'e'] };
-const FK_ST = { queued:['free', 'в очереди'], work:['wait', 'собирается'], done:['ok', 'готов'], failed:['bad', 'не вышло'] };
-const fkSec = (s) => `${(Math.round((Number(s) || 0) * 10) / 10).toString().replace('.', ',')}${NB}с`;
-function facKits(f) {
-  const u = facUI(), list = f.kits || [];
-  const k = u.kit === 'new' ? null : list.find((x) => x.id === u.kit) || list[0];
-  const chips = `<div class="filters" role="group" aria-label="Комплекты">${list.map((x) => `<button class="fp" type="button" data-fk-kit="${esc(x.id)}" aria-pressed="${k?.id === x.id}">${esc(x.topic.slice(0, 40))}<span class="num">${x.hooks.length * x.mids.length * x.ends.length}</span></button>`).join('')}<button class="fp" type="button" data-fk-kit="new" aria-pressed="${!k}">${I('plus', 13)}Новый комплект</button></div>`;
-  return `<section class="panel fk" aria-labelledby="fk-h"><div class="p-h"><span class="p-ic">${I('film', 12)}</span><div><h2 id="fk-h">Сборка рилсов: хуки × середины × концовки</h2>${hint('Из 10 хуков, 5 середин и 3 концовок выходит 150 роликов. Сборка бесплатная, на сервере')}</div></div>
-    ${chips}${k ? fkKit(k) : fkNew()}</section>`;
-}
-function fkNew() {
-  const u = facUI(), mode = u.newMode || 'text', nm = u.newMids || 5;
-  return `<form class="form fk-new" data-form="fk-new" autocomplete="off">
-    <label class="fld">Тема комплекта<textarea class="inp" name="topic" data-keep="fk-topic" maxlength="300" placeholder="Как я отдал продажи ИИ-агенту"></textarea></label>
-    <fieldset class="opts"><legend>Как снимаем</legend><div class="opt-l">${[['face', 'Я в кадре'], ['text', 'Текст на фоне']].map(([v, l]) => `<label class="opt"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''} data-fk-newmode><span>${l}</span></label>`).join('')}</div></fieldset>
-    <fieldset class="opts"><legend>Середин</legend><div class="opt-l">${[5, 6, 7].map((n) => `<label class="opt"><input type="radio" name="nm" value="${n}" ${nm === n ? 'checked' : ''} data-fk-newmids><span>${n}</span></label>`).join('')}</div></fieldset>
-    <p class="muted fk-math">10 хуков × ${nm} середин × 3 концовки = <b class="num">${10 * nm * 3}</b> роликов. ${mode === 'face' ? 'Ты запишешь 10 + ' + nm + ' + 3 = ' + (13 + nm) + ' коротких дублей.' : 'Нужно от 5 до 10 обычных кадров с телефона, снимать себя не надо.'}</p>
-    <button class="btn pri" type="submit">${I('bulb', 15)}Написать комплект</button>
-  </form>`;
-}
-function fkCol(k, part) {
-  const u = facUI(), [title, one, key] = FK_PART[part], items = k[part], face = k.mode === 'face';
-  if (u.edit === `${k.id}:${part}`) return `<form class="fk-col" data-form="fk-part" data-id="${esc(part)}"><div class="fk-ch"><b>${title}</b><span class="muted">по одному в строке</span></div>
-    <textarea class="inp fk-ta" name="lines" rows="${Math.max(5, items.length + 1)}">${esc(items.map((x) => x.t).join('\n'))}</textarea>
-    <div class="fk-ea"><button class="btn sm pri" type="submit">${I('check', 13)}Сохранить</button><button class="btn sm" type="button" data-fk-edit="">Отмена</button></div></form>`;
-  const rows = items.map((x, i) => {
-    const best = k.best[key] === i;
-    return `<li class="${best ? 'best' : ''}"><span class="fk-i num">${i + 1}</span><span class="fk-tx">${txt(x.t) || '<span class="muted">пишется…</span>'}${face ? `<span class="fk-clip">${x.clip ? stChip('ok', `дубль ${fkSec(x.dur)}`) : stChip('free', 'нет дубля')}<label class="btn sm fk-up">${I('download', 12)}${x.clip ? 'Заменить' : 'Загрузить'}<input type="file" accept="video/*" data-fk-file="${part}:${i}" hidden></label></span>` : ''}</span>
-      <button class="ibtn sm fk-star" type="button" data-fk-best="${key}:${i}" aria-pressed="${best}" aria-label="${best ? `Лучший ${one}` : `Сделать лучшим: ${one} ${i + 1}`}" title="${best ? 'лучший, идёт в сборку' : 'сделать лучшим'}">${best ? '★' : '☆'}</button></li>`;
-  }).join('');
-  return `<div class="fk-col"><div class="fk-ch"><b>${title}</b><span class="num muted">${items.length}</span><button class="btn sm" type="button" data-fk-edit="${k.id}:${part}" ${k.writing ? 'disabled' : ''}>Править</button></div>
-    <ol class="fk-list">${rows}</ol>
-    ${face ? `<label class="btn sm fk-upall">${I('download', 13)}Загрузить все по порядку<input type="file" accept="video/*" multiple data-fk-files="${part}" hidden></label>` : ''}</div>`;
-}
-function fkKit(k) {
-  const u = facUI(), n = k.hooks.length * k.mids.length * k.ends.length, face = k.mode === 'face';
-  const done = k.renders.filter((r) => r.status === 'done').length, open = k.renders.filter((r) => ['queued', 'work'].includes(r.status)).length;
-  const need = face ? ['hooks', 'mids', 'ends'].reduce((a, p) => a + k[p].filter((x) => !x.clip).length, 0) : 0;
-  const bg = !face ? `<div class="fk-bg"><div class="fk-ch"><b>Фоновые кадры</b><span class="num muted">${k.bg.length}</span></div>
-      ${k.bg.length ? `<div class="fk-bgl">${k.bg.map((b, i) => `<span class="chip gl">кадр ${i + 1} · ${fkSec(b.dur)}<button class="fk-x" type="button" data-fk-bgdrop="${esc(b.f)}" aria-label="Убрать кадр ${i + 1}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Сними от 5 до 10 обычных кадров, каждый от 5 до 15 секунд: идёшь по улице, кофе, ноутбук, рабочий стол.</p>'}
-      <label class="btn sm fk-upall">${I('download', 13)}Добавить кадры<input type="file" accept="video/*" multiple data-fk-files="bg" hidden></label></div>`
-    : `<p class="muted fk-hint">Каждую часть отдельным вертикальным дублем. «Загрузить все по порядку» раскладывает файлы по именам: назови их 01, 02, 03… ${need ? `Не хватает дублей: ${need}.` : 'Все дубли на месте.'}</p>`;
-  // Music: one library for every kit, a switch per kit. Under Kai's voice it plays quietly.
-  const lib = D.factory?.music || [], mOn = k.music !== false;
-  const mus = `<div class="fk-bg fk-mus"><div class="fk-ch"><b>Музыка</b><span class="num muted">${lib.length}</span>
-      <div class="seg" role="group" aria-label="Музыка в этом комплекте">${[[1, 'С музыкой'], [0, 'Без музыки']].map(([v, l]) => `<button type="button" data-fk-music="${v}" aria-pressed="${mOn === Boolean(v)}">${l}</button>`).join('')}</div></div>
-      ${lib.length ? `<div class="fk-bgl">${lib.map((m) => `<span class="chip gl" title="${esc(m.name)}"><span class="fk-mn">${esc(m.name)}</span> · ${fkSec(m.dur)}<button class="fk-x" type="button" data-fk-musdrop="${esc(m.f)}" aria-label="Убрать трек ${esc(m.name)}">${I('x', 11)}</button></span>`).join('')}</div>` : '<p class="muted">Треков пока нет. Без них ролики собираются без музыки.</p>'}
-      <p class="muted">${face ? 'Под твоим голосом музыка звучит тихо, в паузах её слышно.' : 'В роликах с текстом музыка главный звук.'} Треки общие для всех комплектов, в каждом ролике по очереди. Только треки, на которые есть права: Instagram глушит чужую музыку.</p>
-      <label class="btn sm fk-upall">${I('download', 13)}Добавить треки<input type="file" accept="audio/*,video/*" multiple data-fk-files="music" hidden></label></div>`;
-  const steps = [
-    ['hooks', `1. Хуки`, `${k.hooks.length} роликов: каждый хук с ★ серединой и ★ концовкой`],
-    ['mids', `2. Середины`, `${k.mids.length}: ★ хук с каждой серединой`],
-    ['ends', `3. Концовки`, `${k.ends.length}: ★ хук и ★ середина с каждой концовкой`],
-  ];
-  const vids = [...k.renders].reverse().slice(0, u.fkMore ? 400 : 24).map((r) => {
-    const [sk, sl] = FK_ST[r.status] || ['free', r.status];
-    return `<div class="fk-r ${r.status}"><button class="fk-play" type="button" ${r.status === 'done' ? `data-fk-play="${esc(r.id)}"` : 'disabled'} aria-label="Смотреть: хук ${r.h + 1}, середина ${r.m + 1}, концовка ${r.e + 1}">${r.status === 'done' ? I('film', 18) : r.status === 'work' ? '<span class="spin" aria-hidden="true"></span>' : I(r.status === 'failed' ? 'alert' : 'clock', 16)}</button>
-      <span class="fk-rl"><b>Х${r.h + 1} · С${r.m + 1} · К${r.e + 1}</b>${stChip(sk, sl)}<small class="muted">${r.mode === 'face' ? 'в кадре' : 'текст'}${r.music ? ' · с музыкой' : ''}${r.size ? ` · ${(r.size / 1e6).toFixed(1).replace('.', ',')}${NB}МБ` : ''}${r.err ? ` · ${esc(r.err.slice(0, 80))}` : ''}</small></span></div>`;
-  }).join('');
-  return `<div class="fk-head">
-      <div class="fk-t"><b>${txt(k.topic)}</b><span class="muted">${k.hooks.length} × ${k.mids.length} × ${k.ends.length} = <b class="num">${n}</b> роликов</span></div>
-      <div class="seg" role="group" aria-label="Как снимаем">${[['face', 'Я в кадре'], ['text', 'Текст на фоне']].map(([v, l]) => `<button type="button" data-fk-mode="${v}" aria-pressed="${k.mode === v}">${l}</button>`).join('')}</div>
-      <button class="btn sm" type="button" data-fk-rewrite ${k.writing ? 'disabled' : ''}>${I('refresh', 13)}Переписать тексты</button>
-      <button class="btn sm" type="button" data-fk-del>${I('x', 13)}Удалить</button>
-    </div>
-    ${k.writing ? `<div class="banner"><span class="xi">${I('bulb', 18)}</span><span><b>Лиза пишет комплект</b><small>Это около минуты</small></span></div>` : ''}
-    ${k.error ? `<p class="fk-err">${esc(k.error)}</p>` : ''}
-    <div class="fk-cols">${fkCol(k, 'hooks')}${fkCol(k, 'mids')}${fkCol(k, 'ends')}</div>
-    ${bg}${mus}
-    <div class="fk-steps">${steps.map(([s, t, d]) => `<button class="fk-step" type="button" data-fk-run="${s}" ${k.ready ? 'disabled' : ''}><b>${t}</b><small>${d}</small></button>`).join('')}
-      <button class="fk-step all" type="button" data-fk-run="all" ${k.ready ? 'disabled' : ''}><b>Собрать все ${n}</b><small>примерно ${Math.max(1, Math.round(n * 12 / 60))} мин, по одному</small></button></div>
-    ${k.ready ? `<p class="muted fk-hint">Пока нельзя собрать: ${esc(k.ready)}.</p>` : ''}
-    ${k.renders.length ? `<div class="fk-rh"><b>Ролики</b><span class="muted">готово ${done}${open ? `, в работе ${open}` : ''}</span>${done ? `<button class="btn sm" type="button" data-fk-send>${I('send', 13)}Последние ${Math.min(10, done)} в бот</button><button class="btn sm" type="button" data-fk-clear>Убрать готовые</button>` : ''}</div>
-      <div class="fk-rs">${vids}</div>${k.renders.length > 24 && !u.fkMore ? `<button class="btn sm gap" type="button" data-fk-more>Показать все ${k.renders.length}</button>` : ''}` : ''}`;
-}
-// Uploads go in pieces: the server takes 30 MB per request.
-const fkB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
-async function fkUpload(kit, part, files, start = 0) {
-  const CH = 6_000_000, list = [...files];
-  if (!list.length) return;
-  try {
-    for (const [i, file] of list.entries()) {
-      const total = Math.max(1, Math.ceil(file.size / CH)), up = Math.random().toString(36).slice(2, 12);
-      for (let s = 0; s < total; s++) {
-        toast(`Загружаю ${list.length > 1 ? `${i + 1} из ${list.length}, ` : ''}${Math.round((s / total) * 100)}%`);
-        await api('/api/upload/factory', { method:'POST', body:{ kit, part, index: start + i, name: file.name, up, seq: s, total, data: await fkB64(file.slice(s * CH, (s + 1) * CH)) } });
-      }
-    }
-    toast(list.length > 1 ? `Загружено: ${list.length}` : 'Загружено');
-  } catch (e) { if (!(e instanceof AuthError)) toast(e.message || 'Не загрузилось', true); }
-  await load(['factory']); render({ calm:true });
-}
-// The player sits outside the page, so live updates do not restart the clip.
-async function fkPlay(kit, id) {
-  document.querySelector('.fk-player')?.remove();
-  const host = document.createElement('div');
-  host.className = 'fk-player';
-  host.innerHTML = `<div class="fk-pv" role="dialog" aria-modal="true" aria-label="Ролик"><button class="ibtn sm" type="button" data-fk-close aria-label="Закрыть">${I('x', 16)}</button><div class="fk-pw">${skRows(1, 400)}</div></div>`;
-  document.body.appendChild(host);
-  const close = () => { const v = host.querySelector('video'); if (v?.src) URL.revokeObjectURL(v.src); host.remove(); document.removeEventListener('keydown', esc1, true); };
-  const esc1 = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  document.addEventListener('keydown', esc1, true);
-  host.addEventListener('click', (e) => { if (e.target === host || e.target.closest('[data-fk-close]')) close(); });
-  try {
-    const res = await fetch(`/api/factory/kits/${encodeURIComponent(kit)}/reel/${encodeURIComponent(id)}`, { headers: headers(false), credentials:'same-origin' });
-    if (!res.ok) throw new Error('Ролик не открылся');
-    const url = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type:'video/mp4' }));
-    if (!host.isConnected) return URL.revokeObjectURL(url);
-    host.querySelector('.fk-pw').innerHTML = `<video src="${url}" controls autoplay playsinline></video>`;
-  } catch (e) { host.querySelector('.fk-pw').innerHTML = `<p class="fk-err">${esc(e.message)}</p>`; }
-}
-document.addEventListener('click', async (e) => {
-  const t = e.target; if (!t.closest?.('.fk')) return;
-  const u = facUI(), k = (D.factory?.kits || []).find((x) => x.id === u.kit) || (u.kit === 'new' ? null : D.factory?.kits?.[0]);
-  const kc = t.closest('[data-fk-kit]'); if (kc) { u.kit = kc.dataset.fkKit; u.edit = null; u.fkMore = false; return render({ calm:true }); }
-  if (!k) return;
-  const ed = t.closest('[data-fk-edit]'); if (ed) { u.edit = ed.dataset.fkEdit || null; return render({ calm:true }); }
-  const md = t.closest('[data-fk-mode]'); if (md) { if (md.dataset.fkMode !== k.mode) await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ mode: md.dataset.fkMode } }), md.dataset.fkMode === 'face' ? 'Теперь ты в кадре' : 'Теперь текст на фоне', ['factory']); return; }
-  const bs = t.closest('[data-fk-best]'); if (bs) { const [key, i] = bs.dataset.fkBest.split(':'); return act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ best:{ [key]: Number(i) } } }), null, ['factory']); }
-  if (t.closest('[data-fk-rewrite]')) return once('[data-fk-rewrite]', () => act(() => api(`/api/factory/kits/${k.id}/rewrite`, { method:'POST' }), 'Лиза переписывает комплект', ['factory']));
-  if (t.closest('[data-fk-del]')) { if (!(await ask(`Удалить комплект «${k.topic.slice(0, 60)}» вместе с дублями и роликами? Вернуть не получится.`))) return; return act(() => api(`/api/factory/kits/${k.id}`, { method:'DELETE' }), 'Комплект удалён', ['factory'], () => { u.kit = null; }); }
-  const mu = t.closest('[data-fk-music]'); if (mu) { const on = mu.dataset.fkMusic === '1'; if (on !== (k.music !== false)) await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ music: on } }), on ? 'Ролики будут с музыкой' : 'Ролики будут без музыки', ['factory']); return; }
-  const md2 = t.closest('[data-fk-musdrop]'); if (md2) { if (!(await ask('Убрать этот трек из библиотеки? Он пропадёт из всех комплектов, собранные ролики останутся.'))) return; return act(() => api('/api/factory/music/drop', { method:'POST', body:{ f: md2.dataset.fkMusdrop } }), 'Трек убран', ['factory']); }
-  const bd = t.closest('[data-fk-bgdrop]'); if (bd) return act(() => api(`/api/factory/kits/${k.id}/bg-drop`, { method:'POST', body:{ f: bd.dataset.fkBgdrop } }), 'Кадр убран', ['factory']);
-  const run = t.closest('[data-fk-run]');
-  if (run) {
-    const st = run.dataset.fkRun, n = k.hooks.length * k.mids.length * k.ends.length;
-    if (st === 'all' && !(await ask(`Собрать все ${n} роликов? Это около ${Math.max(1, Math.round(n * 12 / 60))} минут работы сервера и ${Math.round(n * (k.mode === 'face' ? 3 : 0.5))} МБ места. Выпускать все сразу не стоит.`))) return;
-    return once(`[data-fk-run="${st}"]`, () => act(() => api(`/api/factory/kits/${k.id}/render`, { method:'POST', body:{ stage: st } }), null, ['factory'], (r) => toast(r?.added ? `В очереди ${r.added}, готовые появятся ниже` : 'Эти ролики уже собраны')));
-  }
-  const pl = t.closest('[data-fk-play]'); if (pl) return fkPlay(k.id, pl.dataset.fkPlay);
-  if (t.closest('[data-fk-send]')) { const ids = [...k.renders].reverse().filter((r) => r.status === 'done').slice(0, 10).map((r) => r.id); return once('[data-fk-send]', () => act(() => api(`/api/factory/kits/${k.id}/send`, { method:'POST', body:{ ids } }), `Отправил в бот: ${ids.length}`, [])); }
-  if (t.closest('[data-fk-clear]')) { if (!(await ask('Убрать все готовые ролики этого комплекта? Файлы удалятся, тексты и дубли останутся.'))) return; return act(() => api(`/api/factory/kits/${k.id}/drop`, { method:'POST', body:{ ids: k.renders.filter((r) => ['done', 'failed'].includes(r.status)).map((r) => r.id) } }), 'Убрал', ['factory']); }
-  if (t.closest('[data-fk-more]')) { u.fkMore = true; return render({ calm:true }); }
-});
-document.addEventListener('change', (e) => {
-  const t = e.target; if (!t.closest?.('.fk')) return;
-  const u = facUI();
-  if (t.matches('[data-fk-newmode]')) { u.newMode = t.value; return render({ calm:true }); }
-  if (t.matches('[data-fk-newmids]')) { u.newMids = Number(t.value); return render({ calm:true }); }
-  const k = (D.factory?.kits || []).find((x) => x.id === u.kit) || D.factory?.kits?.[0]; if (!k) return;
-  if (t.matches('[data-fk-file]')) { const [part, i] = t.dataset.fkFile.split(':'); return fkUpload(k.id, part, t.files, Number(i)); }
-  if (t.matches('[data-fk-files]')) { const files = [...t.files].sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric:true })); return fkUpload(k.id, t.dataset.fkFiles, files, 0); }
-});
-function renderFactory() {
-  const head = phPlace('Идеи → части → твоё «да» → соцсети → цифры');
-  return head + need(['factory'], () => { const f = D.factory; return `<div class="fac-a">${facBatch(f)}${facInputs(f)}</div>${facKits(f)}${facBelt(f)}${ideasPanels()}${facSetup(f)}`; }, skRows(4, 120));
-}
-// Clicks and changes of the factory screen.
-document.addEventListener('click', async (e) => {
-  const t = e.target;
-  if (!t.closest || !t.closest('.fac-bat, .fac-ins')) return;
-  if (t.closest('[data-post]')) return;
-  const tile = t.closest('[data-fac-tile]');
-  if (tile) { const u = facUI(), id = Number(tile.dataset.facTile); u.no.has(id) ? u.no.delete(id) : u.no.add(id); return render({ calm:true }); }
-  if (t.closest('[data-fac-all]')) { facUI().no.clear(); return render({ calm:true }); }
-  const on = t.closest('[data-fac-set]');
-  if (on) return act(() => api('/api/factory/config', { method:'POST', body:{ [on.dataset.facSet]: true } }), 'Включил', ['factory']);
-  if (t.closest('[data-fac-go]')) {
-    const u = facUI(), list = D.factory?.batch || [];
-    const approve = list.filter((p) => !u.no.has(p.id)).map((p) => p.id), drop = list.filter((p) => u.no.has(p.id)).map((p) => p.id);
-    return once('[data-fac-go]', () => act(() => api('/api/factory/batch', { method:'POST', body:{ approve, drop } }), null, ['factory', 'content', 'thr'], (r) => {
-      u.no.clear();
-      const n = r?.planned?.length || 0, w = r?.waiting || [];
-      toast(!approve.length ? 'Убрал' : !w.length ? `Одобрено ${n}, встают в план` : n ? `${n} встают в план, ${w.length} ждут: ${w[0].why}` : `Сами не выйдут: ${w[0].why}`, Boolean(approve.length && !n && w.length));
-    }));
-  }
-});
-document.addEventListener('click', (e) => {
-  const j = e.target.closest?.('[data-jump]');
-  if (j) document.getElementById(j.dataset.jump)?.scrollIntoView({ behavior:'smooth', block:'start' });
-});
-document.addEventListener('keydown', (e) => {
-  const tile = e.target.closest?.('[data-fac-tile]');
-  if (tile && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); tile.click(); }
-});
-document.addEventListener('change', (e) => {
-  const t = e.target;
-  if (t.matches?.('[data-fac-clip]')) { facUI().clip = t.value; return render({ calm:true }); }
-  if (!t.matches?.('[data-fac-cfg]')) return;
-  const k = t.dataset.facCfg, c = D.factory?.config; if (!c) return;
-  let v;
-  if (k === 'nets') v = [...document.querySelectorAll('[data-fac-cfg="nets"]:checked')].map((x) => x.value);
-  else if (t.type === 'checkbox') v = t.checked;
-  else v = ['clip'].includes(k) ? t.value : Number(t.value);
-  if (k === 'clip') facUI().clip = null;
-  act(() => api('/api/factory/config', { method:'POST', body:{ [k]: v } }), 'Сохранил', ['factory'], null).then((ok) => { if (!ok) render({ calm:true }); });
-});
-// The Video agent's task for Kai's recording: cut, transcribe, write posts, everything as drafts for the batch.
-function facRecPrompt(c, link, about) {
-  const vn = facNets(c, true), tn = facNets(c, false);
-  return [
-    'Задача из пульта, Маркетинг → Завод: запись владельца в сборку.',
-    '',
-    `Исходник: ${link}`,
-    about ? `О чём запись: ${about}` : '',
-    '',
-    `1. OpenShorts: нарежь от 8 до 12 коротких роликов 9:16 по самым сильным моментам, с субтитрами и обложкой. Сети: ${(vn.length ? vn : ['instagram']).map(netName).join(', ')}.`,
-    '2. Сделай расшифровку записи.',
-    tn.length ? `3. Из расшифровки напиши посты для ${tn.map(netName).join(', ')}: по одной сильной мысли на пост, до 10 постов, словами владельца, простыми словами, без длинных тире и без выдуманных цифр.` : '',
-    '4. Сохрани всё черновиками через mainframe content_save_drafts: посты в их сети; каждый ролик отдельным черновиком в сеть instagram, подпись к рилсу в text, путь к файлу и таймкоды в notes.',
-    '5. Ничего не публикуй: всё уходит владельцу в пачку на проверку. Если content_save_drafts недоступен, пришли расшифровку и пути к роликам ответом.',
-  ].filter((x) => x !== '').join('\n');
-}
-/* ================= Маркетинг: Студия ================= */
-// The pult's own studio (Kai, 5.12.2026: «стилизуй под нашу, не их окно в нашем, а всё в нашем»): every video and
-// image model OpenRouter lists, the price before the button, the same monthly limit as the factory's clips
-// (personal/video). Finished files live on the server and open at /studio/media/ behind the pult sign-in.
-const stUI = () => (S.ui.studio ||= { kind:'video', vm:null, im:null, ar:'9:16', dur:null, res:null, audio:true, ref:null, show:'all' });
-// Clips made before the studio carry the factory's short model names.
-const ST_OLD = { wan:'Wan 3.0', heygen:'HeyGen Video 1', seedance:'Seedance 2.5' };
-const ST_SHORT = { '360p':360, '480p':480, '720p':720, '768p':768, '1080p':1080, '2K':1440, '4K':2160 };
-function stDims(res, ar) { const [a, b] = String(ar || '9:16').split(':').map(Number), sh = ST_SHORT[res] || 720, lg = Math.round((sh * Math.max(a, b)) / Math.min(a, b)); return a >= b ? [lg, sh] : [sh, lg]; }
-// The same reading of OpenRouter's price SKUs as the server (personal/video videoPrice).
-function stPrice(skus, { duration, resolution, aspect_ratio, audio }) {
-  const s0 = skus || {}, r = String(resolution || '').toLowerCase();
-  const pick = (bases) => { for (const b of bases) for (const k of [`${b}_${r}`, b]) if (s0[k] != null && Number.isFinite(Number(s0[k]))) return Number(s0[k]); return null; };
-  const ps = pick(audio ? ['duration_seconds_with_audio', 'duration_seconds'] : ['duration_seconds_without_audio', 'duration_seconds', 'duration_seconds_with_audio']);
-  if (ps != null) return ps * duration;
-  const c = pick(['cents_per_video_output_second', 'cents_per_second_output']);
-  if (c != null) return (c / 100) * duration;
-  const t = pick(audio ? ['video_tokens'] : ['video_tokens_without_audio', 'video_tokens']);
-  if (t != null) { const [w, h] = stDims(resolution, aspect_ratio); return ((w * h * duration * 24) / 1024) * t; }
-  return null;
-}
-function stModel(g, u) { const list = u.kind === 'video' ? g.video : g.image, id = u.kind === 'video' ? u.vm : u.im; return list.find((m) => m.id === id) || list[0]; }
-// The choices, fitted to what the model can do.
-function stOpts(m, u) {
-  const ar = m.ars.includes(u.ar) ? u.ar : m.ars.includes('9:16') ? '9:16' : m.ars[0];
-  const res = m.res?.length ? (m.res.includes(u.res) ? u.res : m.res.includes('720p') ? '720p' : m.res.includes('1K') ? '1K' : m.res[0]) : '';
-  const dur = u.kind === 'video' ? (m.durs.includes(u.dur) ? u.dur : m.durs.includes(5) ? 5 : m.durs[0]) : null;
-  return { ar, res, dur, audio: u.kind === 'video' && m.audio && u.audio !== false };
-}
-const stSel = (key, label, vals, cur, fmt = (v) => v) => `<label class="fld">${label}<select class="inp" data-st="${key}">${vals.map((v) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(fmt(v))}</option>`).join('')}</select></label>`;
-function stModelSel(list, cur) {
-  const top = list.slice(0, 12), rest = list.slice(12);
-  const opt = (m) => `<option value="${esc(m.id)}" ${m.id === cur ? 'selected' : ''}>${esc(m.name)}</option>`;
-  return `<label class="fld st-mfld">Модель<select class="inp" data-st="model"><optgroup label="Главные">${top.map(opt).join('')}</optgroup>${rest.length ? `<optgroup label="Все остальные">${rest.map(opt).join('')}</optgroup>` : ''}</select></label>`;
-}
-function stCard(j) {
-  const [k, lab] = VG_ST[j.status] || ['', j.status];
-  const [w, h] = String(j.aspect_ratio || '9:16').split(':').map(Number);
-  const src = j.media ? `/studio/media/${encodeURIComponent(j.media)}` : '';
-  const media = j.status === 'completed' && src
-    ? (j.kind === 'image' ? `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(String(j.prompt).slice(0, 80))}" loading="lazy"></a>` : `<video src="${src}" controls playsinline preload="metadata"></video>`)
-    : j.status === 'failed' ? `<div class="st-state fail">${I('alert', 18)}<span>${esc(/402|balance|credit/i.test(j.error || '') ? 'на счёте OpenRouter нет денег' : String(j.error || 'не вышло').slice(0, 140))}</span></div>`
-      : `<div class="st-state"><span class="st-spin" aria-hidden="true"></span><span>${j.kind === 'image' ? 'рисуется' : 'снимается'}, начато ${when(j.created)}</span></div>`;
-  const price = j.status === 'completed' || j.status === 'failed' ? j.cost : j.est;
-  return `<article class="st-card">
-    <div class="st-media" style="aspect-ratio:${w || 9}/${h || 16}">${media}</div>
-    <div class="st-meta">
-      <span class="r1"><b class="clamp1">${esc(j.name || ST_OLD[j.model] || j.model)}</b>${stChip(k, lab)}</span>
-      <small class="clamp2">${esc(j.prompt)}</small>
-      <span class="st-row"><span class="muted num">${j.kind === 'image' ? 'картинка' : `${j.duration} с`} · ${vgUsd(price)}</span><span class="st-acts">
-        ${src && j.status === 'completed' ? `<a class="ibtn sm" href="${src}" download aria-label="Скачать" title="Скачать">${I('download', 14)}</a>` : ''}
-        <button class="ibtn sm" type="button" data-st-again="${esc(j.id)}" aria-label="Ещё раз с этим описанием" title="Ещё раз">${I('refresh', 14)}</button>
-        ${['completed', 'failed'].includes(j.status) ? `<button class="ibtn sm" type="button" data-st-del="${esc(j.id)}" aria-label="Удалить" title="Удалить">${I('x', 14)}</button>` : ''}
-      </span></span>
-    </div>
-  </article>`;
-}
-function renderStudio() {
-  const head = ph('Маркетинг', 'Студия: видео и картинки на любых моделях OpenRouter. Каждый запуск платный и идёт из лимита на месяц') + subnav();
-  return head + need(['studio'], () => {
-    const g = D.studio, u = stUI();
-    if (!g.key) return emptyBox('film', 'Нет ключа OpenRouter', 'Вставь ключ в «Маркетинг → Видео», и студия заработает');
-    if (!g.video.length) return emptyBox('alert', 'Каталог моделей не загрузился', esc(g.error || 'OpenRouter не ответил, обнови страницу через минуту'));
-    const m = stModel(g, u), o = stOpts(m, u), vid = u.kind === 'video';
-    const est = vid ? stPrice(m.skus, { duration: o.dur, resolution: o.res, aspect_ratio: o.ar, audio: o.audio }) : null;
-    const over = vid && est != null && (est > g.left || est > 5);
-    const pct = Math.min(100, Math.round(((g.spent + g.reserved) / g.limit) * 100));
-    const list = g.jobs.filter((j) => u.show === 'all' || (u.show === 'image' ? j.kind === 'image' : j.kind !== 'image'));
-    const showSeg = [['all', 'Все'], ['video', 'Видео'], ['image', 'Картинки']].map(([k, t]) => `<button type="button" data-st-show="${k}" aria-pressed="${u.show === k}">${t}</button>`).join('');
-    return `<div class="studio">
-      <section class="panel st-comp" aria-label="Новый запуск">
-        <div class="st-top">
-          <div class="seg" role="group" aria-label="Что делаем"><button type="button" data-st-kind="video" aria-pressed="${vid}">${I('film', 13)} Видео</button><button type="button" data-st-kind="image" aria-pressed="${!vid}">${I('camera', 13)} Картинка</button></div>
-          <div class="st-money"><span>Осталось <b class="num">${vgUsd(g.left)}</b> из ${vgUsd(g.limit)} за месяц</span><span class="vg-bar" role="img" aria-label="Потрачено ${vgUsd(g.spent)} из ${vgUsd(g.limit)}"><i style="width:${pct}%"></i></span></div>
-        </div>
-        <form class="st-form" data-form="studio" autocomplete="off">
-          <textarea class="inp st-prompt" name="prompt" data-keep="st-prompt" rows="3" placeholder="${vid ? 'Опиши кадр: кто в кадре, что происходит, как движется камера, свет, звук. На английском модели понимают точнее' : 'Опиши картинку: что на ней, стиль, свет, цвета, надписи'}"></textarea>
-          <div class="st-opts">
-            ${stModelSel(vid ? g.video : g.image, m.id)}
-            ${stSel('ar', 'Формат', m.ars, o.ar)}
-            ${vid ? stSel('dur', 'Длительность', m.durs, o.dur, (v) => `${v} с`) : ''}
-            ${o.res ? stSel('res', 'Качество', m.res, o.res) : ''}
-            ${vid && m.audio ? `<label class="st-check"><input type="checkbox" data-st="audio" ${o.audio ? 'checked' : ''}> Со звуком</label>` : ''}
-          </div>
-          <div class="st-go">
-            ${(vid ? m.frame : m.refs) ? (u.ref ? `<span class="pill-sm st-ref on">${I('camera', 13)}<span class="clamp1">${esc(u.ref.name)}</span><button type="button" data-st-unref aria-label="Убрать картинку">${I('x', 12)}</button></span>`
-              : `<label class="pill-sm st-ref">${I('plus', 13)}${vid ? 'Первый кадр' : 'Картинка-образец'}<input type="file" accept="image/*" data-st-ref hidden></label>`) : ''}
-            <span class="st-price ${over ? 'down' : ''}">${vid ? (est == null ? 'цена неизвестна' : `≈ <b class="num">${vgUsd(est)}</b>${est > 5 ? ', дороже $5 за ролик: сократи или возьми качество ниже' : est > g.left ? ', не хватает лимита' : ''}`) : 'картинка стоит центы, точная цена после'}</span>
-            <button class="btn pri" type="submit" ${over ? 'disabled' : ''}>${I('send', 14)}${vid ? 'Снять видео' : 'Нарисовать'}</button>
-          </div>
-        </form>
-      </section>
-      <section class="st-gal" aria-labelledby="st-gh">
-        <div class="st-gh"><h2 id="st-gh">Готовое</h2><div class="seg" role="group" aria-label="Показать">${showSeg}</div></div>
-        ${list.length ? `<div class="st-grid">${list.map(stCard).join('')}</div>` : emptyBox(vid ? 'film' : 'camera', 'Пока пусто', 'Опиши, что нужно, и нажми кнопку: готовое появится здесь')}
-      </section>
-    </div>`;
-  }, skRows(3, 140));
-}
-// While something is being made, the list is looked at every 10 s; the page redraws only when a status changed.
-let stTimer = null;
-const stSig = () => (D.studio?.jobs || []).map((j) => `${j.id}:${j.status}`).join(',');
-function stPoll() {
-  clearTimeout(stTimer);
-  if (S.route !== 'marketing/studio' || !(D.studio?.jobs || []).some((j) => ['pending', 'in_progress'].includes(j.status))) return;
-  stTimer = setTimeout(async () => {
-    const before = stSig();
-    try { await load(['studio']); } catch { /* the next look tries again */ }
-    if (S.route !== 'marketing/studio') return;
-    if (stSig() !== before) render({ calm:true });
-    stPoll();
-  }, 10000);
-}
-document.addEventListener('click', async (e) => {
-  const t = e.target; if (!t.closest?.('.studio')) return;
-  const u = stUI();
-  const kd = t.closest('[data-st-kind]'); if (kd) { u.kind = kd.dataset.stKind; return render({ calm:true }); }
-  const sh = t.closest('[data-st-show]'); if (sh) { u.show = sh.dataset.stShow; return render({ calm:true }); }
-  if (t.closest('[data-st-unref]')) { u.ref = null; return render({ calm:true }); }
-  const ag = t.closest('[data-st-again]');
-  if (ag) {
-    const j = (D.studio?.jobs || []).find((x) => x.id === ag.dataset.stAgain); if (!j) return;
-    Object.assign(u, { kind: j.kind === 'image' ? 'image' : 'video', ar: j.aspect_ratio, res: j.resolution || null, dur: j.duration || null });
-    if (j.kind === 'image') u.im = j.model; else u.vm = j.model;
-    render({ calm:true });
-    const ta = document.querySelector('.studio [data-keep="st-prompt"]'); if (ta) { ta.value = j.prompt; ta.focus(); ta.scrollIntoView({ block:'center', behavior:'smooth' }); }
-    return;
-  }
-  const dl = t.closest('[data-st-del]');
-  if (dl) { if (!(await ask('Удалить из студии? Файл пропадёт с сервера, потраченные деньги останутся в лимите.'))) return; return act(() => api(`/api/video/studio/${encodeURIComponent(dl.dataset.stDel)}`, { method:'DELETE' }), 'Удалено', ['studio']); }
-});
-document.addEventListener('change', async (e) => {
-  const t = e.target; if (!t.closest?.('.studio')) return;
-  const u = stUI();
-  if (t.matches('[data-st-ref]')) {
-    const f = t.files?.[0]; if (!f) return;
-    if (f.size > 20e6) { toast('Картинка больше 20 МБ, возьми поменьше', true); return; }
-    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(f); });
-    const out = await act(() => api('/api/upload', { method:'POST', body:{ name: f.name, data } }), null);
-    if (out?.path) { u.ref = { path: out.path, name: f.name }; render({ calm:true }); }
-    return;
-  }
-  const k = t.dataset.st; if (!k) return;
-  if (k === 'model') { if (u.kind === 'video') u.vm = t.value; else u.im = t.value; }
-  else if (k === 'audio') u.audio = t.checked;
-  else if (k === 'dur') u.dur = Number(t.value);
-  else u[k] = t.value;
-  render({ calm:true });
-});
-function renderVideo() {
-  const vp = videoProj();
-  // Ordering a reel lives in «Завод» (audit 4.12.2026); this tab keeps the history, the limit and the keys.
-  const toFac = `<button class="banner link" type="button" data-nav="marketing/factory"><span class="xi">${I('film', 18)}</span><span><b>Заказать ролик</b><small>В «Заводе»: с твоей записью или без неё, ролики придут в пачку</small></span>${I('chevR', 16)}</button>`;
-  const tl = vp ? S.tl[vp.id] : null;
-  const runs = !D.projects ? need(['projects'], () => '', skRows(3, 80))
-    : !vp ? emptyBox('film', 'Марка нет', 'Нужен проект «Видео» в мейнфрейме')
-      : tl ? ((() => { const jobs = [...tl].reverse().filter((r) => !isCmd(r.prompt) && !isCmd(runTitle(r.prompt))); return jobs.length ? jobs.slice(0, 12).map(videoRun).join('') : emptyBox('film', 'Роликов пока нет', 'Закажи ролик в «Заводе», и задача появится здесь'); })())
-        : S.tlErr[vp.id] ? errBox(['tl'], S.tlErr[vp.id]).replace('data-retry="tl"', `data-tl="${esc(vp.id)}"`) : skRows(3, 80);
-  const tools = `<section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><h2>Чем делаем</h2></div>
-    <div class="tools">
-      <div class="tool"><b>OpenMontage</b><span>ролики с нуля: сценарий, озвучка, субтитры, монтаж</span>${stChip('ok', 'готов')}</div>
-      <div class="tool"><b>OpenShorts</b><span>нарезка длинных видео на короткие ролики</span>${stChip('ok', 'готов')}</div>
-      <div class="tool"><b>MuseTalk</b><span>говорящая голова твоим лицом</span>${stChip('free', 'позже')}</div>
-    </div></section>`;
-  return `${phPlace('Мастерская: готовые ролики, лимит и ключи')}${toFac}
-  <div class="vid-a">
-    <div class="vid-l">${vgenPanel()}${tools}</div>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>В работе и готовые</h2><div class="sub">Последние задачи Марка</div></div>${vp ? `<div class="right"><button class="pill-sm" type="button" data-proj="${esc(vp.id)}">Чат ${I('chevR', 12)}</button></div>` : ''}</div><div class="vruns">${runs}</div></section>
-  </div>`;
-}
-
 // Telegram's own confirm inside the Mini App (some clients ignore window.confirm there).
 function ask(text) {
   if (inTG && tg.showConfirm) return new Promise((r) => tg.showConfirm(text, (ok) => r(Boolean(ok))));
@@ -2645,7 +1782,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), igc:() => igcDrawer(), thr:() => thrDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), post:() => postDrawer(d.id), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), todo:() => todoDrawer(d.id), day:() => dayDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2866,16 +2003,6 @@ function openSchedEdit(id) {
     del: t ? { label:'Удалить задачу', ask:`Удалить задачу по расписанию «${clean(t.name)}»?`, ok:'Задача удалена', run: () => api(`/api/tasks/${t.id}`, { method:'DELETE' }) } : null,
   });
 }
-function openPostEdit(id) {
-  const p = (D.content?.posts || []).find((x) => String(x.id) === String(id)); if (!p) return;
-  openEdit({
-    title:'Текст поста', sub: `${netName(p.network)}${p.topic ? ` · ${clean(p.topic)}` : ''}`, chip:'Пост', ic: netIc(p.network), g:'magenta', reload:['content'], ok:'Пост сохранён',
-    fields: [{ k:'text', label:'Текст', type:'textarea', rows:12, value: p.text || '', req:true }],
-    save: (v) => api(`/api/content/posts/${p.id}`, { method:'PATCH', body:{ text: v.text } }),
-    del: { label:'Удалить пост', ask:'Удалить этот пост? Он ещё не вышел.', ok:'Пост удалён', run: () => api(`/api/content/posts/${p.id}`, { method:'DELETE' }) },
-  });
-}
-
 function newDealDrawer(pre = {}) {
   const st = stages();
   return `<aside class="drawer g-indigo" role="dialog" aria-modal="true" aria-labelledby="dr-t">
@@ -3016,8 +2143,6 @@ function openChats() { S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row
 const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
-  // A place's tab opens its «go» page: Маркетинг opens on Завод, where the work is (audit 4.12.2026).
-  marketing:{ t:'Маркетинг', ic:'megaphone', go:'marketing/factory', subs:[['marketing/factory', 'Завод'], ['marketing/smm', 'Посты'], ['marketing/video', 'Видео'], ['marketing/studio', 'Студия'], ['marketing/plan', 'План'], ['marketing', 'Цифры']] },
   crm:{ t:'Продажи', ic:'deals' },
   // Личные дела are not sales: Задачи and Календарь got their own place out of CRM.
   tasks:{ t:'Дела', ic:'tasks', subs:[['tasks', 'Задачи'], ['tasks/calendar', 'Календарь']] },
@@ -3027,27 +2152,20 @@ const PLACES = {
   system:{ t:'Система', ic:'settings' },
   app:{ t:'Приложение и уведомления', ic:'download' },
 };
-// Kai's order (4.12.2026): Главная, Входящие, Дела, Маркетинг, Продажи, Команда, Деньги.
-const MAIN = ['home', 'inbox', 'tasks', 'marketing', 'crm', 'team', 'finance'];
+// Kai's order (4.12.2026): Главная, Входящие, Дела, Продажи, Команда, Деньги.
+const MAIN = ['home', 'inbox', 'tasks', 'crm', 'team', 'finance'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
-const MAIN_PHONE = ['home', 'inbox', 'marketing', 'crm'];
+const MAIN_PHONE = ['home', 'inbox', 'tasks', 'crm'];
 const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings'], ['app', 'Приложение и уведомления', 'download']];
-const MORE_PHONE = [['tasks', 'Дела', 'tasks'], ['team', 'Команда', 'ai'], ['finance', 'Деньги', 'finance'], ...MENU];
+const MORE_PHONE = [['team', 'Команда', 'ai'], ['finance', 'Деньги', 'finance'], ...MENU];
 const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 const ROUTES = {
-  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'igc'], after:() => markInboxSeen() },
-  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda', 'factory'] },
-  marketing:{ t:'Цифры', r:renderMktOverview, needs:['social', 'growth', 'worklog', 'tasks', 'crm', 'crmPosts', 'content', ...TEAMK], after:() => drawFlow() },
-  // Rivals' week is slow to collect (two Telegram reads per channel, cached 6 h): it loads after the page.
-  'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', 'thr', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
-  'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
-  'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
-  'marketing/studio':{ t:'Студия', r:renderStudio, needs:['studio'], after:() => stPoll() },
-  'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
+  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'todos', 'finance', 'worklog', 'projects', 'agenda'] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   tasks:{ t:'Задачи', r:renderTasks, needs:['todos', ...TEAMK] },
-  'tasks/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', 'content', ...TEAMK] },
+  'tasks/calendar':{ t:'Календарь', r:renderCalendar, needs:['agenda', 'crm', 'todos', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
@@ -3057,7 +2175,7 @@ const ROUTES = {
   app:{ t:'Приложение', r:renderApp, needs:[], after:() => pushStatus() },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'tasks', 'crm/calendar':'tasks/calendar', projects:'team/projects', todos:'tasks', calendar:'tasks/calendar', ai:'team', reports:'marketing', people:'inbox', messages:'inbox', growth:'marketing', more:'home' };
+const REDIRECT = { deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'tasks', 'crm/calendar':'tasks/calendar', projects:'team/projects', todos:'tasks', calendar:'tasks/calendar', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', marketing:'home', 'marketing/factory':'home', 'marketing/smm':'home', 'marketing/video':'home', 'marketing/studio':'home', 'marketing/plan':'home', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest|wa|wa-link|wa-unlink))$/;
 function focusSel(el) {
@@ -3435,7 +2553,6 @@ document.addEventListener('click', async (e) => {
   const sc = t.closest('[data-sched-edit]'); if (sc) { openSchedEdit(sc.dataset.schedEdit); return; }
   if (t.closest('[data-sched-new]')) { if (!D.projects) await load(['projects']); openSchedEdit(null); return; }
   const sr = t.closest('[data-sched-run]'); if (sr) { await act(() => api(`/api/tasks/${sr.dataset.schedRun}/run`, { method:'POST' }), 'Запустил, итог придёт в чат', ['tasks']); return; }
-  const pe = t.closest('[data-post-edit]'); if (pe) { openPostEdit(pe.dataset.postEdit); return; }
   const nd = t.closest('[data-note-del]'); if (nd) { const name = nd.dataset.noteDel; if (await ask('Удалить эту заметку из памяти? ИИ перестанет её помнить.')) { const ok = await act(() => api(`/api/memory/${encodeURIComponent(name)}`, { method:'DELETE' }), 'Заметка удалена', ['memory']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-edit-del]') && EDIT?.del) { const d0 = EDIT.del, keys = EDIT.reload || []; if (await ask(d0.ask)) { const ok = await act(d0.run, d0.ok || 'Удалено', keys); if (ok) closeDrawer(); } return; }
   const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
@@ -3444,13 +2561,6 @@ document.addEventListener('click', async (e) => {
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
   const rq = t.closest('[data-recall-q]'); if (rq) { const q = $('#q').value.trim(); $('#sres').classList.remove('on'); go('memory'); if (q) runRecall(q); return; }
-  if (t.closest('[data-igc]')) { openDrawer({ type:'igc' }); await load(['igc']); renderDrawer(); return; }
-  if (t.closest('[data-igc-check]')) { const ok = await act(() => api('/api/igcomments/check', { method:'POST', body:{} }), 'Проверил', ['igc', 'inboxAll', 'crm']); if (ok) renderDrawer(); return; }
-  if (t.closest('[data-igc-off]')) { if (await ask('Отключить комментарии Instagram? Токен удалится с сервера.')) { const ok = await act(() => api('/api/igcomments/token', { method:'DELETE' }), 'Отключено', ['igc']); if (ok) renderDrawer(); } return; }
-  if (t.closest('[data-thr]')) { openDrawer({ type:'thr' }); await load(['thr']); renderDrawer(); return; }
-  if (t.closest('[data-thr-login]')) { const r = await act(() => api('/api/threads/auth'), null); if (r?.url) location.href = r.url; return; }
-  if (t.closest('[data-thr-check]')) { const ok = await act(() => api('/api/threads/check', { method:'POST', body:{} }), 'Проверил', ['thr', 'content', 'factory']); if (ok) renderDrawer(); return; }
-  if (t.closest('[data-thr-off]')) { if (await ask('Отключить Threads? Токен удалится с сервера, посты перестанут выходить сами.')) { const ok = await act(() => api('/api/threads/token', { method:'DELETE' }), 'Отключено', ['thr', 'factory']); if (ok) renderDrawer(); } return; }
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
@@ -3503,27 +2613,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const qa = t.closest('[data-qadd]'); if (qa) { S.ui.qadd = qa.dataset.qadd; return renderDrawer(); }
-  const nf = t.closest('[data-net]'); if (nf) { S.ui.smmNet = nf.dataset.net; S.ui.posts = 12; return render({ calm:true }); }
-  const ps = t.closest('[data-pst]'); if (ps) { S.ui.smmSt = ps.dataset.pst; S.ui.posts = 12; return render({ calm:true }); }
-  const po = t.closest('[data-post]'); if (po) { if (!D.content) await load(['content']).catch(() => {}); return openDrawer({ type:'post', id: po.dataset.post, back: S.drawer?.type === 'deal' ? S.drawer : null }); }
-  const pl = t.closest('[data-plan]'); if (pl) return openDrawer({ type:'post', id: pl.dataset.plan, focus:'#schedAt' });
-  const up = t.closest('[data-unplan]'); if (up) { const id = up.dataset.unplan; return once(`[data-unplan="${CSS.escape(id)}"]`, () => act(() => api(`/api/content/posts/${id}/unschedule`, { method:'POST' }), 'Вернул в черновики', ['content'])); }
-  const iu = t.closest('[data-idea-use]'); if (iu) {
-    const id = iu.dataset.ideaUse, idea = (D.content?.ideas || []).find((x) => String(x.id) === id); if (!idea) return;
-    // Posts are written for the network picked in the filter, or for every network Kai posts to.
-    const mine = [...new Set((D.content.posts || []).map((p) => p.network))].filter((n) => D.content.networks?.[n]);
-    const networks = S.ui.smmNet !== 'all' ? [S.ui.smmNet] : mine.length ? mine : ['telegram', 'linkedin', 'threads'];
-    return once(`[data-idea-use="${CSS.escape(id)}"]`, () => act(() => api('/api/content/generate', { method:'POST', body:{ topic: [idea.title, idea.angle].filter(Boolean).map(clean).join('. '), networks, link:true, idea_id: idea.id } }), 'Пишу посты по идее, это около минуты', ['content'], () => { S.gone.add(`idea${id}`); render({ calm:true }); }));
-  }
-  const isrc = t.closest('[data-idea-src]'); if (isrc) { S.ui.ideaSrc = isrc.dataset.ideaSrc; S.ui.ideas = 8; return render({ calm:true }); }
-  const rvi = t.closest('[data-rival-idea]'); if (rvi) {
-    const p = rivalHits(D.rivals?.items)[Number(rvi.dataset.rivalIdea)]; if (!p) return;
-    const title = clean(firstLine(p.text)).replace(/^[^\p{L}\p{N}«"]+/u, '').slice(0, 120) || `Тема из поста ${p.ch}`;
-    return once(`[data-rival-idea="${rvi.dataset.rivalIdea}"]`, async () => { let dup = false; await act(async () => { const r = await api('/api/content/ideas', { method:'POST', body:{ title, angle: `У ${p.ch} это набрало ${compact(p.views)} просмотров, ${xTimes(p.x)} к обычному. ${clean(p.text).slice(0, 300)}`, source:'конкуренты', link: p.link } }); dup = Boolean(r?.dup); return r; }, null, ['content']); toast(dup ? 'Такая идея уже есть в банке' : 'Добавил в идеи'); });
-  }
-  const rvo = t.closest('[data-rival-off]'); if (rvo) { const u = rvo.dataset.rivalOff; if (await ask(`Больше не смотреть канал ${u}?`)) await act(() => api(`/api/content/competitors/${encodeURIComponent(u)}`, { method:'DELETE' }), 'Убрал из конкурентов', ['content']); return; }
-  if (t.closest('[data-rival-find]')) return once('[data-rival-find]', () => act(() => api('/api/content/competitors/find', { method:'POST', body:{} }), 'Лиза ищет похожие каналы, это несколько минут', []));
-  const idr = t.closest('[data-idea-drop]'); if (idr) { const id = idr.dataset.ideaDrop; return once(`[data-idea-drop="${CSS.escape(id)}"]`, () => act(() => api(`/api/content/ideas/${id}`, { method:'PATCH', body:{ status:'dropped' } }), 'Убрал идею', [], () => { S.gone.add(`idea${id}`); render({ calm:true }); })); }
   const tdd = t.closest('[data-todo-done]'); if (tdd) { const id = tdd.dataset.todoDone; return once(`[data-todo-done="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}/done`, { method:'POST' }), 'Готово', [], () => { S.gone.add(`t${id}`); backOrClose(); render({ calm:true }); })); }
   const pr = t.closest('[data-proj]'); if (pr) { $('#sres').classList.remove('on'); return openProject(pr.dataset.proj); }
   const dl = t.closest('[data-deal]'); if (dl) { $('#sres').classList.remove('on'); return openDrawer({ type:'deal', id: dl.dataset.deal }); }
@@ -3535,18 +2624,6 @@ document.addEventListener('click', async (e) => {
     if (k === 'focus-msg') return $('#pmsg')?.focus();
     if (k === 'more-ops') { S.ui.ops += 40; return render({ calm:true }); }
     if (k === 'more-notes') { S.ui.notes += 30; return render({ calm:true }); }
-    if (k === 'more-posts') { S.ui.posts += 12; return render({ calm:true }); }
-    if (k === 'drafts-clean') {
-      const posts = (D.content?.posts || []).filter((p) => S.ui.smmNet === 'all' || p.network === S.ui.smmNet), old = oldDrafts(posts), n = old.length;
-      if (!n || !(await ask(`Удалить ${n} ${plural(n, 'черновик', 'черновика', 'черновиков')} старше 7 дней? Опубликованные, запланированные и свежие посты не тронутся. Это не отменить.`))) return;
-      return once('[data-act="drafts-clean"]', async () => {
-        let done = 0;
-        for (const p of old) { try { await api(`/api/content/posts/${p.id}`, { method:'DELETE' }); done++; } catch (e) { if (e instanceof AuthError) break; } }
-        toast(done === n ? `Удалено ${done} ${plural(done, 'черновик', 'черновика', 'черновиков')}` : `Удалено ${done} из ${n}`, done !== n);
-        await load(['content', 'factory']).catch(() => {}); render({ calm:true });
-      });
-    }
-    if (k === 'more-ideas') { S.ui.ideas += 8; return render({ calm:true }); }
     if (k === 'recall-clear') { S.recall = null; return render({ calm:true }); }
     if (k === 'recall-again' && S.recall) return runRecall(S.recall.q);
     if (k === 'stop-all') { if (await ask('Остановить все сессии и поставить автоматику на паузу?')) await once('[data-act="stop-all"]', () => act(() => api('/api/stop-all', { method:'POST' }), 'Всё остановлено', ['state', 'home', 'projects'])); return; }
@@ -3616,49 +2693,7 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'vkey') {
-      const key = str(fd.key); if (!key) return;
-      await act(() => api('/api/video/keys', { method:'POST', body:{ [fd.which]: key } }), 'Ключ сохранён', ['vgen'], () => f.reset());
-    } else if (kind === 'studio') {
-      const prompt = str(fd.prompt); if (!prompt) { toast('Опиши, что нужно сделать', true); return; }
-      const g = D.studio, u = stUI(), m = stModel(g, u), o = stOpts(m, u);
-      const body = u.kind === 'image' ? { kind:'image', model: m.id, prompt, aspect_ratio: o.ar, resolution: o.res || undefined, image: u.ref?.path }
-        : { kind:'video', model: m.id, prompt, duration: o.dur, aspect_ratio: o.ar, resolution: o.res, audio: o.audio, image: u.ref?.path };
-      await act(() => api('/api/video/studio/run', { method:'POST', body }), u.kind === 'image' ? 'Рисую, картинка появится ниже' : 'Снимаю, ролик появится ниже', ['studio'], () => { clear(); u.ref = null; stPoll(); });
-    } else if (kind === 'vgen') {
-      const prompt = str(fd.prompt); if (!prompt) return;
-      await act(() => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt, duration: Number(fd.duration), aspect_ratio:'9:16' } }), 'Ролик делается, пришлю в бот', ['vgen'], clear);
-    } else if (kind === 'fk-new') {
-      const topic = str(fd.topic); if (!topic) { toast('Напиши тему комплекта', true); return; }
-      await act(() => api('/api/factory/kits', { method:'POST', body:{ topic, mode: fd.mode || 'text', nh:10, nm: Number(fd.nm) || 5, ne:3 } }), 'Лиза пишет комплект, это около минуты', ['factory'], (k) => { clear(); facUI().kit = k?.id || null; });
-    } else if (kind === 'fk-part') {
-      const u = facUI(), k = (D.factory?.kits || []).find((x) => x.id === u.kit) || D.factory?.kits?.[0]; if (!k) return;
-      const lines = String(fd.lines || '').split('\n').map((x) => x.trim()).filter(Boolean);
-      if (!lines.length) { toast('Нужна хотя бы одна строка', true); return; }
-      await act(() => api(`/api/factory/kits/${k.id}`, { method:'PATCH', body:{ [id]: lines } }), 'Сохранил', ['factory'], () => { u.edit = null; });
-    } else if (kind === 'fac-rec') {
-      const link = str(fd.link), vp = videoProj(), c = D.factory?.config;
-      if (!link) { toast('Вставь ссылку на запись или путь к файлу', true); $('[data-keep="fac-link"]')?.focus(); return; }
-      if (!vp || !c) { toast('Марк не найден', true); return; }
-      await act(() => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: facRecPrompt(c, link, str(fd.about)) } }), 'Запись ушла в сборку, части придут в пачку', ['factory'], clear);
-    } else if (kind === 'fac-gen') {
-      const c = D.factory?.config; if (!c) return;
-      const clip = fd.clip || c.clip, tn = facNets(c, false), vn = facNets(c, true);
-      let topic = str(fd.topic), idea = null;
-      if (!topic) { idea = (D.content?.ideas || []).find((i) => i.status === 'new'); if (!idea) { toast('Напиши тему: новых идей сейчас нет', true); return; } topic = [idea.title, idea.angle].filter(Boolean).map((x) => clean(x)).join('. '); }
-      const jobs = [];
-      if (tn.length) jobs.push(['посты', () => api('/api/content/generate', { method:'POST', body:{ topic, networks: tn, link:true, idea_id: idea?.id || null } })]);
-      if (clip === 'montage') { const vp = videoProj(); if (vp) jobs.push(['ролик', () => api(`/api/projects/${vp.id}/message`, { method:'POST', body:{ prompt: videoPrompt({ fmt:'reels', style:'faceless', dur:'30', nets: vn.length ? vn : ['instagram'] }, topic, '') } })]); }
-      if (clip === 'scenes' && fd.model) jobs.push(['генерация', () => api('/api/video/generate', { method:'POST', body:{ model: fd.model, prompt: str(fd.scene) || topic, duration: Number(fd.duration) || 5, aspect_ratio:'9:16' } })]);
-      if (!jobs.length) { toast('Выбери соцсети или ролик в настройках завода', true); return; }
-      await act(async () => {
-        const r = await Promise.allSettled(jobs.map(([, fn]) => fn()));
-        const bad = r.map((x, i) => [x, jobs[i][0]]).filter(([x]) => x.status === 'rejected');
-        if (bad.length === r.length) throw bad[0][0].reason;
-        if (bad.length) setTimeout(() => toast(`Не запустилось: ${bad.map(([x, n]) => `${n}, ${x.reason?.message || 'ошибка'}`).join('; ')}`, true), 1600);
-        return r;
-      }, `Запустил: ${jobs.map(([n]) => n).join(', ')}. Всё придёт в пачку`, ['factory', 'content', 'vgen'], () => { clear(); if (idea) S.gone.add(`idea${idea.id}`); });
-    } else if (kind === 'todo-add') {
+    if (kind === 'todo-add') {
       const title = str(fd.title); if (!title) return;
       if (await act(() => api('/api/todos', { method:'POST', body:{ title } }), 'Записал', ['todos'], clear)) $('#todoNew')?.focus();
     } else if (kind === 'ask') {
@@ -3690,21 +2725,6 @@ document.addEventListener('submit', async (e) => {
       const end = to <= from ? `${isoDay(addDays(new Date(`${id}T12:00`), 1))}T${to}:00` : `${id}T${to}:00`;
       await act(() => api('/api/events', { method:'POST', body:{ title, start:`${id}T${from}:00`, end, location: str(fd.location) } }), 'Встреча в календаре', ['agenda'],
         () => document.querySelectorAll('[data-keep^="qm-t-"],[data-keep^="qm-l-"]').forEach((el) => { el.value = ''; }));
-    } else if (kind === 'thr-app') {
-      const app_id = str(fd.app_id), app_secret = str(fd.app_secret); if (!app_id || !app_secret) return;
-      const ok = await act(() => api('/api/threads/app', { method:'POST', body:{ app_id, app_secret } }), 'Приложение сохранено', ['thr'], () => f.reset());
-      if (ok) renderDrawer();
-    } else if (kind === 'thr-token') {
-      const token = str(fd.token); if (!token) return;
-      const ok = await act(() => api('/api/threads/token', { method:'POST', body:{ token } }), 'Threads подключён', ['thr', 'factory'], () => f.reset());
-      if (ok) renderDrawer();
-    } else if (kind === 'igc-token') {
-      const token = str(fd.token); if (!token) return;
-      const ok = await act(() => api('/api/igcomments/token', { method:'POST', body:{ token } }), 'Instagram подключён', ['igc'], () => f.reset());
-      if (ok) renderDrawer();
-    } else if (kind === 'igc-words') {
-      await act(() => api('/api/igcomments/words', { method:'POST', body:{ words: str(fd.words) } }), 'Слова сохранены', ['igc']);
-      renderDrawer();
     } else if (kind === 'deal') {
       const amount = fd.amount === '' || fd.amount == null ? null : Number(fd.amount);
       const body = { name: str(fd.name), company: str(fd.company), contact: str(fd.contact), stage: fd.stage, amount: Number.isFinite(amount) ? amount : null, currency: fd.currency || 'RUB', source: str(fd.source), next_step: str(fd.next_step), next_at: fd.next_at ? Date.parse(`${fd.next_at}T10:00`) : null };
@@ -3863,16 +2883,6 @@ addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
 buildNav();
 nekitFab();
 setEye(S.money, false);
-// Back from the Threads sign-in: Meta sends Kai to /app/?code=…&state=th_…; the code goes to the server once
-// and leaves the address bar.
-(() => {
-  const q = new URLSearchParams(location.search), st = q.get('state') || '';
-  if (!st.startsWith('th_')) return;
-  const code = q.get('code'), err = q.get('error_description') || q.get('error');
-  history.replaceState(null, '', `${location.pathname}#marketing/factory`);
-  if (!code) { toast(err ? `Threads: ${err}` : 'Threads не вернул код входа', true); return; }
-  act(() => api('/api/threads/callback', { method:'POST', body:{ code, state: st } }), 'Threads подключён', ['thr', 'factory']).then((ok) => { if (ok) { openDrawer({ type:'thr' }); renderDrawer(); } });
-})();
 setRoute(location.hash.slice(1) || 'home');
 stream();
 // The Входящие counter works on every page: the feed loads once at start, then with live events.

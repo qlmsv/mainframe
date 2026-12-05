@@ -88,7 +88,7 @@ const INBOX_BLOCKED = [
   'mcp__composio__COMPOSIO_REMOTE_WORKBENCH', 'mcp__composio__COMPOSIO_MANAGE_CONNECTIONS', 'mcp__composio__COMPOSIO_MANAGE_SKILL',
   'mcp__composio__COMPOSIO_USE_SKILL', 'mcp__composio__COMPOSIO_SUBMIT_FEEDBACK',
   'mcp__mainframe__restart_mainframe', 'mcp__mainframe__memory_delete', 'mcp__mainframe__inbox_rule_add', 'mcp__mainframe__inbox_rule_delete',
-  'mcp__mainframe__add_expense', 'mcp__mainframe__set_balance', 'mcp__mainframe__linkedin_post', 'mcp__mainframe__content_mark',
+  'mcp__mainframe__add_expense', 'mcp__mainframe__set_balance',
 ];
 export { INBOX_BLOCKED };
 

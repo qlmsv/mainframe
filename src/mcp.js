@@ -13,7 +13,6 @@ import { quickButtons, setQuickButtons } from './quickbuttons.js';
 import { serverBrowserMcp, bridgeOnline } from './modes.js';
 import { mailboxConfigured, mailServer } from './mailbox.js';
 import { googleMcp } from './google.js';
-import { metrikaReport, metrikaCounters } from './metrika.js';
 import { addTodo, listTodos, updateTodo, doneTodo, todoLine, todoCounts, TODO_STATUSES, STATUS_LABEL } from './todos.js';
 
 const handlers = {
@@ -93,27 +92,6 @@ function mainframeServer(runId = null) {
           project_id: z.number().int().optional().describe('ID проекта; без него задача идёт в общий проект'),
         },
         async (args) => { const id = await handlers.createTask(args); return text(`Задача создана, id ${id}`); }),
-      tool('save_social_report', 'Сохранить сводку по соцсетям для вкладки «Соцсети» в пульте. Вызывай в конце задачи «Сводка по соцсетям».',
-        {
-          period: z.string().describe('Например "1–7 ноября"'),
-          summary: z.string().describe('Итог в 1-3 предложения'),
-          networks: z.array(z.object({
-            network: z.string().describe('instagram, tiktok, youtube, threads, facebook, telegram'),
-            handle: z.string().optional(),
-            followers: z.number().nullable().optional(),
-            followers_change: z.number().nullable().optional().describe('Прирост за 7 дней'),
-            views: z.number().nullable().optional().describe('Просмотры или показы за 7 дней'),
-            reach: z.number().nullable().optional(),
-            posts: z.number().nullable().optional().describe('Публикаций за 7 дней'),
-            engagement: z.number().nullable().optional().describe('Вовлечённость, %'),
-            change_note: z.string().optional().describe('Сравнение с прошлой неделей словами'),
-            note: z.string().optional(),
-          })),
-          best_times: z.array(z.object({ network: z.string(), slots: z.array(z.string()).describe('Например "вт 19:00"') })).optional(),
-          scheduled: z.array(z.object({ network: z.string(), when: z.string(), text: z.string() })).optional(),
-          advice: z.array(z.string()).describe('3-5 конкретных советов из цифр'),
-        },
-        async (report) => { handlers.saveSocial(report); return text('Сводка сохранена, вкладка «Соцсети» обновлена'); }),
       tool('restart_mainframe', 'Перезапустить мейнфрейм, чтобы применить изменения в его коде (src/*.js). Перезапуск произойдёт сам, когда закончатся все текущие задачи, включая эту: сначала закончи ответ.', {},
         async () => { handlers.requestRestart(); return text('Перезапуск запланирован: мейнфрейм перезапустится, когда закончатся все задачи (около 5 секунд после последней).'); }),
       tool('add_expense', 'Записать расход владельца во вкладку «Финансы» (чек, перевод, наличные). Сумма числом, валюта кодом ISO (RUB, USD, EUR, KZT…), как в чеке.',
@@ -132,23 +110,6 @@ function mainframeServer(runId = null) {
       tool('list_expenses', 'Расходы владельца за период и итоги по валютам и категориям за месяц.',
         { days: z.number().int().default(1).describe('За сколько последних дней') },
         async ({ days }) => text(JSON.stringify(handlers.financeSummaryFor(days), null, 1))),
-      tool('linkedin_post', 'Опубликовать пост в LinkedIn от имени владельца. ВЫЗЫВАЙ ТОЛЬКО после того, как показал владельцу итоговый текст и он явно ответил «да»/«публикуй». Можно со ссылкой (появится карточка ссылки).',
-        { text: z.string().max(3000), link: z.string().url().optional() },
-        async (a) => { const r = await handlers.linkedinPost(a); return text(r.url ? `Опубликовано: ${r.url}` : 'Опубликовано'); }),
-      tool('linkedin_status', 'Подключён ли LinkedIn владельца и сколько дней осталось до переподключения.', {},
-        async () => text(JSON.stringify(handlers.linkedinStatus()))),
-      tool('content_save_drafts', 'Сохранить черновики постов в студию вкладки «Соцсети» (владелец поправит, запланирует или опубликует сам). Используй, когда владелец просит написать посты. В тексте можно поставить {{link}}: подставится ссылка на бесплатный урок с меткой этого поста.',
-        { topic: z.string(), posts: z.array(z.object({ network: z.enum(['telegram', 'linkedin', 'instagram', 'threads', 'tiktok', 'youtube', 'facebook']), text: z.string(), notes: z.string().optional().describe('Сценарий рилс или слайды карусели') })) },
-        async (a) => { const ids = handlers.contentSaveDrafts(a); return text(`Сохранено черновиков: ${ids.length}. Они во вкладке «Соцсети» → «Студия».`); }),
-      tool('content_mark', 'Отметить результат постановки поста студии в Metricool.',
-        { id: z.number().int(), status: z.enum(['scheduled', 'metricool_draft', 'published', 'failed']), url: z.string().optional(), error: z.string().optional() },
-        async (a) => { handlers.contentMark(a); return text('Отмечено'); }),
-      tool('content_add_competitors', 'Добавить Telegram-каналы в список наблюдения во вкладке «Соцсети» → «Конкуренты».',
-        { usernames: z.array(z.string()) },
-        async ({ usernames }) => { const out = []; for (const u of usernames) { try { await handlers.contentAddCompetitor(u); out.push(`${u}: ок`); } catch (e) { out.push(`${u}: ${e.message}`); } } return text(out.join('\n')); }),
-      tool('content_save_ideas', 'Добавить темы в банк идей вкладки «Соцсети».',
-        { ideas: z.array(z.object({ title: z.string(), angle: z.string().optional(), why: z.string().optional(), score: z.number().int().min(1).max(10).optional() })) },
-        async ({ ideas }) => { for (const i of ideas) handlers.contentAddIdea({ ...i, source: 'сессия' }); return text(`Добавлено идей: ${ideas.length}`); }),
       tool('memory_save', 'Сохранить или обновить заметку в общей памяти владельца (видна всем сессиям мейнфрейма). Одна заметка на факт; та же name перезаписывает заметку. type: user (кто владелец), feedback (правило работы, с причиной), people (человек и отношения), project (проект, решение, договорённость, с датой), reference (где что лежит, ссылки).',
         { name: z.string().describe('короткий slug, латиница или кириллица через дефис'), title: z.string(), description: z.string().describe('одна строка: о чём заметка, для оглавления'), type: z.enum(['user', 'feedback', 'people', 'project', 'reference']), body: z.string().describe('сам факт; для правил и решений добавь «Почему:» и «Как применять:»; даты абсолютные'), pending: z.boolean().optional().describe('true: не сразу в память, а владельцу на проверку (для ночной выжимки)'), replaces: z.array(z.string()).optional().describe('name заметок, которые эта заменяет (старая цена, отменённое решение): они останутся, но поиск будет помечать их устаревшими'), always: z.boolean().optional().describe('true: короткое правило, которое нужно в каждом запросе (как работать, что нельзя, что только после «да»). Факты не помечай: они подставляются по теме. Без поля признак не меняется') },
         async (a) => { const r = saveMemory(a); return text(`${r.pending ? `Отправлено владельцу на проверку: ${r.file}` : r.updated ? `Обновлено: ${r.file}` : `Сохранено: ${r.file}`}${r.replaced?.length ? `; помечены устаревшими: ${r.replaced.join(', ')}` : ''}`); }),
@@ -178,14 +139,6 @@ function mainframeServer(runId = null) {
         async (a) => text(formatRecall(await recallHybrid(a)))),
       tool('recall_open', 'Открыть целиком запись из поиска recall по её ref (переписка за день, сессия, письмо).', { ref: z.string() },
         async ({ ref }) => { const d = recallOpen(ref); return text(`${d.title} (${new Date(d.at || 0).toLocaleString('ru')})\n\n${d.body.slice(0, 30000)}`); }),
-      tool('metrika_report', 'Отчёт Яндекс Метрики по сайтам владельца (его токен уже настроен, ключ не нужен). Без counter вернёт список счётчиков. counter: номер счётчика или часть адреса сайта. Даты: YYYY-MM-DD, today, yesterday, 7daysAgo. metrics и dimensions в синтаксисе API Метрики (ym:s:visits, ym:s:users, ym:s:date, ym:s:lastTrafficSource, ym:s:startURL).',
-        { counter: z.string().optional(), date1: z.string().optional(), date2: z.string().optional(), metrics: z.string().optional(), dimensions: z.string().optional(), filters: z.string().optional(), sort: z.string().optional(), limit: z.number().int().optional() },
-        async (a) => {
-          try {
-            if (!a.counter) return text(JSON.stringify(await metrikaCounters(), null, 1));
-            return text(JSON.stringify(await metrikaReport(a), null, 1));
-          } catch (e) { return { ...text(e.message), isError: true }; }
-        }),
       tool('list_projects', 'Список проектов мейнфрейма с их папками.', {},
         async () => text(JSON.stringify(all('SELECT id, name, cwd, description FROM projects'), null, 1))),
       tool('start_run', 'Передать задачу другому проекту мейнфрейма (его сессия, папка и коннекторы, например Metricool в проекте соцсетей). Возвращает номер задачи; итог через run_status. quiet: true (по умолчанию) итог не приходит владельцу в чат, ты сам перескажешь его; false: проект пришлёт итог владельцу сам.',

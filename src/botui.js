@@ -10,7 +10,6 @@ import { tgState } from './telegram-mcp.js';
 import { mailState } from './mail.js';
 import { agenda } from './apple.js';
 import { widgetKinds, widgetMode, widgetsAllowed, miniUrl } from './widgets.js';
-import { channelStats, socialState } from './social.js';
 
 // ---------- formatting ----------
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -89,11 +88,11 @@ export function tok(value) {
 export const untok = (key) => { const r = get('SELECT value FROM bot_tokens WHERE key = ?', key); return r ? JSON.parse(r.value) : undefined; };
 
 // ---------- reply keyboard (main menu) ----------
-export const MENU = { home: '🏠 Пульт', todos: '📋 Задачи', inbox: '📥 Входящие', today: '📅 Сегодня', sessions: '🧠 Сессии', social: '📊 Соцсети', more: '⚙️ Ещё' };
+export const MENU = { home: '🏠 Пульт', todos: '📋 Задачи', inbox: '📥 Входящие', today: '📅 Сегодня', sessions: '🧠 Сессии', more: '⚙️ Ещё' };
 export const menuFor = (text) => Object.entries(MENU).find(([, v]) => v === text)?.[0] || null;
 
 // Quick requests 2 in a row (src/quickbuttons.js), then the screens: Пульт, Входящие, Ещё
-// (Сегодня, Сессии, Соцсети open from Пульт).
+// (Сегодня, Сессии open from Пульт).
 export function mainKeyboard(project) {
   const kb = new Keyboard();
   quickButtons().forEach((b, i) => { kb.text(b.label); if (i % 2 === 1) kb.row(); });
@@ -140,7 +139,7 @@ export function homeScreen() {
   const kb = new InlineKeyboard()
     .text(`📥 Входящие${waiting ? ` · ${waiting}` : ''}`, 'n:inbox').primary();
   open('☀️ Сегодня', 'today'); kb.row()
-    .text('🧠 Сессии', 'n:sess').text('📊 Соцсети', 'n:soc').row();
+    .text('🧠 Сессии', 'n:sess').row();
   if (mini && miniUrl('todo')) kb.webApp(`📋 Задачи${todoCounts().today ? ` · ${todoCounts().today}` : ''}`, miniUrl('todo'));
   else kb.text(`📋 Задачи${todoCounts().today ? ` · ${todoCounts().today}` : ''}`, 'n:tasks');
   kb.text('⚙️ Система', 'n:sys');
@@ -272,93 +271,11 @@ export function projectScreen(pid) {
   return { text: lines.join('\n'), kb };
 }
 
-const NET = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', threads: 'Threads', facebook: 'Facebook', telegram: 'Telegram' };
-export async function socialScreen() {
-  const lines = ['📊 <b>Соцсети</b>', ''];
-  try {
-    const c = await channelStats();
-    if (c) {
-      lines.push(`✈️ <b>${esc(c.title)}</b> · @${esc(c.username)}`,
-        `<blockquote>👥 ${num(c.subscribers)}${c.subs_change_7d ? ` (${c.subs_change_7d > 0 ? '+' : ''}${c.subs_change_7d})` : ''} · 👁 ${num(c.avg_views)} на пост · охват ${c.reach_pct ?? '—'}% · ER ${c.er_pct ?? '—'}%</blockquote>`);
-      const last = c.posts[0];
-      if (last) lines.push(`Последний пост ${tgTime(last.date)}: 👁 ${num(last.views)} · ❤️ ${last.reactions} · 🔁 ${last.forwards}`);
-    }
-  } catch (e) { lines.push(`<i>Канал недоступен: ${esc(e.message)}</i>`); }
-  const { report: r, running } = socialState();
-  if (r) {
-    lines.push('', `<b>Сводка за ${esc(r.period || 'неделю')}</b> · ${tgTime(r.generated_at)}`);
-    for (const n of r.networks || []) {
-      const ch = typeof n.followers_change === 'number' && n.followers_change ? ` (${n.followers_change > 0 ? '+' : ''}${n.followers_change})` : '';
-      lines.push(`<b>${NET[n.network] || esc(n.network)}</b>: ${num(n.followers)}${ch}${n.views != null ? ` · 👁 ${num(n.views)}` : ''}${n.posts != null ? ` · ${num(n.posts)} публ.` : ''}`);
-    }
-    if (r.summary) lines.push('', `<i>${esc(r.summary)}</i>`);
-    if (r.advice?.length) lines.push('', '💡 <b>Советы</b>', `<blockquote expandable>${r.advice.map((a, i) => `${i + 1}. ${esc(a)}`).join('\n\n')}</blockquote>`);
-    if (r.best_times?.length) lines.push('', `🕐 ${r.best_times.map((b) => `<b>${NET[b.network] || esc(b.network)}</b>: ${b.slots.map(esc).join(', ')}`).join(' · ')}`);
-  } else lines.push('', '<i>Сводки из Metricool ещё нет.</i>');
-  const kb = new InlineKeyboard().text(running ? '⏳ Собираю сводку…' : '🔄 Обновить сводку', running ? 'n:soc' : 'soc:r');
-  return { text: lines.join('\n'), kb: backRow(kb) };
-}
-
-// ---------- the owner's tasks (src/todos.js): compact, by column, «done» in one tap ----------
-const COL_ICON = { today: '☀️', week: '📆', waiting: '⏳', inbox: '📥' };
-export function todosScreen() {
-  const c = todoCounts();
-  const open = listTodos();
-  const lines = [`📋 <b>Задачи</b> · сегодня ${c.today} · неделя ${c.week} · ждут ${c.waiting} · входящие ${c.inbox}${c.overdue ? ` · ⚠️ просрочено ${c.overdue}` : ''}`];
-  for (const st of ['today', 'week', 'waiting', 'inbox']) {
-    const rows = open.filter((t) => t.status === st);
-    if (!rows.length) continue;
-    lines.push('', `${COL_ICON[st]} <b>${STATUSES[st]}</b>`);
-    for (const t of rows.slice(0, 12)) lines.push(`• ${esc(todoLine(t))}`);
-    if (rows.length > 12) lines.push(`<i>и ещё ${rows.length - 12}</i>`);
-  }
-  if (!open.length) lines.push('', '<i>Открытых задач нет. Добавить: «добавь задачу позвонить Ане».</i>');
-  else lines.push('', `<i>Готово за неделю: ${c.done}. Добавить: «добавь задачу …»</i>`);
-  // Buttons for the first ten: today first, then the rest in the same order.
-  const kb = new InlineKeyboard();
-  for (const t of open.slice(0, 10)) {
-    kb.text(`✅ ${t.title.slice(0, 26)}`, `td:d:${t.id}`);
-    if (t.status !== 'today') kb.text('→ Сегодня', `td:t:${t.id}`);
-    kb.row();
-  }
-  return { text: lines.join('\n'), kb: backRow(kb) };
-}
-
-export function scheduleScreen() {
-  const tasks = all('SELECT * FROM tasks ORDER BY id');
-  const lines = ['⏰ <b>Задачи по расписанию</b>', ''];
-  const kb = new InlineKeyboard();
-  if (!tasks.length) lines.push('<i>Задач нет. Напиши: «каждый день в 9 присылай сводку по почте».</i>');
-  tasks.forEach((t) => {
-    lines.push(`${t.enabled ? '🟢' : '⚪️'} <b>${esc(t.name)}</b> · <code>${esc(t.cron)}</code>${t.last_run_at ? ` · был ${tgTime(t.last_run_at)}` : ''}`);
-    kb.text(`▶ ${t.name.slice(0, 20)}`, `t:${t.id}`).text(t.enabled ? 'Выключить' : 'Включить', `tt:${t.id}`).row();
-  });
-  return { text: lines.join('\n'), kb: backRow(kb) };
-}
-
-export function systemScreen() {
-  const auth = kvGet('auth_error', null);
-  const row = (ok, name, state) => `${ok ? '🟢' : '🔴'} ${name}: ${state}`;
-  const lines = [
-    '⚙️ <b>Система</b>', '',
-    row(!auth, 'Claude', auth ? 'нужен вход' : 'на связи'),
-    row(tgState.process === 'running', 'Telegram', tgState.account || tgState.process),
-    row(mailState.status !== 'error', 'Почта', mailState.status),
-    row(Boolean(appUrl()), 'Mini App', appUrl() ? 'доступен' : 'нет адреса'),
-    '', isPaused() ? '⏸ Автоматика на паузе: ничего не отправляется само, задачи пропускаются.' : '▶️ Автоматика включена.',
-  ];
-  const kb = new InlineKeyboard();
-  if (isPaused()) kb.text('▶️ Включить автоматику', 'sys:resume').success();
-  newRow(kb).text('⏰ Расписание', 'n:sched');
-  return { text: lines.join('\n'), kb: backRow(kb) };
-}
-
 export async function screen(name, arg) {
   switch (name) {
     case 'inbox': return inboxScreen();
     case 'today': return todayScreen();
     case 'sess': return sessionsScreen();
-    case 'soc': return socialScreen();
     case 'tasks': return todosScreen();
     case 'sched': return scheduleScreen();
     case 'sys': return systemScreen();
