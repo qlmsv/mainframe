@@ -1581,3 +1581,8 @@ button.fac-st:hover{background:var(--glass-2)}
 .rv-hits p{margin:6px 0 8px;font-size:14px;color:var(--ink-2)}
 .rv-hits .r2{display:flex;gap:8px;flex-wrap:wrap}
 .idea-f button{flex:none;white-space:nowrap}
+
+/* Маркетинг → Студия (higgsfree at /studio), 5.12.2026 */
+#studioFrame{display:block;width:100%;height:calc(100dvh - 190px);min-height:480px;border:0;border-radius:18px;background:#0a0a0a;margin-top:10px}
+#studioFrame[hidden]{display:none}
+@media (max-width:760px){#studioFrame{height:calc(100dvh - 230px);border-radius:14px}}

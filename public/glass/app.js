@@ -2383,6 +2383,27 @@ function facRecPrompt(c, link, about) {
     '5. Ничего не публикуй: всё уходит владельцу в пачку на проверку. Если content_save_drafts недоступен, пришли расшифровку и пути к роликам ответом.',
   ].filter((x) => x !== '').join('\n');
 }
+/* ================= Маркетинг: Студия ================= */
+// higgsfree in the pult (Kai, 5.12.2026): images and video on the server's OpenRouter key, at /studio (mf-studio.service).
+// The studio is a page of its own in a frame that lives next to #page, not in it: a re-render of the section would
+// otherwise reload it and lose what is being made. render() shows it only on this tab.
+function renderStudio() {
+  // The place head and the sub-tab pills, without the team row: the studio needs the height.
+  return ph('Маркетинг', 'Студия: картинки и видео на Veo 3.1, Seedance, Wan 3.0, Nano Banana и других. Платишь OpenRouter за каждый запуск, ключ на сервере',
+    `<a class="btn" href="/studio/video" target="_blank" rel="noopener">На весь экран</a>`) + subnav();
+}
+function studioFrame() {
+  const on = S.route === 'marketing/studio';
+  let f = document.getElementById('studioFrame');
+  if (!f && !on) return;
+  if (!f) {
+    f = document.createElement('iframe');
+    f.id = 'studioFrame'; f.title = 'Студия'; f.src = '/studio/video';
+    f.allow = 'clipboard-read; clipboard-write; fullscreen';
+    $('#page').after(f);
+  }
+  f.hidden = !on;
+}
 function renderVideo() {
   const vp = videoProj();
   // Ordering a reel lives in «Завод» (audit 4.12.2026); this tab keeps the history, the limit and the keys.
@@ -2868,7 +2889,7 @@ const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
   // A place's tab opens its «go» page: Маркетинг opens on Завод, where the work is (audit 4.12.2026).
-  marketing:{ t:'Маркетинг', ic:'megaphone', go:'marketing/factory', subs:[['marketing/factory', 'Завод'], ['marketing/smm', 'Посты'], ['marketing/video', 'Видео'], ['marketing/plan', 'План'], ['marketing', 'Цифры']] },
+  marketing:{ t:'Маркетинг', ic:'megaphone', go:'marketing/factory', subs:[['marketing/factory', 'Завод'], ['marketing/smm', 'Посты'], ['marketing/video', 'Видео'], ['marketing/studio', 'Студия'], ['marketing/plan', 'План'], ['marketing', 'Цифры']] },
   crm:{ t:'Продажи', ic:'deals' },
   // Личные дела are not sales: Задачи and Календарь got their own place out of CRM.
   tasks:{ t:'Дела', ic:'tasks', subs:[['tasks', 'Задачи'], ['tasks/calendar', 'Календарь']] },
@@ -2894,6 +2915,7 @@ const ROUTES = {
   'marketing/factory':{ t:'Завод', r:renderFactory, needs:['factory', 'content', 'vgen', 'thr', ...TEAMK], after:() => { if (S.data.rivals === undefined && !S.busy.rivals) load(['rivals']).then(() => { if (S.route === 'marketing/factory') render({ calm:true }); }); } },
   'marketing/smm':{ t:'Посты', r:renderSMM, needs:['content', 'factory', 'crm', ...TEAMK] },
   'marketing/video':{ t:'Видео', r:renderVideo, needs:['vgen', ...TEAMK], after:() => { const v = videoProj(); if (v) loadTimeline(v.id); } },
+  'marketing/studio':{ t:'Студия', r:renderStudio, needs:[] },
   'marketing/plan':{ t:'План', r:renderPlan, needs:['content', 'tasks', ...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   tasks:{ t:'Задачи', r:renderTasks, needs:['todos', ...TEAMK] },
@@ -2958,6 +2980,7 @@ function render({ calm = false } = {}) {
   restoreInputs(page, kept);
   markBusy(page);
   if (calm) sc.scrollTop = top;
+  studioFrame();
   topbar();
   if (document.querySelector('.fl-board')) requestAnimationFrame(drawFlow);
   if (document.querySelector('[data-river]')) requestAnimationFrame(drawRiver);
