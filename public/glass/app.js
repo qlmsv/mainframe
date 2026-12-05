@@ -10,7 +10,7 @@
 const TEAM = {
   // Kai 05.12.2026: marketing rebuilt from zero; it brings people up to a lead, sales take them on to the payment.
   marketing: [
-    { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'запись недели: рилсы и посты до заявки' },
+    { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'посты, рилсы и сайты до заявки' },
     { name:'Реклама', nick:'Тимур', role:'Таргетолог', job:'реклама в Instagram, включается по твоему слову' },
   ],
   crm: [
@@ -881,9 +881,16 @@ function catsRub(f) {
   return { list: list.map(([n, v], i) => ({ n, v, p: v / total * 100, c: PAL[i % PAL.length] })), total };
 }
 const pct = (p) => (p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`);
-// Маркетинг (6.12.2026): empty for now; it brings people up to a lead, the departments come after Kai's «да».
+// Маркетинг (6.12.2026): brings people up to a lead, then Продажи take them. The departments are empty for now and
+// get filled one by one after Kai's «да».
 function renderMarketing() {
-  return `${phPlace('Ведёт людей до заявки, дальше их ведут Продажи')}${emptyBox('megaphone', 'Пока пусто', 'Отделы маркетинга появятся здесь, когда ты их утвердишь')}`;
+  return `${phPlace('Откуда приходят заявки и что из этого доходит до оплаты')}${emptyBox('chart', 'Пока пусто', 'Здесь будет видно, какой пост, сайт или реклама привели заявку')}`;
+}
+function renderMktContent() {
+  return `${phPlace('Посты, рилсы и сайты: всё, что приводит людей к заявке')}${emptyBox('doc', 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
+}
+function renderMktAds() {
+  return `${phPlace('Реклама в Instagram, включается только по твоему слову')}${emptyBox('megaphone', 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
 }
 function renderFinance() {
   const f = D.finance;
@@ -2010,7 +2017,8 @@ const PLACES = {
   home:{ t:'Главная', ic:'home' },
   inbox:{ t:'Входящие', ic:'inbox' },
   // Kai 6.12.2026: the marketing place comes back empty; its departments are added one by one after his «да».
-  marketing:{ t:'Маркетинг', ic:'megaphone' },
+  // Kai 6.12.2026: three departments, analytics first; sites are part of Контент.
+  marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Аналитика'], ['marketing/content', 'Контент'], ['marketing/ads', 'Реклама']] },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
   team:{ t:'Команда', ic:'ai' },
@@ -2028,7 +2036,9 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  marketing:{ t:'Маркетинг', r:renderMarketing, needs:[...TEAMK] },
+  marketing:{ t:'Аналитика', r:renderMarketing, needs:[...TEAMK] },
+  'marketing/content':{ t:'Контент', r:renderMktContent, needs:[...TEAMK] },
+  'marketing/ads':{ t:'Реклама', r:renderMktAds, needs:[...TEAMK] },
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
