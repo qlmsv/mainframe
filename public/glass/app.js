@@ -921,13 +921,13 @@ const mkSec = (id, title, body, right = '') => `<section class="mk-sec" aria-lab
 function mktGoal(v, fact) {
   if (!v) return mkSec('goal', 'Цель', '<p class="muted">Плана пока нет: напиши Глебу «начнём».</p>');
   const total = v.a && v.z ? Math.round((v.z - v.a) / 864e5) + 1 : 0, day = v.a ? Math.floor((Date.now() - v.a) / 864e5) + 1 : 0;
-  const won = fact.won, p = v.n ? Math.min(100, (won / v.n) * 100) : 0;
+  const won = fact.goalWon, p = v.n ? Math.min(100, (won / v.n) * 100) : 0;
   const left = v.z ? Math.max(0, Math.ceil((v.z - Date.now()) / (7 * 864e5))) : 0;
   const when = !total ? '' : day < 1 ? `старт ${dShort(v.a)}, через ${1 - day} ${plural(1 - day, 'день', 'дня', 'дней')}` : day > total ? 'срок плана вышел' : `день ${day} из ${total}`;
   const pace = v.n && left ? `нужно ${Math.max(0, v.n - won)} ${plural(Math.max(0, v.n - won), 'оплата', 'оплаты', 'оплат')} за ${left} ${plural(left, 'неделю', 'недели', 'недель')}` : '';
   return mkSec('goal', 'Цель', `<div class="mk-goal"><b class="num">${v.n ? `${won} из ${v.n}` : won}</b><span>${v.n ? `${plural(v.n, 'оплата', 'оплаты', 'оплат')} до ${dShort(v.z)}` : esc(v.goal)}${v.money ? ` · около ${esc(v.money)}` : ''}</span></div>
     <div class="mk-bar" role="progressbar" aria-label="Оплаты против цели" aria-valuemin="0" aria-valuemax="${v.n || 0}" aria-valuenow="${won}"><i style="width:${p}%"></i></div>
-    <div class="mk-meta">${[when, pace, v.goal && v.n ? esc(v.goal.replace(/^\d+\s+оплат\s*/, '').replace(/,?\s*около.*$/, '')) : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</div>`);
+    <div class="mk-meta">${[when, pace, v.goal ? esc(v.goal.replace(/,?\s*около.*$/, '')) : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</div>`);
 }
 function mktPlanSec(v, fact) {
   if (!v) return '';
@@ -940,7 +940,7 @@ function mktPlanSec(v, fact) {
     v.rules.length && ['Когда меняем план', `<ul>${v.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>`],
     v.risk && ['Риск', esc(v.risk)],
   ].filter(Boolean);
-  return mkSec('plan', 'План', `${fun}<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`, fact.from ? `факт с ${dShort(fact.from)}` : '');
+  return mkSec('plan', 'План', `${fun}<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`, fact.started ? `факт с ${dShort(fact.from)}` : `факт за 30 дней, план с ${dShort(v.a)}`);
 }
 function mktKanban(b, dept) {
   const tasks = b.tasks || [];
@@ -968,7 +968,8 @@ function renderMktHead() {
     const v = note ? mktPlan(note.body) : null;
     const from = v?.a && Date.now() >= v.a ? v.a : 0;
     const cl = (D.crm?.clients || []).filter((c) => c.stage !== 'dup' && (!from || toTs(c.created_at) >= from) && (from || toTs(c.created_at) >= Date.now() - 30 * 864e5));
-    const fact = { from: from || Date.now() - 30 * 864e5, n: cl.length, called: cl.filter((c) => MKT_CALLED.includes(c.stage)).length, won: from ? cl.filter((c) => c.stage === 'won').length : 0 };
+    const won = cl.filter((c) => c.stage === 'won').length;
+    const fact = { started: Boolean(from), from: from || Date.now() - 30 * 864e5, n: cl.length, called: cl.filter((c) => MKT_CALLED.includes(c.stage)).length, won, goalWon: from ? won : 0 };
     return `<div class="mk">${mktGoal(v, fact)}${mktPlanSec(v, fact)}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
   });
 }
