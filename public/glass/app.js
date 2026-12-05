@@ -979,7 +979,8 @@ const MKT_PLAN_NAME = { product: 'Продуктовый', growth: 'Привле
 function mktDeptPlan(dept, v) {
   if (!v) return '';
   const l = String(v.raw || '').split('\n').map((x) => x.trim().replace(/^\d+\.\s*/, '')).find((x) => x.startsWith(MKT_PLAN_NAME[dept]));
-  const line = l ? l.replace(/^[^:]+:\s*/, '') : '';
+  // «CRM-маркетинг (главный): …» → после двоеточия; «Продуктовый маркетинг позже, когда …: …» → без названия отдела.
+  const head = l ? l.split(':')[0] : '', line = !l ? '' : head.split(/\s+/).length <= 3 ? l.slice(head.length + 1).trim() : l.replace(/^\S+\s+маркетинг\s*/i, '');
   const rows = [
     ['Задача по плану', line ? esc(line) : 'В плане Глеба для отдела пока ничего нет'],
     dept === 'growth' && v.budget && ['Бюджет', esc(v.budget.replace(/^Бюджет\s+/, ''))],
