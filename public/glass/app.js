@@ -881,16 +881,17 @@ function catsRub(f) {
   return { list: list.map(([n, v], i) => ({ n, v, p: v / total * 100, c: PAL[i % PAL.length] })), total };
 }
 const pct = (p) => (p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`);
-// Маркетинг (6.12.2026): brings people up to a lead, then Продажи take them. The departments are empty for now and
-// get filled one by one after Kai's «да».
-function renderMarketing() {
-  return `${phPlace('Откуда приходят заявки и что из этого доходит до оплаты')}${emptyBox('chart', 'Пока пусто', 'Здесь будет видно, какой пост, сайт или реклама привели заявку')}`;
-}
-function renderMktContent() {
-  return `${phPlace('Посты, рилсы и сайты: всё, что приводит людей к заявке')}${emptyBox('doc', 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
-}
-function renderMktAds() {
-  return `${phPlace('Реклама в Instagram, включается только по твоему слову')}${emptyBox('megaphone', 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
+// Маркетинг (6.12.2026): six departments from Kai's text. Each page is empty until he approves that department.
+const MKT = [
+  ['marketing', 'Руководитель маркетинга', 'target', 'Выбирает приоритеты, распределяет бюджет, договаривается с продажами и продуктом об общих целях'],
+  ['marketing/product', 'Продуктовый маркетинг', 'bulb', 'Изучает клиентов и конкурентов, формулирует позиционирование и офферы, готовит материалы для продаж и запусков'],
+  ['marketing/growth', 'Привлечение', 'megaphone', 'Приводит новых клиентов через рекламу, SEO, партнёрства, мероприятия. Смотрит, сколько заявок становятся покупателями'],
+  ['marketing/content', 'Контент и бренд', 'doc', 'Сайт, соцсети, кейсы, рассылки, дизайн и PR: чтобы предложение было понятным, а тебе доверяли'],
+  ['marketing/crm', 'CRM-маркетинг', 'users', 'Работает с теми, кто уже оставил контакт или купил: довести до первой покупки, вернуть, предложить следующее'],
+  ['marketing/analytics', 'Аналитика и маркетинговые операции', 'chart', 'Связывает рекламу, сайт и CRM: путь от первого касания до сделки и куда выгоднее вложить следующий рубль'],
+];
+function renderMktDept(ic, line) {
+  return `${phPlace(line)}${emptyBox(ic, 'Пока пусто', 'Отдел заработает, когда ты его утвердишь')}`;
 }
 function renderFinance() {
   const f = D.finance;
@@ -2018,7 +2019,8 @@ const PLACES = {
   inbox:{ t:'Входящие', ic:'inbox' },
   // Kai 6.12.2026: the marketing place comes back empty; its departments are added one by one after his «да».
   // Kai 6.12.2026: three departments, analytics first; sites are part of Контент.
-  marketing:{ t:'Маркетинг', ic:'megaphone', subs:[['marketing', 'Аналитика'], ['marketing/content', 'Контент'], ['marketing/ads', 'Реклама']] },
+  // Kai 6.12.2026: six departments exactly as in his text, in his order; all empty until each one is approved.
+  marketing:{ t:'Маркетинг', ic:'megaphone', subs: MKT.map(([r, t]) => [r, t]) },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
   team:{ t:'Команда', ic:'ai' },
@@ -2036,9 +2038,7 @@ const goOf = (k) => PLACES[k]?.go || k;
 const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'agenda'] },
-  marketing:{ t:'Аналитика', r:renderMarketing, needs:[...TEAMK] },
-  'marketing/content':{ t:'Контент', r:renderMktContent, needs:[...TEAMK] },
-  'marketing/ads':{ t:'Реклама', r:renderMktAds, needs:[...TEAMK] },
+  ...Object.fromEntries(MKT.map(([r, t, ic, line]) => [r, { t, r: () => renderMktDept(ic, line), needs:[...TEAMK] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
@@ -2047,7 +2047,7 @@ const ROUTES = {
   team:{ t:'Сотрудники', r:renderAI, needs:['projects', 'home', 'worklog', 'state', 'tasks'] },
 };
 // Old addresses from the first version keep working.
-const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/video':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', more:'home' };
+const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/video':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/growth', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|suggest|wa|wa-link|wa-unlink))$/;
 function focusSel(el) {
