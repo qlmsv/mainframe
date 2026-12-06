@@ -1,0 +1,25 @@
+{
+  "name": "ai-school",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Платная Telegram-школа Kai про ИИ: бот, Mini App, оплата через Tribute, ИИ-куратор",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "lint": "eslint src public test",
+    "check": "npm run lint && npm test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "grammy": "^1.48.0"
+  },
+  "devDependencies": {
+    "eslint": "9.39.1",
+    "@eslint/js": "9.39.1",
+    "globals": "16.5.0"
+  }
+}
