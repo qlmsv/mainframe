@@ -205,3 +205,16 @@ test('KV reads use a fallback for malformed legacy values, preserving valid JSON
   }
   assert.doesNotThrow(closeDb);
 });
+
+test('a database already at version 3 gets the columns added to migrateCore later', (t) => {
+  const db = open(t);
+  migrate(db);
+  db.exec('DROP TABLE mkt_posts');
+  db.exec(`CREATE TABLE mkt_posts (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, network TEXT NOT NULL, style_id INTEGER, topic TEXT DEFAULT '', text TEXT NOT NULL,
+    top_id INTEGER, author TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'черновик', url TEXT DEFAULT '', views INTEGER, reactions INTEGER, leads INTEGER, at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+  db.exec('PRAGMA user_version = 3');
+  migrate(db);
+  const cols = db.prepare("SELECT name FROM pragma_table_info('mkt_posts')").all().map((r) => r.name);
+  assert.ok(cols.includes('published_at') && cols.includes('approved_at'));
+  assert.equal(version(db), SCHEMA_VERSION);
+});

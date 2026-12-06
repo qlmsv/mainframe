@@ -308,7 +308,17 @@ CREATE TRIGGER IF NOT EXISTS recall_vec_ad AFTER DELETE ON recall_docs BEGIN
   }
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall];
+// Columns appended to migrateCore after a database had passed version 1 never reached it
+// (prod 6.12.2026: «no such column: published_at» broke the marketing page). Each one is added here
+// again for such databases; addColumns skips what exists, so a fresh database is unaffected.
+function migrateLateColumns(db) {
+  addColumns(db, 'inbox', { urgency: 'TEXT', rule_id: 'INTEGER' });
+  addColumns(db, 'expenses', { direction: "TEXT DEFAULT 'out'" });
+  addColumns(db, 'mkt_video', { format: "TEXT DEFAULT ''", script: "TEXT DEFAULT ''" });
+  addColumns(db, 'mkt_posts', { approved_at: 'INTEGER', published_at: 'INTEGER' });
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {
