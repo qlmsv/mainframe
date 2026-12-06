@@ -49,7 +49,7 @@ export function splitTitle(text, entities) {
 }
 
 /**
- * Text after a command such as "/news Hello", with entities moved to match.
+ * Text after a command such as "/post Hello", with entities moved to match.
  * @returns {{ text: string, entities: any[] }}
  */
 export function afterCommand(text, entities) {

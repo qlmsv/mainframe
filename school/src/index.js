@@ -1,4 +1,4 @@
-// Entry point: storage, lessons from files, the bot, the HTTP server, hourly reminders.
+// Entry point: storage, posts from files, the bot, the HTTP server, hourly reminders.
 import { loadConfig } from './config.js';
 import { syncContent } from './content.js';
 import { createCurator } from './curator.js';
@@ -17,14 +17,14 @@ if (!config.botToken) {
 const db = openDb(config.dbPath);
 const store = createStore(db);
 const synced = syncContent(store, config.contentDir);
-log(`content: ${synced.sections} sections, ${synced.lessons} lesson files, ${synced.changed} updated, ${synced.removed} removed`);
+log(`content: ${synced.rubrics} rubrics, ${synced.posts} post files, ${synced.changed} updated, ${synced.removed} removed`);
 
 const curator = createCurator({ config, store });
 const school = createBot({ config, store, curator, log });
 const server = createServer({
   config, store, log,
   curatorEnabled: curator.enabled,
-  sendLessonMedia: school.sendLessonMedia,
+  sendPostMedia: school.sendPostMedia,
   onPayment: school.onPayment,
 });
 

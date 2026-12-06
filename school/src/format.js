@@ -1,4 +1,4 @@
-// Turning lesson sources into safe HTML: Markdown files from content/ and Telegram posts
+// Turning post sources into safe HTML: Markdown files from content/ and Telegram posts
 // (text plus entities) that the owner forwards to the bot. Only tags we create ever reach
 // the page; every piece of source text is escaped.
 
@@ -18,7 +18,7 @@ const link = (url, inner) => {
   return href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${inner}</a>` : inner;
 };
 
-// ── Markdown (the subset lessons need) ─────────────────────
+// ── Markdown (the subset posts need) ───────────────────────
 function inline(src) {
   // Code spans and links are set aside first, so emphasis never reaches into them.
   const kept = [];

@@ -15,11 +15,12 @@ export function setup(env = {}) {
   return { config, store, clock };
 }
 
-export function seedLessons(store) {
-  store.upsertSection({ slug: 'start', title: 'Старт', emoji: '🚀', position: 1 });
-  store.upsertSection({ slug: 'money', title: 'Как заработать', emoji: '💰', position: 2 });
-  const free = store.upsertLesson({ slug: 'start/intro', section: 'start', title: 'Как устроена школа', html: '<p>Привет</p>', text: 'Привет', free: true, position: 1, source: 'file' });
-  const paid = store.upsertLesson({ slug: 'money/clients', section: 'money', title: 'Первые клиенты', html: '<p>Ищем клиентов через нейросети</p>', text: 'Ищем клиентов через нейросети', position: 1, source: 'file' });
+/** Two rubrics, a free post (older) and a paid one (newer). */
+export function seedPosts(store) {
+  store.upsertRubric({ slug: 'about', title: 'О школе', emoji: '👋', position: 2 });
+  store.upsertRubric({ slug: 'money', title: 'Заработок', emoji: '💰', position: 1 });
+  const free = store.upsertPost({ slug: 'about/intro', rubric: 'about', title: 'Как устроена школа', html: '<p>Привет</p>', text: 'Привет', free: true, source: 'file', createdAt: Date.parse('2026-12-01T10:00:00Z') });
+  const paid = store.upsertPost({ slug: 'money/clients', rubric: 'money', title: 'Первые клиенты', html: '<p>Ищем клиентов через нейросети</p>', text: 'Ищем клиентов через нейросети', source: 'file', createdAt: Date.parse('2026-12-05T10:00:00Z') });
   return { free, paid };
 }
 

@@ -1,22 +1,33 @@
-// The school's Mini App: home, lessons by section, a lesson page, news and the profile.
-// Plain ES module, no build step. Lesson and news HTML is produced by the server's own
-// formatter; every other string is escaped here before it reaches the page.
+// The school's Mini App: a feed of everything new, rubrics, search, a post page and the profile.
+// Plain ES module, no build step. Post HTML is produced by the server's own formatter; every
+// other string is escaped here before it reaches the page.
 
 const tg = window.Telegram?.WebApp;
 const view = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 const toastEl = document.getElementById('toast');
 
-const state = { me: null, catalog: null, news: null, up: '#/' };
-// Deep link from the bot (?open=lesson-12); read once, Telegram owns the URL hash at launch.
+const state = { me: null, rubrics: null, up: '#/' };
+// Deep link from the bot (?open=post-12); read once, Telegram owns the URL hash at launch.
 const openParam = new URLSearchParams(location.search).get('open') || '';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const fmtDate = (ms, opts = { day: 'numeric', month: 'long' }) => new Date(ms).toLocaleDateString('ru-RU', opts);
 const plural = (n, one, few, many) => {
   const m10 = n % 10, m100 = n % 100;
   return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many;
 };
+
+/** "сегодня", "вчера", "3 дня назад", then a date. */
+function when(ms) {
+  const day = 24 * 3600 * 1000;
+  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  if (ms >= startOfToday) return 'сегодня';
+  if (ms >= startOfToday - day) return 'вчера';
+  const days = Math.ceil((startOfToday - ms) / day);
+  if (days < 7) return `${days} ${plural(days, 'день', 'дня', 'дней')} назад`;
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  return new Date(ms).toLocaleDateString('ru-RU', sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
+}
 
 class ApiError extends Error {
   constructor(status, body) {
@@ -43,196 +54,157 @@ function toast(text) {
   toast.timer = setTimeout(() => { toastEl.hidden = true; }, 2600);
 }
 
-function haptic(kind = 'light') {
-  try { tg?.HapticFeedback?.impactOccurred(kind); } catch { /* old clients */ }
+function openLink(url) {
+  if (/^https:\/\/t\.me\//.test(url) && tg?.openTelegramLink) tg.openTelegramLink(url);
+  else if (tg?.openLink) tg.openLink(url);
+  else window.open(url, '_blank', 'noopener');
 }
 
 function openPay() {
   const url = state.me?.school?.payUrl;
   if (!url) return toast('Оплата скоро появится');
-  if (/^https:\/\/t\.me\//.test(url) && tg?.openTelegramLink) tg.openTelegramLink(url);
-  else if (tg?.openLink) tg.openLink(url);
-  else window.open(url, '_blank');
+  openLink(url);
 }
 
-// ── Data ────────────────────────────────────────────────
-async function loadCatalog(force = false) {
-  if (!state.catalog || force) state.catalog = (await api('/api/catalog')).sections;
-  return state.catalog;
-}
-
-function allLessons() {
-  return (state.catalog || []).flatMap((s) => s.lessons.map((l) => ({ ...l, section: s })));
+async function loadRubrics() {
+  state.rubrics ??= (await api('/api/rubrics')).rubrics;
+  return state.rubrics;
 }
 
 // ── Pieces ──────────────────────────────────────────────
-function lessonRow(l) {
-  const ico = l.done ? '<span class="ico done">✓</span>' : l.locked ? '<span class="ico">🔒</span>' : `<span class="ico">${l.media ? '▶️' : '📄'}</span>`;
-  const free = l.free && !state.me?.access ? '<span class="badge">бесплатно</span>' : '';
-  return `<a class="row" href="#/lesson/${l.id}">${ico}<span class="body"><span class="title">${esc(l.title)}${free}</span>${l.summary ? `<span class="sub">${esc(l.summary)}</span>` : ''}</span><span class="chev">›</span></a>`;
+const MEDIA_ICON = { video: '▶️', video_note: '▶️', animation: '▶️', audio: '🎧', voice: '🎧', photo: '🖼', document: '📎' };
+
+function postCard(p) {
+  const tag = p.rubric ? `<span class="tag">${esc(p.rubric.emoji)} ${esc(p.rubric.title)}</span><span class="dot">·</span>` : '';
+  const marks = [
+    p.media ? `<span class="mark">${MEDIA_ICON[p.media] || '📎'}</span>` : '',
+    p.locked ? '<span class="mark">🔒</span>' : '',
+    p.free && !state.me?.access ? '<span class="badge">бесплатно</span>' : '',
+  ].join('');
+  return `<a class="post-card" href="#/post/${p.id}">
+    <div class="meta">${tag}<span>${esc(when(p.createdAt))}</span>${marks}</div>
+    <div class="title">${esc(p.title)}</div>
+    ${p.summary ? `<div class="sub">${esc(p.summary)}</div>` : ''}
+  </a>`;
 }
 
 function paywallCard(title = 'Открой всю школу') {
-  const me = state.me;
   return `<div class="card hero">
     <h3>${esc(title)}</h3>
-    <p class="muted small" style="margin:0 0 12px">Все уроки, новые материалы каждую неделю и ИИ-куратор в чате. ${esc(me.school.price)}.</p>
+    <p class="muted small" style="margin:0 0 12px">Все материалы про ИИ, новое каждую неделю и ИИ-куратор в чате. ${esc(state.me.school.price)}.</p>
     <button class="btn white" data-action="pay">Оформить подписку</button>
   </div>`;
 }
 
-function newsItem(n) {
-  return `<article class="news-item"><time>${esc(fmtDate(n.createdAt, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}</time><div class="prose" style="padding:0;margin:0;background:none">${n.html}</div></article>`;
-}
+const empty = (icon, text) => `<div class="empty"><span class="big">${icon}</span>${esc(text)}</div>`;
 
-function empty(icon, text) {
-  return `<div class="empty"><span class="big">${icon}</span>${esc(text)}</div>`;
+function head(p) {
+  const tag = p.rubric ? `<a class="tag" href="#/rubric/${encodeURIComponent(p.rubric.slug)}">${esc(p.rubric.emoji)} ${esc(p.rubric.title)}</a><span class="dot">·</span>` : '';
+  return `<div class="page-head"><div class="meta">${tag}<span>${esc(when(p.createdAt))}</span></div><h1>${esc(p.title)}</h1></div>`;
 }
 
 // ── Screens ─────────────────────────────────────────────
-async function homeScreen() {
-  const [sections, news] = await Promise.all([loadCatalog(), api('/api/news').then((r) => r.news)]);
-  state.news = news;
+async function feedScreen(rubric = null) {
+  const rubrics = await loadRubrics();
+  const current = rubric ? rubrics.find((r) => r.slug === rubric) : null;
+  if (rubric && !current) return { tab: 'feed', html: empty('🤷', 'Рубрика не найдена'), back: '#/' };
+  const page = await api(`/api/feed${rubric ? `?rubric=${encodeURIComponent(rubric)}` : ''}`);
   const me = state.me;
-  const lessons = allLessons();
-  const done = lessons.filter((l) => l.done).length;
-  const next = lessons.find((l) => !l.done && !l.locked);
-  const hello = me.user.firstName ? `Привет, ${esc(me.user.firstName)}!` : 'Привет!';
 
-  let html = `<h1>${hello}</h1>`;
-  if (!me.access) html += paywallCard('Открой всю школу');
-  if (next) {
-    html += `<a class="card" href="#/lesson/${next.id}" style="display:block;color:inherit">
-      <div class="muted small">${done ? 'Продолжить' : 'Начни отсюда'} · ${esc(next.section.title)}</div>
-      <h3 style="margin:2px 0 8px">${esc(next.title)}</h3>
-      ${lessons.length ? `<div class="bar"><i style="width:${Math.round((done / lessons.length) * 100)}%"></i></div><div class="muted small" style="margin-top:6px">Пройдено ${done} из ${lessons.length}</div>` : ''}
-    </a>`;
-  }
-  html += '<h2 class="group">Разделы</h2><div class="grid">';
-  for (const s of sections) {
-    const total = s.lessons.length;
-    const d = s.lessons.filter((l) => l.done).length;
-    html += `<a class="tile" href="#/section/${encodeURIComponent(s.slug)}"><span class="emoji">${esc(s.emoji || '📘')}</span><span class="name">${esc(s.title)}</span>
-      <span class="meta">${total ? `${total} ${plural(total, 'урок', 'урока', 'уроков')}` : 'скоро'}${d ? ` · ${d} ✓` : ''}</span>
-      ${total ? `<span class="bar"><i style="width:${Math.round((d / total) * 100)}%"></i></span>` : ''}</a>`;
-  }
+  let html = current
+    ? `<div class="page-head"><h1>${esc(current.emoji)} ${esc(current.title)}</h1>${current.description ? `<p class="muted" style="margin:4px 0 0">${esc(current.description)}</p>` : ''}</div>`
+    : `<h1>${me.user.firstName ? `Привет, ${esc(me.user.firstName)}!` : 'Привет!'}</h1>`;
+  if (!me.access && !current) html += paywallCard();
+  html += '<div class="chips">';
+  html += `<a class="chip ${current ? '' : 'on'}" href="#/">Всё новое</a>`;
+  for (const r of rubrics) html += `<a class="chip ${current?.slug === r.slug ? 'on' : ''}" href="#/rubric/${encodeURIComponent(r.slug)}">${esc(r.emoji)} ${esc(r.title)}</a>`;
   html += '</div>';
-  if (news.length) {
-    html += '<h2 class="group">Новости</h2>' + news.slice(0, 2).map(newsItem).join('');
-    if (news.length > 2) html += '<a class="btn light" href="#/news">Все новости</a>';
-  }
-  if (me.access && me.curator) {
-    html += '<h2 class="group">Куратор</h2><div class="card"><h3>🤖 Спроси куратора</h3><p class="muted small" style="margin:0 0 12px">Напиши вопрос в чат с ботом: куратор ответит по материалам школы и подскажет нужный урок.</p><button class="btn light" data-action="close">Написать в чат</button></div>';
-  }
-  return { tab: 'home', html };
+  html += page.posts.length
+    ? `<div id="posts">${page.posts.map(postCard).join('')}</div>`
+    : empty('🌱', current ? 'В этой рубрике пока пусто, скоро появится' : 'Скоро здесь появятся материалы');
+  if (page.next) html += `<button class="btn light" data-action="more" data-next="${esc(page.next)}" data-rubric="${esc(rubric || '')}">Показать ещё</button>`;
+  return { tab: current ? 'rubrics' : 'feed', html, back: current ? '#/rubrics' : null };
 }
 
-async function lessonsScreen() {
-  const sections = await loadCatalog();
-  let html = '<h1>Уроки</h1><input class="search" id="search" type="search" placeholder="Поиск по урокам" autocomplete="off"><div id="results"></div><div id="sections">';
-  for (const s of sections) {
-    html += `<h2 class="group">${esc(s.emoji)} ${esc(s.title)}</h2>`;
-    html += s.lessons.length ? `<div class="list">${s.lessons.map(lessonRow).join('')}</div>` : '<div class="card muted small">Уроки появятся скоро</div>';
-  }
-  if (!sections.length) html += empty('📚', 'Уроки скоро появятся');
-  html += '</div>';
-  return { tab: 'lessons', html, after: bindSearch };
+async function rubricsScreen() {
+  const rubrics = await loadRubrics();
+  const row = (r) => `<a class="row" href="#/rubric/${encodeURIComponent(r.slug)}"><span class="ico">${esc(r.emoji || '📁')}</span><span class="body"><span class="title">${esc(r.title)}</span><span class="sub">${r.count ? `${r.count} ${plural(r.count, 'материал', 'материала', 'материалов')}` : 'скоро'}${r.description ? ` · ${esc(r.description)}` : ''}</span></span><span class="chev">›</span></a>`;
+  const html = `<h1>Рубрики</h1>${rubrics.length ? `<div class="list">${rubrics.map(row).join('')}</div>` : empty('📁', 'Рубрики скоро появятся')}`;
+  return { tab: 'rubrics', html };
+}
+
+function searchScreen() {
+  const html = '<h1>Поиск</h1><input class="search" id="search" type="search" placeholder="Что ищем? Например, промпты" autocomplete="off" enterkeyhint="search"><div id="results"></div>';
+  return { tab: 'search', html, after: bindSearch };
 }
 
 function bindSearch() {
   const input = document.getElementById('search');
   const results = document.getElementById('results');
-  const sections = document.getElementById('sections');
   let timer;
+  let seq = 0;
   input.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
       const q = input.value.trim();
+      const id = ++seq;
       if (q.length < 2) {
         results.innerHTML = '';
-        sections.hidden = false;
         return;
       }
-      const { results: found } = await api(`/api/search?q=${encodeURIComponent(q)}`);
-      const doneIds = new Set(allLessons().filter((l) => l.done).map((l) => l.id));
-      sections.hidden = true;
-      results.innerHTML = found.length
-        ? `<div class="list">${found.map((l) => lessonRow({ ...l, done: doneIds.has(l.id) })).join('')}</div>`
-        : empty('🔍', 'Ничего не нашлось');
+      try {
+        const { results: found } = await api(`/api/search?q=${encodeURIComponent(q)}`);
+        if (id === seq) results.innerHTML = found.length ? found.map(postCard).join('') : empty('🔍', 'Ничего не нашлось');
+      } catch {
+        if (id === seq) results.innerHTML = empty('⚠️', 'Поиск не ответил, попробуй ещё раз');
+      }
     }, 250);
   });
+  input.focus();
 }
 
-async function sectionScreen(slug) {
-  const sections = await loadCatalog();
-  const s = sections.find((x) => x.slug === slug);
-  if (!s) return { tab: 'lessons', html: empty('🤷', 'Раздел не найден'), back: '#/lessons' };
-  const d = s.lessons.filter((l) => l.done).length;
-  let html = `<div class="lesson-head"><div class="crumb">Раздел</div><h1>${esc(s.emoji)} ${esc(s.title)}</h1></div>`;
-  if (s.description) html += `<p class="muted" style="margin:0 4px 14px">${esc(s.description)}</p>`;
-  if (s.lessons.length) html += `<div class="bar" style="margin:0 4px 14px"><i style="width:${Math.round((d / s.lessons.length) * 100)}%"></i></div>`;
-  html += s.lessons.length ? `<div class="list">${s.lessons.map(lessonRow).join('')}</div>` : empty('⏳', 'Уроки в этом разделе скоро появятся');
-  if (!state.me.access && s.lessons.some((l) => l.locked)) html += paywallCard('Открой все уроки раздела');
-  return { tab: 'lessons', html, back: '#/lessons' };
-}
-
-async function lessonScreen(id) {
+async function postScreen(id) {
   let data;
   try {
-    data = await api(`/api/lessons/${id}`);
+    data = await api(`/api/posts/${id}`);
   } catch (error) {
     if (error.status === 402) {
-      const l = error.body.lesson;
+      const p = error.body.post;
       return {
-        tab: 'lessons', back: `#/section/${encodeURIComponent(l.sectionSlug)}`,
-        html: `<div class="lesson-head"><div class="crumb">${esc(l.section)}</div><h1>${esc(l.title)}</h1></div>
-          ${l.summary ? `<div class="prose"><p>${esc(l.summary)}</p></div>` : ''}${paywallCard('Урок для участников школы')}`,
+        tab: 'feed', back: p.rubric ? `#/rubric/${encodeURIComponent(p.rubric.slug)}` : '#/',
+        html: `${head(p)}${p.summary ? `<div class="prose"><p>${esc(p.summary)}</p></div>` : ''}${paywallCard('Материал для участников школы')}`,
       };
     }
-    if (error.status === 404) return { tab: 'lessons', html: empty('🤷', 'Урок не найден'), back: '#/lessons' };
+    if (error.status === 404) return { tab: 'feed', html: empty('🤷', 'Материал не найден или удалён'), back: '#/' };
     throw error;
   }
-  const { lesson: l, prev, next } = data;
-  let html = `<div class="lesson-head"><div class="crumb">${esc(l.section)}</div><h1>${esc(l.title)}</h1></div>`;
-  if (l.media) {
-    const label = { video: '▶️ Смотреть видео', video_note: '▶️ Смотреть видео', audio: '🎧 Слушать', voice: '🎧 Слушать', photo: '🖼 Открыть картинку', document: '📎 Получить файл', animation: '▶️ Смотреть' }[l.media] || '📎 Получить материал';
-    html += `<button class="btn" data-action="media" data-id="${l.id}" style="margin-bottom:12px">${label} в чате</button>`;
+  const { post: p, more } = data;
+  let html = head(p);
+  if (p.media) {
+    const label = { video: '▶️ Смотреть видео', video_note: '▶️ Смотреть видео', animation: '▶️ Смотреть', audio: '🎧 Слушать', voice: '🎧 Слушать', photo: '🖼 Открыть картинку' }[p.media] || '📎 Получить файл';
+    html += `<button class="btn" data-action="media" data-id="${p.id}" style="margin-bottom:12px">${label} в чате</button>`;
   }
-  if (l.html.trim()) html += `<article class="prose">${l.html}</article>`;
-  html += `<button class="btn ${l.done ? 'light' : ''}" data-action="done" data-id="${l.id}" data-done="${l.done ? 1 : 0}">${l.done ? '✓ Пройдено' : 'Отметить пройденным'}</button>`;
-  html += '<div class="pager" style="margin-top:12px">';
-  if (prev) html += `<a href="#/lesson/${prev.id}"><span>← Назад</span>${esc(prev.title)}</a>`;
-  if (next) html += `<a class="next" href="#/lesson/${next.id}"><span>Дальше →</span>${esc(next.title)}</a>`;
-  html += '</div>';
-  return { tab: 'lessons', html, back: `#/section/${encodeURIComponent(l.sectionSlug)}` };
-}
-
-async function newsScreen() {
-  const news = state.news || (await api('/api/news')).news;
-  state.news = news;
-  return { tab: 'news', html: `<h1>Новости</h1>${news.length ? news.map(newsItem).join('') : empty('📰', 'Новостей пока нет')}` };
+  if (p.html.trim()) html += `<article class="prose">${p.html}</article>`;
+  if (state.me.access && state.me.curator) html += '<button class="btn light" data-action="close">🤖 Спросить куратора</button>';
+  if (more.length) html += `<h2 class="group">Ещё в рубрике</h2>${more.map(postCard).join('')}`;
+  return { tab: 'feed', html, back: p.rubric ? `#/rubric/${encodeURIComponent(p.rubric.slug)}` : '#/' };
 }
 
 async function meScreen() {
   const me = state.me;
   const sub = me.subscription;
-  const lessons = allLessons();
-  let html = `<h1>Профиль</h1>`;
-  if (me.owner) html += '<div class="card"><h3>👑 Ты владелец школы</h3><p class="muted small" style="margin:0">Уроки и новости добавляй в боте: /lesson, /news. Цифры: /stats.</p></div>';
+  let html = '<h1>Профиль</h1>';
+  if (me.owner) html += '<div class="card"><h3>👑 Ты автор школы</h3><p class="muted small" style="margin:0">Чтобы опубликовать, перешли боту любой пост или пришли видео: он спросит рубрику. Набранный текст: /post. Цифры: /stats.</p></div>';
   if (sub && sub.expiresAt > Date.now()) {
-    const until = fmtDate(sub.expiresAt, { day: 'numeric', month: 'long', year: 'numeric' });
+    const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     html += sub.status === 'cancelled'
       ? `<div class="card"><h3>Доступ до ${esc(until)}</h3><p class="muted small" style="margin:0 0 12px">Продление выключено. Включи снова, чтобы не потерять доступ.</p><button class="btn" data-action="pay">Продлить подписку</button></div>`
       : `<div class="card"><h3>✅ Подписка активна</h3><p class="muted small" style="margin:0 0 12px">Оплачено до ${esc(until)}</p><button class="btn light" data-action="pay">Управлять подпиской</button></div>`;
   } else if (!me.owner) {
     html += paywallCard('Подписки пока нет');
   }
-  if (lessons.length) {
-    const done = lessons.filter((l) => l.done).length;
-    html += `<div class="card"><h3>Прогресс</h3><div class="bar"><i style="width:${Math.round((done / lessons.length) * 100)}%"></i></div><p class="muted small" style="margin:6px 0 0">Пройдено ${done} из ${lessons.length} ${plural(lessons.length, 'урока', 'уроков', 'уроков')}</p></div>`;
-  }
   html += '<div class="list">';
-  if (me.school.channelUrl) html += `<a class="row" href="${esc(me.school.channelUrl)}" data-action="tglink"><span class="ico">📣</span><span class="body"><span class="title">Канал школы</span></span><span class="chev">›</span></a>`;
+  if (me.school.channelUrl) html += `<a class="row" href="${esc(me.school.channelUrl)}" data-action="link"><span class="ico">📣</span><span class="body"><span class="title">Канал школы</span></span><span class="chev">›</span></a>`;
   html += '<a class="row" href="#" data-action="close"><span class="ico">🤖</span><span class="body"><span class="title">Написать куратору</span><span class="sub">Вопросы в чате с ботом</span></span><span class="chev">›</span></a>';
   html += '</div>';
   return { tab: 'me', html };
@@ -240,10 +212,10 @@ async function meScreen() {
 
 // ── Router ──────────────────────────────────────────────
 const ROUTES = [
-  [/^#\/lesson\/(\d+)$/, (m) => lessonScreen(m[1])],
-  [/^#\/section\/(.+)$/, (m) => sectionScreen(decodeURIComponent(m[1]))],
-  [/^#\/lessons$/, () => lessonsScreen()],
-  [/^#\/news$/, () => newsScreen()],
+  [/^#\/post\/(\d+)$/, (m) => postScreen(m[1])],
+  [/^#\/rubric\/(.+)$/, (m) => feedScreen(decodeURIComponent(m[1]))],
+  [/^#\/rubrics$/, () => rubricsScreen()],
+  [/^#\/search$/, () => searchScreen()],
   [/^#\/me$/, () => meScreen()],
 ];
 
@@ -253,16 +225,17 @@ async function render() {
   const hash = location.hash;
   const route = ROUTES.find(([re]) => re.test(hash));
   try {
-    const screen = route ? await route[1](hash.match(route[0])) : await homeScreen();
+    const screen = route ? await route[1](hash.match(route[0])) : await feedScreen();
     if (id !== renderId) return;
     view.innerHTML = screen.html;
     for (const a of tabs.querySelectorAll('a')) a.classList.toggle('on', a.dataset.tab === screen.tab);
     tabs.hidden = false;
-    // Back goes one level up (lesson → section → all lessons), whatever path led here.
+    // Back goes one level up (post → its rubric → rubrics), whatever path led here.
     state.up = screen.back || '#/';
     if (tg?.BackButton) screen.back ? tg.BackButton.show() : tg.BackButton.hide();
-    screen.after?.();
     window.scrollTo(0, 0);
+    view.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    screen.after?.();
   } catch (error) {
     if (id !== renderId) return;
     view.innerHTML = error.status === 401
@@ -273,30 +246,37 @@ async function render() {
 
 // ── Actions ─────────────────────────────────────────────
 document.addEventListener('click', async (event) => {
-  const el = event.target.closest('[data-action], .spoiler');
+  // Links inside posts open outside the Mini App.
+  const outer = event.target.closest('.prose a[href]');
+  if (outer) {
+    event.preventDefault();
+    return openLink(outer.href);
+  }
+  const spoiler = event.target.closest('.spoiler');
+  if (spoiler) return spoiler.classList.add('open');
+  const el = event.target.closest('[data-action]');
   if (!el) return;
-  if (el.classList.contains('spoiler')) return el.classList.add('open');
   const action = el.dataset.action;
   if (action === 'pay') return openPay();
   if (action === 'retry') return render();
-  if (action === 'close') { event.preventDefault(); return tg?.close ? tg.close() : null; }
-  if (action === 'tglink') {
+  if (action === 'close') {
     event.preventDefault();
-    return tg?.openTelegramLink && /^https:\/\/t\.me\//.test(el.href) ? tg.openTelegramLink(el.href) : window.open(el.href, '_blank');
+    return tg?.close?.();
   }
-  if (action === 'done') {
-    const done = el.dataset.done !== '1';
+  if (action === 'link') {
+    event.preventDefault();
+    return openLink(el.href);
+  }
+  if (action === 'more') {
     el.disabled = true;
     try {
-      await api(`/api/lessons/${el.dataset.id}/done`, { method: 'POST', body: JSON.stringify({ done }) });
-      haptic(done ? 'medium' : 'light');
-      if (done) try { tg?.HapticFeedback?.notificationOccurred('success'); } catch { /* old clients */ }
-      el.dataset.done = done ? '1' : '0';
-      el.textContent = done ? '✓ Пройдено' : 'Отметить пройденным';
-      el.classList.toggle('light', done);
-      await loadCatalog(true);
+      const rubric = el.dataset.rubric;
+      const page = await api(`/api/feed?before=${encodeURIComponent(el.dataset.next)}${rubric ? `&rubric=${encodeURIComponent(rubric)}` : ''}`);
+      document.getElementById('posts').insertAdjacentHTML('beforeend', page.posts.map(postCard).join(''));
+      if (page.next) el.dataset.next = page.next;
+      else el.remove();
     } catch {
-      toast('Не сохранилось, попробуй ещё раз');
+      toast('Не загрузилось, попробуй ещё раз');
     } finally {
       el.disabled = false;
     }
@@ -304,7 +284,8 @@ document.addEventListener('click', async (event) => {
   if (action === 'media') {
     el.disabled = true;
     try {
-      await api(`/api/lessons/${el.dataset.id}/media`, { method: 'POST', body: '{}' });
+      await api(`/api/posts/${el.dataset.id}/media`, { method: 'POST', body: '{}' });
+      try { tg?.HapticFeedback?.notificationOccurred('success'); } catch { /* old clients */ }
       toast('Отправил в чат с ботом');
     } catch {
       toast('Не получилось отправить, попробуй ещё раз');
@@ -312,16 +293,6 @@ document.addEventListener('click', async (event) => {
       el.disabled = false;
     }
   }
-});
-
-// Links inside lessons and news open outside the Mini App.
-document.addEventListener('click', (event) => {
-  const a = event.target.closest('.prose a[href]');
-  if (!a) return;
-  event.preventDefault();
-  if (/^https:\/\/t\.me\//.test(a.href) && tg?.openTelegramLink) tg.openTelegramLink(a.href);
-  else if (tg?.openLink) tg.openLink(a.href);
-  else window.open(a.href, '_blank', 'noopener');
 });
 
 // ── Start ───────────────────────────────────────────────
@@ -338,9 +309,9 @@ async function start() {
     return;
   }
   document.title = state.me.school.name;
-  const deep = openParam.match(/^lesson-(\d+)$/);
+  const deep = openParam.match(/^post-(\d+)$/);
   // Drop Telegram's launch data from the hash: from here on the hash is the app's route.
-  history.replaceState(null, '', `${location.pathname}${deep ? `#/lesson/${deep[1]}` : '#/'}`);
+  history.replaceState(null, '', `${location.pathname}${deep ? `#/post/${deep[1]}` : '#/'}`);
   window.addEventListener('hashchange', render);
   await render();
 }

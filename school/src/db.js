@@ -31,17 +31,17 @@ const MIGRATIONS = [
      body TEXT NOT NULL,
      received_at INTEGER NOT NULL
    );
-   CREATE TABLE sections (
+   CREATE TABLE rubrics (
      slug TEXT PRIMARY KEY,
      title TEXT NOT NULL,
      emoji TEXT NOT NULL DEFAULT '',
      description TEXT NOT NULL DEFAULT '',
      position INTEGER NOT NULL DEFAULT 0
    );
-   CREATE TABLE lessons (
+   CREATE TABLE posts (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      slug TEXT NOT NULL UNIQUE,
-     section TEXT NOT NULL REFERENCES sections(slug) ON UPDATE CASCADE,
+     rubric TEXT NOT NULL REFERENCES rubrics(slug) ON UPDATE CASCADE,
      title TEXT NOT NULL,
      summary TEXT NOT NULL DEFAULT '',
      html TEXT NOT NULL,
@@ -49,25 +49,13 @@ const MIGRATIONS = [
      media_type TEXT,
      media_file_id TEXT,
      free INTEGER NOT NULL DEFAULT 0,
-     position INTEGER NOT NULL DEFAULT 0,
      source TEXT NOT NULL,
      digest TEXT,
      created_at INTEGER NOT NULL,
      updated_at INTEGER NOT NULL
    );
-   CREATE INDEX lessons_section ON lessons(section, position);
-   CREATE TABLE progress (
-     tg_id INTEGER NOT NULL,
-     lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
-     done_at INTEGER NOT NULL,
-     PRIMARY KEY (tg_id, lesson_id)
-   );
-   CREATE TABLE news (
-     id INTEGER PRIMARY KEY AUTOINCREMENT,
-     html TEXT NOT NULL,
-     text TEXT NOT NULL,
-     created_at INTEGER NOT NULL
-   );
+   CREATE INDEX posts_feed ON posts(created_at DESC, id DESC);
+   CREATE INDEX posts_rubric ON posts(rubric, created_at DESC);
    CREATE TABLE curator_messages (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      tg_id INTEGER NOT NULL,

@@ -77,97 +77,73 @@ export function createStore(db, now = () => Date.now()) {
     return Number(r.changes) > 0;
   }
 
-  // ── Content ───────────────────────────────────────────
-  function upsertSection({ slug, title, emoji = '', description = '', position = 0 }) {
-    q(`INSERT INTO sections (slug, title, emoji, description, position) VALUES (?, ?, ?, ?, ?)
+  // ── Content: posts in rubrics, newest first ───────────
+  function upsertRubric({ slug, title, emoji = '', description = '', position = 0 }) {
+    q(`INSERT INTO rubrics (slug, title, emoji, description, position) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(slug) DO UPDATE SET title = excluded.title, emoji = excluded.emoji,
        description = excluded.description, position = excluded.position`).run(slug, title, emoji, description, position);
   }
 
-  function sections() {
-    return q('SELECT * FROM sections ORDER BY position, title').all();
+  /** Rubrics in their order, each with how many posts it has. */
+  function rubrics() {
+    return q(`SELECT r.*, (SELECT COUNT(*) FROM posts p WHERE p.rubric = r.slug) AS count
+              FROM rubrics r ORDER BY r.position, r.title`).all()
+      .map((r) => ({ slug: String(r.slug), title: String(r.title), emoji: String(r.emoji), description: String(r.description), count: Number(r.count) }));
   }
 
   /**
-   * Insert or update a lesson by slug. Returns the lesson id.
-   * @param {{ slug: string, section: string, title: string, summary?: string, html: string, text: string,
-   *   mediaType?: string|null, mediaFileId?: string|null, free?: boolean, position?: number,
-   *   source: string, digest?: string|null }} l
+   * Insert or update a post by slug; the publication date stays from the first insert unless
+   * `createdAt` is given. Returns the post id.
+   * @param {{ slug: string, rubric: string, title: string, summary?: string, html: string, text: string,
+   *   mediaType?: string|null, mediaFileId?: string|null, free?: boolean, source: string,
+   *   digest?: string|null, createdAt?: number|null }} p
    */
-  function upsertLesson(l) {
+  function upsertPost(p) {
     const t = now();
-    q(`INSERT INTO lessons (slug, section, title, summary, html, text, media_type, media_file_id, free, position,
-         source, digest, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(slug) DO UPDATE SET section = excluded.section, title = excluded.title,
+    const created = p.createdAt ?? null;
+    q(`INSERT INTO posts (slug, rubric, title, summary, html, text, media_type, media_file_id, free, source, digest,
+         created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(slug) DO UPDATE SET rubric = excluded.rubric, title = excluded.title,
          summary = excluded.summary, html = excluded.html, text = excluded.text,
          media_type = excluded.media_type, media_file_id = excluded.media_file_id, free = excluded.free,
-         position = excluded.position, source = excluded.source, digest = excluded.digest,
-         updated_at = excluded.updated_at`)
-      .run(l.slug, l.section, l.title, l.summary ?? '', l.html, l.text, l.mediaType ?? null, l.mediaFileId ?? null,
-        l.free ? 1 : 0, l.position ?? 0, l.source, l.digest ?? null, t, t);
-    return Number(q('SELECT id FROM lessons WHERE slug = ?').get(l.slug).id);
+         source = excluded.source, digest = excluded.digest,
+         created_at = COALESCE(?, created_at), updated_at = excluded.updated_at`)
+      .run(p.slug, p.rubric, p.title, p.summary ?? '', p.html, p.text, p.mediaType ?? null, p.mediaFileId ?? null,
+        p.free ? 1 : 0, p.source, p.digest ?? null, created ?? t, t, created);
+    return Number(q('SELECT id FROM posts WHERE slug = ?').get(p.slug).id);
   }
 
-  function lessonBySlug(slug) {
-    return q('SELECT * FROM lessons WHERE slug = ?').get(slug) ?? null;
+  function setFree(id, free) {
+    return Number(q('UPDATE posts SET free = ? WHERE id = ?').run(free ? 1 : 0, id).changes) > 0;
   }
 
-  function lesson(id) {
-    return q('SELECT * FROM lessons WHERE id = ?').get(id) ?? null;
+  function postBySlug(slug) {
+    return q('SELECT * FROM posts WHERE slug = ?').get(slug) ?? null;
   }
 
-  function lessons() {
-    return q(`SELECT l.* FROM lessons l JOIN sections s ON s.slug = l.section
-              ORDER BY s.position, l.position, l.id`).all();
+  function post(id) {
+    return q('SELECT * FROM posts WHERE id = ?').get(id) ?? null;
   }
 
-  function deleteLesson(id) {
-    return Number(q('DELETE FROM lessons WHERE id = ?').run(id).changes) > 0;
+  /** Every post, newest first. */
+  function posts() {
+    return q('SELECT * FROM posts ORDER BY created_at DESC, id DESC').all();
   }
 
-  function nextLessonPosition(section) {
-    return Number(q('SELECT COALESCE(MAX(position), 0) + 10 AS p FROM lessons WHERE section = ?').get(section).p);
+  /**
+   * One page of the feed, newest first, optionally one rubric.
+   * @param {{ rubric?: string|null, limit?: number, before?: { createdAt: number, id: number }|null }} [o]
+   */
+  function feed({ rubric = null, limit = 20, before = null } = {}) {
+    return q(`SELECT * FROM posts WHERE (?1 IS NULL OR rubric = ?1)
+              AND (?2 IS NULL OR created_at < ?2 OR (created_at = ?2 AND id < ?3))
+              ORDER BY created_at DESC, id DESC LIMIT ?4`)
+      .all(rubric, before?.createdAt ?? null, before?.id ?? 0, limit);
   }
 
-  /** Lessons and sections in reading order, with what this person has finished. */
-  function catalog(tgId) {
-    const done = new Set(q('SELECT lesson_id FROM progress WHERE tg_id = ?').all(tgId).map((r) => Number(r.lesson_id)));
-    const bySection = new Map(sections().map((s) => [s.slug, { ...s, lessons: [] }]));
-    for (const l of lessons()) {
-      bySection.get(l.section)?.lessons.push({
-        id: Number(l.id), title: l.title, summary: l.summary, free: Boolean(l.free),
-        media: l.media_type || null, done: done.has(Number(l.id)),
-      });
-    }
-    return [...bySection.values()];
-  }
-
-  /** Previous and next lesson in reading order, for the arrows under a lesson. */
-  function neighbours(id) {
-    const all = lessons();
-    const i = all.findIndex((l) => Number(l.id) === id);
-    if (i < 0) return { prev: null, next: null };
-    const pick = (l) => (l ? { id: Number(l.id), title: l.title } : null);
-    return { prev: pick(all[i - 1]), next: pick(all[i + 1]) };
-  }
-
-  function setDone(tgId, lessonId, done) {
-    if (done) q('INSERT INTO progress (tg_id, lesson_id, done_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(tgId, lessonId, now());
-    else q('DELETE FROM progress WHERE tg_id = ? AND lesson_id = ?').run(tgId, lessonId);
-  }
-
-  // ── News ──────────────────────────────────────────────
-  function addNews({ html, text }) {
-    return Number(q('INSERT INTO news (html, text, created_at) VALUES (?, ?, ?)').run(html, text, now()).lastInsertRowid);
-  }
-
-  function news(limit = 30) {
-    return q('SELECT id, html, created_at FROM news ORDER BY id DESC LIMIT ?').all(limit);
-  }
-
-  function deleteNews(id) {
-    return Number(q('DELETE FROM news WHERE id = ?').run(id).changes) > 0;
+  function deletePost(id) {
+    return Number(q('DELETE FROM posts WHERE id = ?').run(id).changes) > 0;
   }
 
   // ── Curator ───────────────────────────────────────────
@@ -204,15 +180,14 @@ export function createStore(db, now = () => Date.now()) {
       active: one('SELECT COUNT(*) FROM subscriptions WHERE expires_at > ?', t),
       cancelling: one("SELECT COUNT(*) FROM subscriptions WHERE expires_at > ? AND status = 'cancelled'", t),
       newWeek: one("SELECT COUNT(*) FROM tribute_events WHERE name = 'new_subscription' AND received_at > ?", t - 7 * DAY),
-      lessons: one('SELECT COUNT(*) FROM lessons'),
+      posts: one('SELECT COUNT(*) FROM posts'),
       questionsToday: one("SELECT COUNT(*) FROM curator_messages WHERE role = 'user' AND created_at > ?", t - DAY),
     };
   }
 
   return {
     touchUser, userByUsername, subscription, hasAccess, saveSubscription, grantDays, activeSubscriberIds, endingSoon, markReminded, recordEvent,
-    upsertSection, sections, upsertLesson, lessonBySlug, lesson, lessons, deleteLesson, nextLessonPosition,
-    catalog, neighbours, setDone, addNews, news, deleteNews,
+    upsertRubric, rubrics, upsertPost, setFree, postBySlug, post, posts, feed, deletePost,
     curatorHistory, saveCuratorTurn, clearCurator, curatorQuestionsSince, stats,
   };
 }

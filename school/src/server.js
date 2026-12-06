@@ -48,10 +48,10 @@ function send(res, status, body, headers = {}) {
 
 /**
  * @param {{ config: import('./config.js').Config, store: import('./store.js').Store,
- *   curatorEnabled?: boolean, sendLessonMedia?: (chatId: number, lesson: any) => Promise<boolean>,
+ *   curatorEnabled?: boolean, sendPostMedia?: (chatId: number, post: any) => Promise<boolean>,
  *   onPayment?: (result: any) => Promise<void>|void, log?: (...a: any[]) => void }} deps
  */
-export function createServer({ config, store, curatorEnabled = false, sendLessonMedia, onPayment, log = console.log }) {
+export function createServer({ config, store, curatorEnabled = false, sendPostMedia, onPayment, log = console.log }) {
   const { school } = config;
 
   function auth(req) {
@@ -62,7 +62,28 @@ export function createServer({ config, store, curatorEnabled = false, sendLesson
     return user;
   }
 
-  const canRead = (user, lesson) => Boolean(lesson.free) || store.hasAccess(user.id) || config.ownerIds.includes(user.id);
+  const fullAccess = (user) => store.hasAccess(user.id) || config.ownerIds.includes(user.id);
+  const canRead = (user, post) => Boolean(post.free) || fullAccess(user);
+
+  function rubricIndex() {
+    return new Map(store.rubrics().map((r) => [r.slug, { slug: r.slug, title: r.title, emoji: r.emoji }]));
+  }
+
+  /** What a list shows about a post: never its body. */
+  function card(p, rubrics, access) {
+    return {
+      id: Number(p.id), title: String(p.title), summary: String(p.summary), rubric: rubrics.get(p.rubric) ?? null,
+      media: p.media_type || null, free: Boolean(p.free), locked: !access && !p.free, createdAt: Number(p.created_at),
+    };
+  }
+
+  async function findReadable(req, m) {
+    const user = auth(req);
+    const p = store.post(Number(m[1]));
+    if (!p) throw new HttpError(404, 'not-found');
+    if (!canRead(user, p)) throw new HttpError(402, 'paywall');
+    return { user, p };
+  }
 
   // ── API routes ────────────────────────────────────────
   const routes = [
@@ -72,68 +93,67 @@ export function createServer({ config, store, curatorEnabled = false, sendLesson
       const owner = config.ownerIds.includes(user.id);
       return {
         user: { id: user.id, firstName: user.first_name ?? '' },
-        access: store.hasAccess(user.id) || owner,
+        access: fullAccess(user),
         owner,
         subscription: sub ? { status: sub.status, expiresAt: Number(sub.expires_at) } : null,
         school: { name: school.name, price: school.price, payUrl: school.payUrl, channelUrl: school.channelUrl },
         curator: curatorEnabled,
       };
     }],
-    ['GET', /^\/api\/catalog$/, (req) => {
-      const user = auth(req);
-      const access = store.hasAccess(user.id) || config.ownerIds.includes(user.id);
-      const sections = store.catalog(user.id).map((s) => ({
-        slug: s.slug, title: s.title, emoji: s.emoji, description: s.description,
-        lessons: s.lessons.map((l) => ({ ...l, locked: !access && !l.free })),
-      }));
-      return { sections };
-    }],
-    ['GET', /^\/api\/lessons\/(\d+)$/, (req, m) => {
-      const user = auth(req);
-      const l = store.lesson(Number(m[1]));
-      if (!l) throw new HttpError(404, 'not-found');
-      const section = store.sections().find((s) => s.slug === l.section);
-      const brief = { id: Number(l.id), title: l.title, summary: l.summary, section: section?.title ?? '', sectionSlug: l.section, free: Boolean(l.free) };
-      if (!canRead(user, l)) return { status: 402, body: { error: 'paywall', lesson: brief } };
-      const done = store.catalog(user.id).some((s) => s.lessons.some((x) => x.id === Number(l.id) && x.done));
-      return { lesson: { ...brief, html: l.html, media: l.media_type || null, done }, ...store.neighbours(Number(l.id)) };
-    }],
-    ['POST', /^\/api\/lessons\/(\d+)\/done$/, async (req, m) => {
-      const user = auth(req);
-      const l = store.lesson(Number(m[1]));
-      if (!l) throw new HttpError(404, 'not-found');
-      if (!canRead(user, l)) throw new HttpError(402, 'paywall');
-      const body = JSON.parse((await readBody(req)).toString() || '{}');
-      store.setDone(user.id, Number(l.id), body.done !== false);
-      return { ok: true };
-    }],
-    ['POST', /^\/api\/lessons\/(\d+)\/media$/, async (req, m) => {
-      const user = auth(req);
-      const l = store.lesson(Number(m[1]));
-      if (!l || !l.media_file_id) throw new HttpError(404, 'not-found');
-      if (!canRead(user, l)) throw new HttpError(402, 'paywall');
-      if (!sendLessonMedia) throw new HttpError(503, 'bot-offline');
-      await sendLessonMedia(user.id, l);
-      return { ok: true };
-    }],
-    ['GET', /^\/api\/news$/, (req) => {
+    ['GET', /^\/api\/rubrics$/, (req) => {
       auth(req);
-      return { news: store.news(50).map((n) => ({ id: Number(n.id), html: n.html, createdAt: Number(n.created_at) })) };
+      return { rubrics: store.rubrics() };
+    }],
+    ['GET', /^\/api\/feed$/, (req) => {
+      const user = auth(req);
+      const params = new URL(req.url, 'http://x').searchParams;
+      const cursor = (params.get('before') || '').match(/^(\d+):(\d+)$/);
+      const limit = Math.min(Math.max(Number(params.get('limit')) || 20, 1), 50);
+      const page = store.feed({
+        rubric: params.get('rubric') || null,
+        limit: limit + 1,
+        before: cursor ? { createdAt: Number(cursor[1]), id: Number(cursor[2]) } : null,
+      });
+      const rubrics = rubricIndex();
+      const access = fullAccess(user);
+      const posts = page.slice(0, limit).map((p) => card(p, rubrics, access));
+      const last = posts.at(-1);
+      return { posts, next: page.length > limit && last ? `${last.createdAt}:${last.id}` : null };
+    }],
+    ['GET', /^\/api\/posts\/(\d+)$/, (req, m) => {
+      const user = auth(req);
+      const p = store.post(Number(m[1]));
+      if (!p) throw new HttpError(404, 'not-found');
+      const rubrics = rubricIndex();
+      const access = fullAccess(user);
+      const brief = card(p, rubrics, access);
+      if (!canRead(user, p)) return { status: 402, body: { error: 'paywall', post: brief } };
+      const more = store.feed({ rubric: String(p.rubric), limit: 4 })
+        .filter((x) => Number(x.id) !== Number(p.id)).slice(0, 3).map((x) => card(x, rubrics, access));
+      return { post: { ...brief, html: String(p.html) }, more };
+    }],
+    ['POST', /^\/api\/posts\/(\d+)\/media$/, async (req, m) => {
+      const { user, p } = await findReadable(req, m);
+      if (!p.media_file_id) throw new HttpError(404, 'no-media');
+      if (!sendPostMedia) throw new HttpError(503, 'bot-offline');
+      await sendPostMedia(user.id, p);
+      return { ok: true };
     }],
     ['GET', /^\/api\/search$/, (req) => {
       const user = auth(req);
-      const query = new URL(req.url, 'http://x').searchParams.get('q')?.trim().toLowerCase().replace(/ё/g, 'е') ?? '';
-      if (query.length < 2) return { results: [] };
-      const access = store.hasAccess(user.id) || config.ownerIds.includes(user.id);
       const norm = (s) => String(s).toLowerCase().replace(/ё/g, 'е');
-      const results = [];
-      for (const l of store.lessons()) {
-        const inTitle = norm(l.title).includes(query);
-        if (!inTitle && !norm(l.text).includes(query)) continue;
-        results.push({ id: Number(l.id), title: l.title, summary: l.summary, locked: !access && !l.free, rank: inTitle ? 0 : 1 });
+      const query = norm(new URL(req.url, 'http://x').searchParams.get('q')?.trim() ?? '');
+      if (query.length < 2) return { results: [] };
+      const rubrics = rubricIndex();
+      const access = fullAccess(user);
+      const hits = [];
+      for (const p of store.posts()) {
+        const inTitle = norm(p.title).includes(query);
+        if (inTitle || norm(p.text).includes(query)) hits.push({ p, rank: inTitle ? 0 : 1 });
       }
-      results.sort((a, b) => a.rank - b.rank);
-      return { results: results.slice(0, 30).map(({ rank, ...r }) => r) };
+      // Title matches first; within each group the feed's newest-first order stays (sort is stable).
+      hits.sort((a, b) => a.rank - b.rank);
+      return { results: hits.slice(0, 30).map(({ p }) => card(p, rubrics, access)) };
     }],
   ];
 

@@ -1,7 +1,7 @@
-// The Telegram bot: entry to the school, payment, the AI curator, and the owner's tools for
-// publishing lessons and news straight from Telegram.
+// The Telegram bot: entry to the school, payment, the AI curator, and the owner's publishing:
+// forward or send any post to the bot, pick a rubric, and it is in the school's feed.
 import { Bot, GrammyError, InlineKeyboard } from 'grammy';
-import { telegramToHtml, htmlToText, summarize } from './format.js';
+import { htmlToText, summarize, telegramToHtml } from './format.js';
 import { afterCommand, readPost, splitTitle } from './telegram-post.js';
 import { lookupSubscriber } from './tribute.js';
 
@@ -11,19 +11,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * @param {{ config: import('./config.js').Config, store: import('./store.js').Store,
- *   curator: ReturnType<typeof import('./curator.js').createCurator>, log?: (...a: any[]) => void }} deps
+ *   curator: ReturnType<typeof import('./curator.js').createCurator>, log?: (...a: any[]) => void,
+ *   botInfo?: any }} deps botInfo skips the getMe call; tests pass it
  */
 export function createBot({ config, store, curator, log = console.log, botInfo }) {
-  // botInfo skips the getMe call; tests pass it.
   const bot = new Bot(config.botToken, botInfo ? { botInfo } : {});
   const { school } = config;
   const isOwner = (id) => config.ownerIds.includes(id);
   // Deep links go in the query: Telegram puts its own launch data in the URL hash.
   const appUrl = (open = '') => (config.publicUrl ? `${config.publicUrl}/${open ? `?open=${encodeURIComponent(open)}` : ''}` : '');
-  /** Owner's half-finished action: waiting for a lesson or news post, or a section for a lesson. */
-  const pending = new Map();
+  /**
+   * The owner's posts waiting for a rubric, then for "broadcast". Keyed by a short id that rides
+   * in the buttons, so several posts can be in flight at once.
+   * @type {Map<string, { post: ReturnType<typeof readPost>, chatId: number, messageId: number, postId?: number }>}
+   */
+  const drafts = new Map();
+  let draftSeq = 0;
+  let awaitingPost = false;
 
-  // ── Keyboards ─────────────────────────────────────────
+  // ── Keyboards and texts ───────────────────────────────
   function mainKeyboard(tgId) {
     const kb = new InlineKeyboard();
     if (config.publicUrl) kb.webApp('📚 Открыть школу', appUrl()).row();
@@ -34,16 +40,22 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     return kb;
   }
 
-  function lessonButtons(lessons) {
-    if (!config.publicUrl || !lessons.length) return undefined;
+  function postButtons(posts) {
+    if (!config.publicUrl || !posts.length) return undefined;
     const kb = new InlineKeyboard();
-    for (const l of lessons) kb.webApp(`📖 ${l.title}`.slice(0, 64), appUrl(`lesson-${l.id}`)).row();
+    for (const p of posts) kb.webApp(`📖 ${p.title}`.slice(0, 64), appUrl(`post-${p.id}`)).row();
     return kb;
   }
 
-  function paywallText() {
-    return `Это доступно участникам школы.\n\nПодписка: ${school.price}. После оплаты в Tribute доступ откроется сам за пару секунд.`;
+  function publishedKeyboard(key, postId, free) {
+    const kb = new InlineKeyboard();
+    if (config.publicUrl) kb.webApp('Открыть', appUrl(`post-${postId}`));
+    kb.text(`📣 Разослать (${store.activeSubscriberIds().filter((id) => !isOwner(id)).length})`, `pub-send:${key}`).row();
+    kb.text(free ? '🔒 Только подписчикам' : '🔓 Открыть всем', `pub-free:${postId}`).text('🗑 Удалить', `pub-del:${postId}`);
+    return kb;
   }
+
+  const paywallText = () => `Это доступно участникам школы.\n\nПодписка: ${school.price}. После оплаты в Tribute доступ откроется сам за пару секунд.`;
 
   function statusText(tgId) {
     const sub = store.subscription(tgId);
@@ -64,18 +76,19 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
 
   bot.command('start', async (ctx) => {
     const name = ctx.from.first_name ? `, ${ctx.from.first_name}` : '';
-    const access = store.hasAccess(ctx.from.id);
-    const text = access
-      ? `Привет${name}! Ты в «${school.name}».\n\n📚 Уроки и новости в приложении школы, кнопка ниже.\n🤖 А мне можно писать любые вопросы: я куратор и отвечу по материалам школы.\n\n${statusText(ctx.from.id)}`
-      : `Привет${name}! Это «${school.name}»: как применять ИИ, зарабатывать на нём, разрабатывать продукты, мыслить и пользоваться хаками, которые экономят часы.\n\nЧто внутри:\n— уроки по разделам с удобной навигацией\n— новости и свежие находки\n— ИИ-куратор прямо в этом чате, отвечает по материалам школы\n\nПодписка: ${school.price}. Загляни в приложение: часть уроков открыта бесплатно.`;
+    const text = store.hasAccess(ctx.from.id) || isOwner(ctx.from.id)
+      ? `Привет${name}! Ты в «${school.name}».\n\n📚 Всё новое в приложении школы, кнопка ниже.\n🤖 А мне можно писать любые вопросы: я куратор и отвечу по материалам школы.\n\n${statusText(ctx.from.id)}`
+      : `Привет${name}! Это «${school.name}»: место, где я выкладываю полезное про ИИ. Знания, как на нём зарабатывать, как разрабатывать, как мыслить, хаки и новости.\n\nВнутри:\n— лента материалов по рубрикам и поиск\n— видео и разборы\n— ИИ-куратор прямо в этом чате, отвечает по материалам школы\n\nПодписка: ${school.price}. Загляни в приложение: часть материалов открыта бесплатно.`;
     await ctx.reply(text, { reply_markup: mainKeyboard(ctx.from.id) });
   });
 
   bot.command(['status', 'me'], (ctx) => ctx.reply(statusText(ctx.from.id), { reply_markup: mainKeyboard(ctx.from.id) }));
 
   bot.command('help', (ctx) => ctx.reply(
-    'Как пользоваться:\n— «Открыть школу» в меню: разделы, уроки, новости, прогресс.\n— Пиши мне вопрос обычным сообщением, я отвечу по материалам школы.\n— /new начинает разговор с куратором заново.\n— /status показывает подписку.'
-    + (isOwner(ctx.from.id) ? '\n\nДля тебя:\n/lesson добавить урок (следующим сообщением или пересылкой поста)\n/news текст: новость (или /news и пост следующим сообщением)\n/lessons список уроков\n/stats цифры\n/grant id|@ник дни, /revoke id|@ник\n/reload перечитать уроки из файлов\n/cancel отменить' : ''),
+    'Как пользоваться:\n— «Открыть школу» в меню: лента, рубрики, поиск.\n— Пиши мне вопрос обычным сообщением, я отвечу по материалам школы.\n— /new начинает разговор с куратором заново.\n— /status показывает подписку.'
+    + (isOwner(ctx.from.id)
+      ? '\n\nДля тебя:\n— Перешли мне любой пост или пришли видео, фото, файл: я спрошу рубрику и опубликую. Первая строка станет заголовком.\n— /post и следом текст: опубликовать набранный текст.\n— /posts последние публикации, /delete номер, /free номер.\n— /stats цифры, /grant id|@ник дни, /revoke id|@ник, /reload перечитать файлы.'
+      : ''),
   ));
 
   bot.command('new', async (ctx) => {
@@ -103,17 +116,130 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     }
   });
 
-  // ── Owner ─────────────────────────────────────────────
+  // ── Owner: publishing ─────────────────────────────────
   const owner = bot.filter((ctx) => Boolean(ctx.from && isOwner(ctx.from.id)));
 
-  owner.command('cancel', async (ctx) => {
-    pending.delete(ctx.from.id);
-    await ctx.reply('Отменил.');
+  /** Holds the post and asks for its rubric. */
+  async function askRubric(ctx, post) {
+    const rubrics = store.rubrics();
+    if (!rubrics.length) return ctx.reply('Рубрик пока нет: они задаются папками в content.');
+    const key = String(++draftSeq);
+    drafts.set(key, { post, chatId: ctx.chat.id, messageId: ctx.msg.message_id });
+    const kb = new InlineKeyboard();
+    rubrics.forEach((r, i) => {
+      kb.text(`${r.emoji} ${r.title}`.trim(), `pub:${key}:${r.slug}`);
+      if (i % 2 === 1) kb.row();
+    });
+    kb.row().text('Не публиковать', `pub-cancel:${key}`);
+    await ctx.reply('Опубликовать в школе? Выбери рубрику:', { reply_parameters: { message_id: ctx.msg.message_id }, reply_markup: kb });
+  }
+
+  owner.command('post', async (ctx) => {
+    const { text, entities } = afterCommand(ctx.msg.text, ctx.msg.entities);
+    if (text.trim()) return askRubric(ctx, { text, entities, media: null });
+    awaitingPost = true;
+    await ctx.reply('Пришли текст поста следующим сообщением. Первая строка станет заголовком.');
+  });
+
+  // Forwards and anything with a file are posts to publish; plain typed text goes to the curator.
+  owner.on('message', async (ctx, next) => {
+    const msg = ctx.msg;
+    if (msg.text?.startsWith('/')) return next();
+    const post = readPost(msg);
+    if (!awaitingPost && !msg.forward_origin && !post.media) return next();
+    awaitingPost = false;
+    if (!post.text.trim() && !post.media) return ctx.reply('Тут нечего публиковать.');
+    await askRubric(ctx, post);
+  });
+
+  owner.callbackQuery(/^pub:(\d+):(.+)$/, async (ctx) => {
+    const [, key, rubric] = ctx.match;
+    const draft = drafts.get(key);
+    if (!draft || draft.postId) return ctx.answerCallbackQuery({ text: 'Этот пост уже обработан' });
+    const r = store.rubrics().find((x) => x.slug === rubric);
+    if (!r) return ctx.answerCallbackQuery({ text: 'Нет такой рубрики' });
+    const { title, body, entities } = splitTitle(draft.post.text, draft.post.entities);
+    const html = telegramToHtml(body, entities);
+    const text = htmlToText(html);
+    const name = title || 'Без заголовка';
+    draft.postId = store.upsertPost({
+      slug: `tg/${draft.chatId}/${draft.messageId}`, rubric, title: name, summary: summarize(text), html, text,
+      mediaType: draft.post.media?.type ?? null, mediaFileId: draft.post.media?.fileId ?? null, source: 'bot',
+    });
+    await ctx.answerCallbackQuery({ text: 'Опубликовано' });
+    await ctx.editMessageText(`✅ Опубликовано в «${r.title}»: ${name}`, { reply_markup: publishedKeyboard(key, draft.postId, false) });
+  });
+
+  owner.callbackQuery(/^pub-cancel:(\d+)$/, async (ctx) => {
+    drafts.delete(ctx.match[1]);
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText('Не публикую.');
+  });
+
+  owner.callbackQuery(/^pub-free:(\d+)$/, async (ctx) => {
+    const p = store.post(Number(ctx.match[1]));
+    if (!p) return ctx.answerCallbackQuery({ text: 'Пост удалён' });
+    store.setFree(Number(p.id), !p.free);
+    await ctx.answerCallbackQuery({ text: p.free ? 'Теперь только для подписчиков' : 'Теперь открыт всем' });
+    const key = [...drafts].find(([, d]) => d.postId === Number(p.id))?.[0];
+    if (key) await ctx.editMessageReplyMarkup({ reply_markup: publishedKeyboard(key, Number(p.id), !p.free) });
+  });
+
+  owner.callbackQuery(/^pub-del:(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[1]);
+    const ok = store.deletePost(id);
+    for (const [key, d] of drafts) if (d.postId === id) drafts.delete(key);
+    await ctx.answerCallbackQuery({ text: ok ? 'Удалено' : 'Уже удалено' });
+    await ctx.editMessageText('🗑 Пост удалён из школы.');
+  });
+
+  owner.callbackQuery(/^pub-send:(\d+)$/, async (ctx) => {
+    const draft = drafts.get(ctx.match[1]);
+    if (!draft?.postId || !store.post(draft.postId)) return ctx.answerCallbackQuery({ text: 'Пост не найден' });
+    drafts.delete(ctx.match[1]);
+    await ctx.answerCallbackQuery({ text: 'Рассылаю' });
+    await ctx.editMessageReplyMarkup();
+    // A copy of the owner's own message keeps its formatting and file exactly as posted.
+    const kb = config.publicUrl ? new InlineKeyboard().webApp('📚 Открыть в школе', appUrl(`post-${draft.postId}`)) : undefined;
+    const ids = store.activeSubscriberIds().filter((id) => !isOwner(id));
+    let sent = 0;
+    for (const id of ids) {
+      try {
+        await bot.api.copyMessage(id, draft.chatId, draft.messageId, { reply_markup: kb });
+        sent++;
+      } catch (error) {
+        log(`broadcast to ${id} failed:`, error?.description || error?.message);
+      }
+      await sleep(50); // well under Telegram's 30 messages a second
+    }
+    await ctx.reply(`📣 Разослал: ${sent} из ${ids.length}.`);
+  });
+
+  // ── Owner: everything else ────────────────────────────
+  owner.command('posts', async (ctx) => {
+    const rubrics = new Map(store.rubrics().map((r) => [r.slug, r]));
+    const lines = store.feed({ limit: 30 }).map((p) => `${p.id}. ${rubrics.get(p.rubric)?.emoji ?? ''} ${p.title}${p.free ? ' (бесплатно)' : ''}`);
+    await ctx.reply(`${lines.join('\n') || 'Публикаций пока нет.'}\n\nУдалить: /delete номер. Открыть всем или закрыть: /free номер.`);
+  });
+
+  owner.command('delete', async (ctx) => {
+    const p = store.post(Number(ctx.match.trim()));
+    if (!p) return ctx.reply('Нет такого поста. Номера в /posts.');
+    if (p.source === 'file') return ctx.reply(`Этот пост из файла content/…/${String(p.slug).split('/').pop()}.md: удали файл и сделай /reload.`);
+    store.deletePost(Number(p.id));
+    await ctx.reply(`Удалил «${p.title}».`);
+  });
+
+  owner.command('free', async (ctx) => {
+    const p = store.post(Number(ctx.match.trim()));
+    if (!p) return ctx.reply('Нет такого поста. Номера в /posts.');
+    store.setFree(Number(p.id), !p.free);
+    await ctx.reply(`«${p.title}» теперь ${p.free ? 'только для подписчиков' : 'открыт всем'}.`);
   });
 
   owner.command('stats', async (ctx) => {
     const s = store.stats();
-    await ctx.reply(`Пользователей: ${s.users}\nС доступом: ${s.active} (из них не продлят: ${s.cancelling})\nНовых подписок за неделю: ${s.newWeek}\nУроков: ${s.lessons}\nВопросов куратору за сутки: ${s.questionsToday}`);
+    await ctx.reply(`Пользователей: ${s.users}\nС доступом: ${s.active} (из них не продлят: ${s.cancelling})\nНовых подписок за неделю: ${s.newWeek}\nПубликаций: ${s.posts}\nВопросов куратору за сутки: ${s.questionsToday}`);
   });
 
   const resolveUser = (arg) => {
@@ -142,132 +268,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
   owner.command('reload', async (ctx) => {
     const { syncContent } = await import('./content.js');
     const r = syncContent(store, config.contentDir);
-    await ctx.reply(`Разделов: ${r.sections}, уроков в файлах: ${r.lessons}, обновлено: ${r.changed}, удалено: ${r.removed}.`);
-  });
-
-  owner.command('lessons', async (ctx) => {
-    const sections = store.catalog(ctx.from.id);
-    const lines = [];
-    for (const s of sections) {
-      lines.push(`\n${s.emoji} ${s.title}`);
-      for (const l of s.lessons) lines.push(`  ${l.id}. ${l.title}${l.free ? ' (бесплатно)' : ''}`);
-    }
-    await ctx.reply(`${lines.join('\n').trim() || 'Уроков пока нет.'}\n\nУдалить урок, добавленный через бота: /dellesson номер. Сделать бесплатным или платным: /free номер.`);
-  });
-
-  owner.command('dellesson', async (ctx) => {
-    const l = store.lesson(Number(ctx.match.trim()));
-    if (!l) return ctx.reply('Нет такого урока. Номера в /lessons.');
-    if (l.source === 'file') return ctx.reply(`Этот урок из файла ${l.slug}.md в папке content: удали файл и сделай /reload.`);
-    store.deleteLesson(Number(l.id));
-    await ctx.reply(`Удалил «${l.title}».`);
-  });
-
-  owner.command('free', async (ctx) => {
-    const l = store.lesson(Number(ctx.match.trim()));
-    if (!l) return ctx.reply('Нет такого урока. Номера в /lessons.');
-    store.upsertLesson({ ...rowToLesson(l), free: !l.free });
-    await ctx.reply(`«${l.title}» теперь ${l.free ? 'только для подписчиков' : 'открыт всем'}.`);
-  });
-
-  owner.command('lesson', async (ctx) => {
-    if (!store.sections().length) return ctx.reply('Сначала нужны разделы: они задаются папками в content.');
-    pending.set(ctx.from.id, { mode: 'lesson' });
-    await ctx.reply('Пришли или перешли пост урока. Первая строка станет названием, остальное текстом. Можно с видео, фото или файлом. /cancel отменит.');
-  });
-
-  owner.command('news', async (ctx) => {
-    const { text, entities } = afterCommand(ctx.msg.text, ctx.msg.entities);
-    if (!text.trim()) {
-      pending.set(ctx.from.id, { mode: 'news' });
-      return ctx.reply('Пришли или перешли пост новости. /cancel отменит.');
-    }
-    await saveNews(ctx, text, entities);
-  });
-
-  async function saveNews(ctx, text, entities) {
-    const html = telegramToHtml(text, entities);
-    const id = store.addNews({ html, text: htmlToText(html) });
-    pending.set(ctx.from.id, { mode: 'news-sent', newsId: id, text, entities });
-    const kb = new InlineKeyboard().text(`📣 Разослать (${store.activeSubscriberIds().length})`, 'news-broadcast').text('Только в ленту', 'news-quiet').row().text('🗑 Удалить', `news-del:${id}`);
-    await ctx.reply('Новость в ленте школы. Разослать подписчикам в бота?', { reply_markup: kb });
-  }
-
-  owner.callbackQuery('news-quiet', async (ctx) => {
-    pending.delete(ctx.from.id);
-    await ctx.answerCallbackQuery({ text: 'Оставил только в ленте' });
-    await ctx.editMessageReplyMarkup();
-  });
-
-  owner.callbackQuery(/^news-del:(\d+)$/, async (ctx) => {
-    store.deleteNews(Number(ctx.match[1]));
-    pending.delete(ctx.from.id);
-    await ctx.answerCallbackQuery({ text: 'Удалил' });
-    await ctx.editMessageText('Новость удалена.');
-  });
-
-  owner.callbackQuery('news-broadcast', async (ctx) => {
-    const p = pending.get(ctx.from.id);
-    if (p?.mode !== 'news-sent') return ctx.answerCallbackQuery({ text: 'Эта новость уже обработана' });
-    pending.delete(ctx.from.id);
-    await ctx.answerCallbackQuery({ text: 'Рассылаю' });
-    await ctx.editMessageReplyMarkup();
-    const kb = config.publicUrl ? new InlineKeyboard().webApp('📚 Открыть школу', appUrl()) : undefined;
-    const ids = store.activeSubscriberIds();
-    let sent = 0;
-    for (const id of ids) {
-      if (await safeSend(id, p.text, { entities: p.entities, reply_markup: kb })) sent++;
-      await sleep(50); // well under Telegram's 30 messages a second
-    }
-    await ctx.reply(`Разослал: ${sent} из ${ids.length}.`);
-  });
-
-  owner.callbackQuery(/^lesson-section:(.+)$/, async (ctx) => {
-    const p = pending.get(ctx.from.id);
-    if (p?.mode !== 'lesson-section') return ctx.answerCallbackQuery({ text: 'Начни заново: /lesson' });
-    const section = ctx.match[1];
-    if (!store.sections().some((s) => s.slug === section)) return ctx.answerCallbackQuery({ text: 'Нет такого раздела' });
-    pending.delete(ctx.from.id);
-    const { title, body, entities } = splitTitle(p.post.text, p.post.entities);
-    const html = telegramToHtml(body, entities);
-    const text = htmlToText(html);
-    const id = store.upsertLesson({
-      slug: `bot/${Date.now()}`, section, title: title || 'Урок без названия', summary: summarize(text), html, text,
-      mediaType: p.post.media?.type ?? null, mediaFileId: p.post.media?.fileId ?? null,
-      position: store.nextLessonPosition(section), source: 'bot',
-    });
-    await ctx.answerCallbackQuery({ text: 'Урок добавлен' });
-    const kb = new InlineKeyboard();
-    if (config.publicUrl) kb.webApp('Открыть', appUrl(`lesson-${id}`));
-    kb.text('Сделать бесплатным', `lesson-free:${id}`);
-    await ctx.editMessageText(`Урок №${id} «${title}» добавлен.`, { reply_markup: kb });
-  });
-
-  owner.callbackQuery(/^lesson-free:(\d+)$/, async (ctx) => {
-    const l = store.lesson(Number(ctx.match[1]));
-    if (!l) return ctx.answerCallbackQuery({ text: 'Урок не найден' });
-    store.upsertLesson({ ...rowToLesson(l), free: true });
-    await ctx.answerCallbackQuery({ text: 'Теперь открыт всем' });
-    await ctx.editMessageReplyMarkup();
-  });
-
-  // The owner's next post after /lesson or /news.
-  owner.on('message', async (ctx, next) => {
-    const p = pending.get(ctx.from.id);
-    if (!p || ctx.msg.text?.startsWith('/')) return next();
-    const post = readPost(ctx.msg);
-    if (p.mode === 'news') {
-      if (!post.text.trim()) return ctx.reply('В новости нужен текст.');
-      return saveNews(ctx, post.text, post.entities);
-    }
-    if (p.mode === 'lesson') {
-      if (!post.text.trim()) return ctx.reply('Нужен текст: первая строка станет названием урока.');
-      pending.set(ctx.from.id, { mode: 'lesson-section', post });
-      const kb = new InlineKeyboard();
-      for (const s of store.sections()) kb.text(`${s.emoji} ${s.title}`.trim(), `lesson-section:${s.slug}`).row();
-      return ctx.reply('В какой раздел?', { reply_markup: kb });
-    }
-    return next();
+    await ctx.reply(`Рубрик: ${r.rubrics}, постов в файлах: ${r.posts}, обновлено: ${r.changed}, удалено: ${r.removed}.`);
   });
 
   // ── Curator ───────────────────────────────────────────
@@ -276,15 +277,15 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     const question = ctx.msg.text.trim();
     if (question.startsWith('/')) return ctx.reply('Не знаю такой команды. /help подскажет.');
     if (!store.hasAccess(tgId) && !isOwner(tgId)) return ctx.reply(paywallText(), { reply_markup: mainKeyboard(tgId) });
-    if (!curator.enabled) return ctx.reply('Куратор скоро заработает. Пока загляни в уроки.', { reply_markup: mainKeyboard(tgId) });
-    if (curator.remainingToday(tgId) <= 0) return ctx.reply('На сегодня вопросы закончились, лимит обновится через сутки. А пока загляни в уроки.');
+    if (!curator.enabled) return ctx.reply('Куратор скоро заработает. Пока загляни в школу.', { reply_markup: mainKeyboard(tgId) });
+    if (curator.remainingToday(tgId) <= 0) return ctx.reply('На сегодня вопросы закончились, лимит обновится через сутки. А пока загляни в школу.');
     if (question.length > 4000) return ctx.reply('Слишком длинно. Сократи вопрос до пары абзацев.');
 
     await ctx.replyWithChatAction('typing').catch(() => {});
     const typing = setInterval(() => ctx.replyWithChatAction('typing').catch(() => {}), 4500);
     try {
       const answer = await curator.ask(tgId, question);
-      await ctx.reply(answer.text, { reply_markup: lessonButtons(answer.lessons) });
+      await ctx.reply(answer.text, { reply_markup: postButtons(answer.posts) });
     } catch (error) {
       log('curator failed:', error?.message || error);
       await ctx.reply('Куратор сейчас не ответил. Попробуй ещё раз через минуту.');
@@ -314,12 +315,12 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     audio: 'sendAudio', voice: 'sendVoice', video_note: 'sendVideoNote',
   };
 
-  /** Sends a lesson's video or file to the person's chat with the bot. */
-  async function sendLessonMedia(chatId, lesson) {
-    const method = SENDERS[lesson.media_type];
-    if (!method || !lesson.media_file_id) return false;
-    const extra = lesson.media_type === 'video_note' ? {} : { caption: String(lesson.title).slice(0, 1000) };
-    await bot.api[method](chatId, lesson.media_file_id, extra);
+  /** Sends a post's video or file to the person's chat with the bot. */
+  async function sendPostMedia(chatId, post) {
+    const method = SENDERS[post.media_type];
+    if (!method || !post.media_file_id) return false;
+    const extra = post.media_type === 'video_note' ? {} : { caption: String(post.title).slice(0, 1000) };
+    await bot.api[method](chatId, post.media_file_id, extra);
     return true;
   }
 
@@ -329,8 +330,8 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     const tgId = result.tgId;
     if (result.action === 'new') {
       await safeSend(tgId, `Оплата прошла, добро пожаловать в «${school.name}»! 🎉\n\nОткрывай школу кнопкой ниже, а вопросы пиши прямо сюда: я куратор и помогу разобраться.`, { reply_markup: mainKeyboard(tgId) });
-      const u = store.subscription(tgId);
-      for (const id of config.ownerIds) await safeSend(id, `💰 Новая подписка: ${tgId}${u?.price ? `, ${u.price / 100} ${u.currency || ''}` : ''}. Всего с доступом: ${store.activeSubscriberIds().length}.`);
+      const sub = store.subscription(tgId);
+      for (const id of config.ownerIds) await safeSend(id, `💰 Новая подписка: ${tgId}${sub?.price ? `, ${Number(sub.price) / 100} ${sub.currency || ''}` : ''}. Всего с доступом: ${store.activeSubscriberIds().length}.`);
     } else if (result.action === 'renewed') {
       await safeSend(tgId, `Подписка продлена. ${statusText(tgId)} Спасибо, что ты с нами!`);
     } else if (result.action === 'cancelled') {
@@ -344,7 +345,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     for (const sub of store.endingSoon(2 * DAY)) {
       const tgId = Number(sub.tg_id);
       store.markReminded(tgId);
-      await safeSend(tgId, `Доступ к «${school.name}» закончится ${dateRu(Number(sub.expires_at))}. Чтобы не потерять уроки и куратора, продли подписку.`, {
+      await safeSend(tgId, `Доступ к «${school.name}» закончится ${dateRu(Number(sub.expires_at))}. Чтобы не потерять материалы и куратора, продли подписку.`, {
         reply_markup: school.payUrl ? new InlineKeyboard().url(`💳 Продлить: ${school.price}`, school.payUrl) : undefined,
       });
     }
@@ -362,13 +363,5 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     }
   }
 
-  return { bot, setup, sendLessonMedia, onPayment, remindEnding, safeSend };
-}
-
-function rowToLesson(l) {
-  return {
-    slug: String(l.slug), section: String(l.section), title: String(l.title), summary: String(l.summary),
-    html: String(l.html), text: String(l.text), mediaType: l.media_type, mediaFileId: l.media_file_id,
-    free: Boolean(l.free), position: Number(l.position), source: String(l.source), digest: l.digest,
-  };
+  return { bot, setup, sendPostMedia, onPayment, remindEnding, safeSend };
 }

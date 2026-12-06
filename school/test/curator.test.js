@@ -1,30 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCurator, pickLessons } from '../src/curator.js';
-import { OWNER, seedLessons, setup } from './helpers.js';
+import { createCurator, pickPosts } from '../src/curator.js';
+import { OWNER, seedPosts, setup } from './helpers.js';
 
 function fakeClient(reply = 'Смотри урок «Первые клиенты».', stop = 'end_turn') {
   const calls = [];
   return { calls, beta: { messages: { create: async (req) => { calls.push(req); return { stop_reason: stop, content: [{ type: 'text', text: reply }] }; } } } };
 }
 
-test('pickLessons ranks by shared word stems, titles first', () => {
-  const lessons = [
+test('pickPosts ranks by shared word stems, titles first', () => {
+  const posts = [
     { id: 1, title: 'Промпты', text: 'про нейросети' },
     { id: 2, title: 'Нейросети для бизнеса', text: 'текст' },
     { id: 3, title: 'Другое', text: 'ничего общего' },
   ];
-  assert.deepEqual(pickLessons(lessons, 'Какие нейросетью пользоваться?').map((l) => l.id), [2, 1]);
-  assert.deepEqual(pickLessons(lessons, '??'), []);
+  assert.deepEqual(pickPosts(posts, 'Какие нейросетью пользоваться?').map((l) => l.id), [2, 1]);
+  assert.deepEqual(pickPosts(posts, '??'), []);
 });
 
-test('ask sends lessons in the cached system prompt, saves the turn, links mentioned lessons', async () => {
+test('ask sends posts in the cached system prompt, saves the turn, links mentioned posts', async () => {
   const { config, store } = setup({ ANTHROPIC_API_KEY: 'x' });
-  const { paid } = seedLessons(store);
+  const { paid } = seedPosts(store);
   const client = fakeClient();
   const curator = createCurator({ config, store, client });
   const answer = await curator.ask(5, 'Где взять клиентов?');
-  assert.deepEqual(answer.lessons, [{ id: paid, title: 'Первые клиенты' }]);
+  assert.deepEqual(answer.posts, [{ id: paid, title: 'Первые клиенты' }]);
   const req = client.calls[0];
   assert.equal(req.model, 'claude-opus-5-5');
   assert.equal(req.fallbacks, 'default');

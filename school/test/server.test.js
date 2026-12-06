@@ -3,16 +3,16 @@ import crypto from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { createServer } from '../src/server.js';
 import { signInitData } from '../src/telegram-auth.js';
-import { BOT_TOKEN, OWNER, seedLessons, setup, subPayload, webhook } from './helpers.js';
+import { BOT_TOKEN, OWNER, seedPosts, setup, subPayload, webhook } from './helpers.js';
 
 const ctx = setup();
-const { free, paid } = seedLessons(ctx.store);
+const { free, paid } = seedPosts(ctx.store);
 const sentMedia = [];
 const payments = [];
 let base;
 const server = createServer({
   config: ctx.config, store: ctx.store, log: () => {},
-  sendLessonMedia: async (chatId, lesson) => { sentMedia.push([chatId, Number(lesson.id)]); return true; },
+  sendPostMedia: async (chatId, post) => { sentMedia.push([chatId, Number(post.id)]); return true; },
   onPayment: (r) => { payments.push(r); },
 });
 
@@ -48,22 +48,34 @@ test('health and the Mini App page', async () => {
 
 test('the API needs valid Telegram initData', async () => {
   assert.equal((await call('/api/me')).status, 401);
-  assert.equal((await call('/api/me', { headers: { Authorization: 'tma hash=00' } })).status, 401);
+  assert.equal((await call('/api/feed', { headers: { Authorization: 'tma hash=00' } })).status, 401);
 });
 
-test('without a subscription: catalog locked, free lesson open, paid lesson behind the paywall', async () => {
+test('without a subscription: feed shows cards, free post opens, paid one is behind the paywall', async () => {
   const me = (await call('/api/me', { user: 1 })).json;
   assert.equal(me.access, false);
   assert.equal(me.school.payUrl, 'https://t.me/tribute/app?startapp=sABC');
-  const lessons = (await call('/api/catalog', { user: 1 })).json.sections.flatMap((s) => s.lessons);
-  assert.deepEqual(lessons.map((l) => [l.id, l.locked]), [[free, false], [paid, true]]);
-  assert.equal((await call(`/api/lessons/${free}`, { user: 1 })).json.lesson.html, '<p>Привет</p>');
-  const wall = await call(`/api/lessons/${paid}`, { user: 1 });
+  const feed = (await call('/api/feed', { user: 1 })).json;
+  assert.deepEqual(feed.posts.map((p) => [p.id, p.locked, p.rubric.slug]), [[paid, true, 'money'], [free, false, 'about']]);
+  assert.equal(feed.posts[0].html, undefined);
+  assert.equal(feed.next, null);
+  assert.equal((await call(`/api/posts/${free}`, { user: 1 })).json.post.html, '<p>Привет</p>');
+  const wall = await call(`/api/posts/${paid}`, { user: 1 });
   assert.equal(wall.status, 402);
-  assert.equal(wall.json.lesson.title, 'Первые клиенты');
-  assert.equal(wall.json.lesson.html, undefined);
-  assert.equal((await call(`/api/lessons/${paid}/done`, { user: 1, method: 'POST', body: '{}' })).status, 402);
-  assert.equal((await call('/api/lessons/999', { user: 1 })).status, 404);
+  assert.equal(wall.json.post.title, 'Первые клиенты');
+  assert.equal(wall.json.post.html, undefined);
+  assert.equal((await call('/api/posts/999', { user: 1 })).status, 404);
+});
+
+test('feed pages and rubric filter', async () => {
+  const page = (await call('/api/feed?limit=1', { user: 1 })).json;
+  assert.equal(page.posts.length, 1);
+  assert.match(page.next, /^\d+:\d+$/);
+  const rest = (await call(`/api/feed?limit=1&before=${page.next}`, { user: 1 })).json;
+  assert.deepEqual(rest.posts.map((p) => p.id), [free]);
+  assert.deepEqual((await call('/api/feed?rubric=about', { user: 1 })).json.posts.map((p) => p.id), [free]);
+  const rubrics = (await call('/api/rubrics', { user: 1 })).json.rubrics;
+  assert.deepEqual(rubrics.map((r) => [r.slug, r.count]), [['money', 1], ['about', 1]]);
 });
 
 test('a signed Tribute webhook opens access; a bad signature changes nothing', async () => {
@@ -76,27 +88,25 @@ test('a signed Tribute webhook opens access; a bad signature changes nothing', a
   assert.deepEqual([ok.status, ok.json.action], [200, 'new']);
   assert.equal(payments.at(-1).tgId, 2);
   assert.equal((await call('/api/me', { user: 2 })).json.access, true);
-
-  const lesson = await call(`/api/lessons/${paid}`, { user: 2 });
-  assert.equal(lesson.json.lesson.sectionSlug, 'money');
-  assert.equal(lesson.json.prev.id, free);
-  assert.equal((await call(`/api/lessons/${paid}/done`, { user: 2, method: 'POST', body: '{"done":true}' })).status, 200);
-  assert.equal((await call(`/api/lessons/${paid}`, { user: 2 })).json.lesson.done, true);
-  assert.equal((await call(`/api/lessons/${paid}/done`, { user: 2, method: 'POST', body: '{nope' })).status, 400);
+  const post = (await call(`/api/posts/${paid}`, { user: 2 })).json;
+  assert.equal(post.post.html, '<p>Ищем клиентов через нейросети</p>');
+  assert.equal(post.post.rubric.title, 'Заработок');
+  assert.deepEqual(post.more, []);
 });
 
 test('the owner reads everything; media goes to the chat', async () => {
-  const id = ctx.store.upsertLesson({ slug: 'bot/v', section: 'money', title: 'Видео', html: '', text: '', mediaType: 'video', mediaFileId: 'F', source: 'bot' });
-  assert.equal((await call(`/api/lessons/${id}/media`, { user: 1, method: 'POST', body: '{}' })).status, 402);
-  assert.equal((await call(`/api/lessons/${id}/media`, { user: OWNER, method: 'POST', body: '{}' })).status, 200);
+  const id = ctx.store.upsertPost({ slug: 'tg/1/9', rubric: 'money', title: 'Видео', html: '', text: '', mediaType: 'video', mediaFileId: 'F', source: 'bot' });
+  assert.equal((await call(`/api/posts/${id}/media`, { user: 1, method: 'POST', body: '{}' })).status, 402);
+  assert.equal((await call(`/api/posts/${id}/media`, { user: OWNER, method: 'POST', body: '{}' })).status, 200);
+  assert.equal((await call(`/api/posts/${free}/media`, { user: OWNER, method: 'POST', body: '{}' })).status, 404);
   assert.deepEqual(sentMedia, [[OWNER, id]]);
   assert.equal((await call('/api/me', { user: OWNER })).json.owner, true);
+  assert.deepEqual((await call(`/api/posts/${id}`, { user: OWNER })).json.more.map((p) => p.id), [paid]);
 });
 
-test('news and search', async () => {
-  ctx.store.addNews({ html: '<b>Новый урок</b>', text: 'Новый урок' });
-  assert.equal((await call('/api/news', { user: 1 })).json.news[0].html, '<b>Новый урок</b>');
+test('search: titles first, text too, locks kept', async () => {
   const found = (await call(`/api/search?q=${encodeURIComponent('клиент')}`, { user: 1 })).json.results;
   assert.deepEqual(found.map((r) => [r.title, r.locked]), [['Первые клиенты', true]]);
+  assert.deepEqual((await call(`/api/search?q=${encodeURIComponent('привет')}`, { user: 1 })).json.results.map((r) => r.id), [free]);
   assert.deepEqual((await call('/api/search?q=a', { user: 1 })).json.results, []);
 });

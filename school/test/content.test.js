@@ -17,43 +17,42 @@ function tmpContent(files) {
 }
 
 test('frontmatter: strings, booleans, quotes, no block', () => {
-  assert.deepEqual(parseFrontmatter('---\ntitle: "Урок: 1"\nfree: true\n---\nТекст'), { meta: { title: 'Урок: 1', free: true }, body: 'Текст' });
+  assert.deepEqual(parseFrontmatter('---\ntitle: "Пост: 1"\nfree: true\n---\nТекст'), { meta: { title: 'Пост: 1', free: true }, body: 'Текст' });
   assert.deepEqual(parseFrontmatter('Просто текст'), { meta: {}, body: 'Просто текст' });
 });
 
-test('sync: sections and lessons in order, unchanged files skipped, deleted files removed', () => {
+test('sync: rubrics in order, posts with dates, unchanged skipped, deleted removed', () => {
   const { store } = setup();
   const dir = tmpContent({
-    '02-money/_section.md': '---\ntitle: Деньги\nemoji: 💰\n---',
-    '02-money/02-b.md': '---\ntitle: Второй\n---\nТекст два',
-    '02-money/01-a.md': '---\ntitle: Первый\nfree: true\n---\n**Жирный** текст',
-    '01-start/_section.md': '---\ntitle: Старт\n---',
+    '02-money/_rubric.md': '---\ntitle: Заработок\nemoji: 💰\n---',
+    '02-money/old.md': '---\ntitle: Старое\ndate: 2026-11-01\n---\nТекст',
+    '02-money/new.md': '---\ntitle: Новое\nfree: true\ndate: 2026-12-01\n---\n**Жирный** текст',
+    '01-news/_rubric.md': '---\ntitle: Новости\n---',
   });
-  assert.deepEqual(syncContent(store, dir), { sections: 2, lessons: 2, changed: 2, removed: 0 });
-  const catalog = store.catalog(1);
-  assert.deepEqual(catalog.map((s) => s.title), ['Старт', 'Деньги']);
-  assert.deepEqual(catalog[1].lessons.map((l) => [l.title, l.free]), [['Первый', true], ['Второй', false]]);
-  assert.match(store.lessonBySlug('money/a').html, /<b>Жирный<\/b>/);
-  assert.equal(store.lessonBySlug('money/a').text, 'Жирный текст');
+  assert.deepEqual(syncContent(store, dir), { rubrics: 2, posts: 2, changed: 2, removed: 0 });
+  assert.deepEqual(store.rubrics().map((r) => r.title), ['Новости', 'Заработок']);
+  assert.deepEqual(store.feed().map((p) => [p.title, Number(p.free)]), [['Новое', 1], ['Старое', 0]]);
+  assert.match(store.postBySlug('money/new').html, /<b>Жирный<\/b>/);
+  assert.equal(store.postBySlug('money/new').text, 'Жирный текст');
 
   assert.equal(syncContent(store, dir).changed, 0);
-  fs.rmSync(path.join(dir, '02-money/02-b.md'));
+  fs.rmSync(path.join(dir, '02-money/old.md'));
   assert.equal(syncContent(store, dir).removed, 1);
-  assert.equal(store.lessonBySlug('money/b'), null);
+  assert.equal(store.postBySlug('money/old'), null);
 });
 
-test('lessons added through the bot survive a sync', () => {
+test('posts published through the bot survive a sync', () => {
   const { store } = setup();
-  const dir = tmpContent({ '01-start/_section.md': '---\ntitle: Старт\n---' });
+  const dir = tmpContent({ '01-news/_rubric.md': '---\ntitle: Новости\n---' });
   syncContent(store, dir);
-  store.upsertLesson({ slug: 'bot/1', section: 'start', title: 'Из бота', html: '', text: '', source: 'bot' });
+  store.upsertPost({ slug: 'tg/1/2', rubric: 'news', title: 'Из бота', html: '', text: '', source: 'bot' });
   assert.equal(syncContent(store, dir).removed, 0);
-  assert.ok(store.lessonBySlug('bot/1'));
+  assert.ok(store.postBySlug('tg/1/2'));
 });
 
 test('the bundled content folder loads', () => {
   const { store } = setup();
   const r = syncContent(store, path.join(ROOT, 'content'));
-  assert.ok(r.sections >= 5 && r.lessons >= 1);
-  assert.ok(store.lessons().every((l) => l.title && l.html));
+  assert.ok(r.rubrics >= 6 && r.posts >= 1);
+  assert.ok(store.posts().every((p) => p.title && p.html));
 });
