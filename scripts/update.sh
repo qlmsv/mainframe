@@ -29,7 +29,9 @@ armed=0
 target=''
 health=''
 port=''
-service_cmd() { sudo -n systemctl "$1" "$SERVICE"; }
+# Plain systemctl first: inside the service sudo is off (NoNewPrivileges) and polkit allows
+# start/stop/restart of this unit; over SSH an admin falls back to sudo.
+service_cmd() { systemctl "$1" "$SERVICE" 2>/dev/null || sudo -n systemctl "$1" "$SERVICE"; }
 service_pid() { systemctl show "$SERVICE" --property=MainPID --value; }
 live_health() { env -i PATH="$PATH" "$node_bin" "$health" "$port" "$@"; }
 wait_healthy() {
