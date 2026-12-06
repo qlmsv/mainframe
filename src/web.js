@@ -23,6 +23,7 @@ import * as linkedin from './linkedin.js';
 import { clientModules, clientFile } from './modules.js';
 import { modelState, saveModelSettings, testModel } from './models.js';
 import * as content from './content.js';
+import * as pipeline from './pipeline.js';
 import * as memory from './memory.js';
 import { recallHybrid, recallOpen, recallStats } from './recall.js';
 import { saveUpload } from './uploads.js';
@@ -326,6 +327,13 @@ route('DELETE', '/api/content/competitors/:u', ({ p }) => content.removeCompetit
 route('POST', '/api/content/goal', ({ body }) => content.setGoal(body));
 route('POST', '/api/content/auto', ({ body }) => content.setAutoConfig(body));
 route('POST', '/api/content/auto/run', () => { content.autoFromRivals(6).catch((e) => addLog('error', `Автопосты: ${e.message}`)); return { ok: true }; });
+// Daily pipeline (src/pipeline.js): config, plan without model calls, a manual run, the article and video banks.
+route('GET', '/api/content/pipeline', () => pipeline.pipelineState());
+route('POST', '/api/content/pipeline', ({ body }) => pipeline.setPipelineConfig(body));
+route('GET', '/api/content/pipeline/plan', () => pipeline.planToday());
+route('POST', '/api/content/pipeline/run', () => { pipeline.runPipeline().catch((e) => addLog('error', `Конвейер: ${e.message}`)); return { ok: true }; });
+route('PATCH', '/api/content/articles/:id', ({ p, body }) => pipeline.setArticleStatus(Number(p.id), body.status));
+route('PATCH', '/api/content/videos/:id', ({ p, body }) => pipeline.setVideoStatus(Number(p.id), body.status));
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));

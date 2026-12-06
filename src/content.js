@@ -84,7 +84,7 @@ async function styleExamples() {
   } catch { /* the style rules still apply without examples */ }
   return styleCache.text;
 }
-async function styleSystem() {
+export async function styleSystem() {
   const ex = await styleExamples();
   return `${STYLE()}${ownerContext() ? `\n\nО владельце (из его памяти):\n${ownerContext()}` : ''}${ex ? `\n\nНастоящие посты владельца из его канала. Пиши так же: такая же длина фраз, такие же слова, такая же интонация, так же мало пафоса. Не копируй их содержание.\n\n${ex}` : ''}`;
 }

@@ -12,6 +12,7 @@ import { watchMail, stopMail } from './mail.js';
 import { saveReport, ensureSocialTask } from './social.js';
 import * as linkedin from './linkedin.js';
 import * as content from './content.js';
+import { startPipeline } from './pipeline.js';
 import { startRecall } from './recall.js';
 import { startMemory } from './memory.js';
 import { startMemoryExtract } from './memory-extract.js';
@@ -82,6 +83,7 @@ if (config.tg.enabled) {
     await handleFeedEvent(event);
   });
   content.startContent();
+  startPipeline();
   startRecall();
   // Tasks cut off by the last stop continue by themselves, once (25.11.2026: the owner wants long
   // work finished without «продолжай»). A chat message older than 2 hours is not repeated: he moved on.
