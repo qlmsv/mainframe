@@ -59,8 +59,25 @@ KEY="$HOME/.ssh/mainframe_server"
 [ -f "$KEY" ] || ssh-keygen -t ed25519 -N "" -C "mainframe-mac" -f "$KEY" -q
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new)
 [ -n "$PEM" ] && SSH_OPTS+=(-i "$PEM")
-ssh "${SSH_OPTS[@]}" "$SERVER" "mkdir -p ~/.ssh && grep -qF '$(cat "$KEY.pub")' ~/.ssh/authorized_keys 2>/dev/null || echo '$(cat "$KEY.pub")' >> ~/.ssh/authorized_keys"
-SRV=(ssh -i "$KEY" -o BatchMode=yes "$SERVER")
+# This key is used only for the background tunnel. Provision server-to-Mac access
+# with the separately authenticated installer connection, never the tunnel key.
+read -r bridge_type bridge_key _ < "$KEY.pub"
+[[ "$bridge_type" == ssh-ed25519 && "$bridge_key" =~ ^[A-Za-z0-9+/=]{60,100}$ ]] || { echo 'Неверный открытый ключ моста'; exit 1; }
+ssh "${SSH_OPTS[@]}" "$SERVER" bash -s -- "$bridge_key" <<'MF_REMOTE'
+set -e
+umask 077
+mkdir -p "$HOME/.ssh"
+ak="$HOME/.ssh/authorized_keys"
+[ -f "$ak" ] || touch "$ak"
+opts='restrict,port-forwarding,command="/bin/false",permitopen="127.0.0.1:9"'
+for port in 2222 8801 8802 8178; do opts="$opts,permitlisten=\"127.0.0.1:$port\""; done
+tmp=$(mktemp "$HOME/.ssh/.authorized_keys.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+awk -v key="$1" '{ for(i=1;i<=NF;i++) if($i==key) next } {print}' "$ak" > "$tmp"
+printf '%s ssh-ed25519 %s mainframe-mac-tunnel\n' "$opts" "$1" >> "$tmp"
+mv -f "$tmp" "$ak"
+MF_REMOTE
+SRV=(ssh "${SSH_OPTS[@]}" "$SERVER")
 "${SRV[@]}" 'test -f ~/.ssh/to_mac || ssh-keygen -t ed25519 -N "" -C "mainframe-server-to-mac" -f ~/.ssh/to_mac -q'
 TOMAC=$("${SRV[@]}" 'cat ~/.ssh/to_mac.pub')
 touch "$HOME/.ssh/authorized_keys" && chmod 600 "$HOME/.ssh/authorized_keys"
@@ -101,7 +118,7 @@ PL
 }
 s() { printf '<string>%s</string>' "$@"; }
 agent com.mainframe.bridge-apple "$(s "$SG" --stdio '/Applications/macos-apps-mcp.app/Contents/MacOS/macos-apps-mcp -E -s -P -m macos_apps_mcp shim' --outputTransport streamableHttp --stateful --host 127.0.0.1 --sessionTimeout 600000 --port 8801)"
-agent com.mainframe.bridge-computer "$(s "$SG" --stdio 'npx -y @zavora-ai/computer-use-mcp' --outputTransport streamableHttp --stateful --host 127.0.0.1 --sessionTimeout 600000 --port 8802)"
+agent com.mainframe.bridge-computer "$(s "$SG" --stdio 'npx -y @zavora-ai/computer-use-mcp@7.8.0' --outputTransport streamableHttp --stateful --host 127.0.0.1 --sessionTimeout 600000 --port 8802)"
 agent com.mainframe.tunnel "$(s /usr/bin/ssh -N -i "$KEY" -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -R 127.0.0.1:8801:127.0.0.1:8801 -R 127.0.0.1:8802:127.0.0.1:8802 -R 127.0.0.1:8178:127.0.0.1:8178 -R 127.0.0.1:2222:127.0.0.1:22 "$SERVER")"
 sleep 8
 

@@ -7,12 +7,13 @@ export function watchFeed(onEvent) {
   const file = config.tg.feedFile;
   let offset = kvGet('feed_offset', null);
   let busy = false;
+  let stopped = false;
 
   let failures = 0;
   let retryAt = 0;
 
   async function readNew() {
-    if (busy || Date.now() < retryAt || !fs.existsSync(file)) return;
+    if (stopped || busy || Date.now() < retryAt || !fs.existsSync(file)) return;
     busy = true;
     try {
       const size = fs.statSync(file).size;
@@ -26,7 +27,7 @@ export function watchFeed(onEvent) {
       // Only whole lines; the position moves past a line once it is handled, so a crash
       // or a temporary error (telegram-mcp restarting) retries it instead of losing it.
       let pos = 0;
-      for (;;) {
+      while (!stopped) {
         const nl = buf.indexOf(10, pos);
         if (nl === -1) break;
         const line = buf.subarray(pos, nl).toString('utf8').trim();
@@ -51,6 +52,7 @@ export function watchFeed(onEvent) {
     }
   }
 
-  setInterval(readNew, 1500);
+  const timer = setInterval(readNew, 1500);
   readNew();
+  return () => { stopped = true; clearInterval(timer); };
 }

@@ -3,7 +3,7 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
 import { quickButtons } from './quickbuttons.js';
 import { config } from './config.js';
-import { all, get, run, db, kvGet, defaultProject } from './db.js';
+import { all, get, run, kvGet, defaultProject } from './db.js';
 import { activeRuns, isPaused } from './agent.js';
 import { tgState } from './telegram-mcp.js';
 import { mailState } from './mail.js';
@@ -70,14 +70,12 @@ const quote = (text, n = 1200, expandable = true) => {
   return `<blockquote${expandable && t.length > 280 ? ' expandable' : ''}>${t}</blockquote>`;
 };
 
-const num = (n) => (typeof n === 'number' ? n.toLocaleString('ru') : '—');
 // m:ss, never split across lines on a phone.
 const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export { dur };
 
 // Short tokens for long ids (reminders, notes) inside 64-byte callback data.
 // Button payloads live in the database, so buttons keep working after a restart (for 60 days).
-db.exec('CREATE TABLE IF NOT EXISTS bot_tokens (key TEXT PRIMARY KEY, value TEXT, at INTEGER)');
 run('DELETE FROM bot_tokens WHERE at < ?', Date.now() - 60 * 86400000);
 export function tok(value) {
   const key = Math.random().toString(36).slice(2, 10);
@@ -255,7 +253,7 @@ export function projectScreen(pid) {
   const isRunning = last && ['running', 'queued'].includes(last.status);
   const lines = [
     `🧠 <b>${esc(p.name)}</b>`,
-    `<code>${esc(p.cwd.replace(/^\/Users\/[^/]+/, '~'))}</code>${p.session_id ? ` · сессия <code>${p.session_id.slice(0, 8)}</code>` : ' · новая сессия'}`,
+    `<code>${esc(p.cwd.replace(/^\/Users\/[^/]+/, '~'))}</code>${p.session_id ? ` · сессия <code>${esc(p.session_id.slice(0, 8))}</code>` : ' · новая сессия'}`,
   ];
   if (last) {
     lines.push('', `<b>Последнее</b> · ${tgTime(last.started_at)}`, quote(last.prompt, 300, false));
@@ -269,12 +267,52 @@ export function projectScreen(pid) {
   return { text: lines.join('\n'), kb };
 }
 
+const TASK_PAGE_SIZE = 10;
+export function scheduleScreen(arg) {
+  const total = get('SELECT COUNT(*) count FROM tasks').count;
+  const pages = Math.max(1, Math.ceil(total / TASK_PAGE_SIZE));
+  const requested = Number(arg);
+  const page = Number.isSafeInteger(requested) ? Math.min(pages - 1, Math.max(0, requested)) : 0;
+  const tasks = all('SELECT id, name, cron, enabled, last_run_at FROM tasks ORDER BY id LIMIT ? OFFSET ?', TASK_PAGE_SIZE, page * TASK_PAGE_SIZE);
+  const lines = [`⏰ <b>Задачи по расписанию</b>${pages > 1 ? ` · ${page + 1}/${pages}` : ''}`, ''];
+  const kb = new InlineKeyboard();
+  if (!tasks.length) lines.push('<i>Задач нет. Напиши: «каждый день в 9 присылай сводку по почте».</i>');
+  for (const t of tasks) {
+    lines.push(`${t.enabled ? '🟢' : '⚪️'} <b>${esc(t.name.slice(0, 100))}</b> · <code>${esc(t.cron.slice(0, 120))}</code>${t.last_run_at ? ` · был ${tgTime(t.last_run_at)}` : ''}`);
+    kb.text(`▶ ${t.name.slice(0, 20)}`, `t:${t.id}:${page}`)
+      .text(t.enabled ? 'Выключить' : 'Включить', `tt:${t.id}:${page}:${t.enabled ? 0 : 1}`).row();
+  }
+  if (page > 0) kb.text('← Назад', `n:sched:${page - 1}`);
+  if (page + 1 < pages) kb.text('Дальше →', `n:sched:${page + 1}`);
+  newRow(kb).text('⚙️ Система', 'n:sys');
+  return { text: lines.join('\n'), kb: backRow(kb) };
+}
+
+export function systemScreen() {
+  const auth = kvGet('auth_error', null);
+  const paused = isPaused();
+  const url = appUrl();
+  const row = (ok, name, state) => `${ok ? '🟢' : '🔴'} ${name}: ${esc(state)}`;
+  const lines = [
+    '⚙️ <b>Система</b>', '',
+    row(!auth, 'Claude', auth ? 'нужен вход' : 'на связи'),
+    row(tgState.process === 'running', 'Telegram', tgState.account || tgState.process),
+    row(['running', 'off'].includes(mailState.status), 'Почта', mailState.status),
+    row(Boolean(url), 'Mini App', url ? 'доступен' : 'нет адреса'),
+    '', paused ? '⏸ Автоматика на паузе. Задачи по расписанию не запускаются сами.' : '▶️ Автоматика включена.',
+  ];
+  const kb = new InlineKeyboard();
+  if (paused) kb.text('▶️ Включить автоматику', 'sys:resume').success();
+  newRow(kb).text('⏰ Расписание', 'n:sched');
+  return { text: lines.join('\n'), kb: backRow(kb) };
+}
+
 export async function screen(name, arg) {
   switch (name) {
     case 'inbox': return inboxScreen();
     case 'today': return todayScreen();
     case 'sess': return sessionsScreen();
-    case 'sched': return scheduleScreen();
+    case 'sched': return scheduleScreen(arg);
     case 'sys': return systemScreen();
     case 'proj': return projectScreen(Number(arg));
     default: return homeScreen();

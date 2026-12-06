@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/index.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "lint": "eslint src public scripts test",
+    "check": "npm run lint && node scripts/check-syntax.mjs && npm test"
   },
   "engines": {
     "node": ">=22.13"
@@ -26,5 +28,9 @@
     "web-push": "^3.6.7",
     "zca-js": "^2.4.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "eslint": "9.39.1",
+    "globals": "16.5.0"
   }
 }

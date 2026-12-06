@@ -8,6 +8,7 @@ import { breakerOpen } from './limits.js';
 import { MEMORY_DIR } from './memory.js';
 
 const jobs = new Map();
+let stopping = false;
 
 export function validateCron(expr) {
   // Five fields only: a sixth (seconds) field would let a task fire every second.
@@ -23,6 +24,7 @@ export function validateCron(expr) {
 }
 
 export function fireTask(id, manual = false) {
+  if (stopping) return null;
   const t = get('SELECT * FROM tasks WHERE id = ?', Number(id));
   if (!t) throw new Error('Нет такой задачи');
   if (!manual && isPaused()) {
@@ -67,10 +69,19 @@ export function dropFiredOneOffs() {
   for (const t of gone) { run('DELETE FROM tasks WHERE id = ?', t.id); addLog('system', `Разовая задача «${t.name}» вышла и удалена`); }
   if (gone.length) reloadTasks();
 }
-setTimeout(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 90000).unref?.();
-setInterval(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 3600000).unref?.();
+const firstCleanup = setTimeout(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 90000).unref();
+const cleanup = setInterval(() => { try { dropFiredOneOffs(); } catch { /* next hour */ } }, 3600000).unref();
+
+export function stopTasks() {
+  stopping = true;
+  clearTimeout(firstCleanup);
+  clearInterval(cleanup);
+  for (const job of jobs.values()) job.stop();
+  jobs.clear();
+}
 
 export function reloadTasks() {
+  if (stopping) return;
   for (const j of jobs.values()) j.stop();
   jobs.clear();
   for (const t of all('SELECT * FROM tasks WHERE enabled = 1')) {

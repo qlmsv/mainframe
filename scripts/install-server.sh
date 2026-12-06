@@ -50,7 +50,17 @@ set_env() { local k="$1" v="$2" f="$DIR/.env"; if grep -q "^$k=" "$f"; then sed 
 if [ "$(id -u)" = 0 ]; then
   MF_USER="${MF_USER:-mainframe}"
   id "$MF_USER" >/dev/null 2>&1 || useradd -m -s /bin/bash "$MF_USER"
-  echo "$MF_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-$MF_USER" && chmod 440 "/etc/sudoers.d/90-$MF_USER"
+  [[ "$MF_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "Неверное имя пользователя установки" >&2; exit 2; }
+  # Root stays the supervising installer; the temporary grant does not remain after provisioning.
+  bootstrap="/etc/sudoers.d/mainframe-bootstrap-$$"
+  umask 077
+  staging=""
+  trap 'rm -f -- "$bootstrap"; if [ -n "$staging" ]; then rm -rf -- "$staging"; fi' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' HUP TERM
+  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$MF_USER" > "$bootstrap"
+  chmod 440 "$bootstrap"
+  visudo -cf "$bootstrap" >/dev/null
   if [ -s /root/.ssh/authorized_keys ]; then
     mkdir -p "/home/$MF_USER/.ssh" && cp /root/.ssh/authorized_keys "/home/$MF_USER/.ssh/" && chown -R "$MF_USER:$MF_USER" "/home/$MF_USER/.ssh" && chmod 700 "/home/$MF_USER/.ssh"
   fi
@@ -62,13 +72,25 @@ if [ "$(id -u)" = 0 ]; then
   if [ -n "${SETUP_CODE:-}" ]; then
     printf '%s' "$SETUP_CODE" > "/home/$MF_USER/.mf-setup-code" && chown "$MF_USER:$MF_USER" "/home/$MF_USER/.mf-setup-code" && chmod 600 "/home/$MF_USER/.mf-setup-code"
   fi
-  SELF=/tmp/mainframe-install-server.sh
-  # Started from a copy of the code (not curl | bash): the new user installs from that copy.
-  SRC_FROM=""; [ -f "$(dirname "$0")/../src/index.js" ] && SRC_FROM="$(cd "$(dirname "$0")/.." && pwd)" && chmod -R o+rX "$SRC_FROM" 2>/dev/null && chmod o+x "$(dirname "$SRC_FROM")" 2>/dev/null || true
+  staging="$(mktemp -d /tmp/mainframe-bootstrap.XXXXXXXX)"
+  chmod 755 "$staging"
+  SELF="$staging/install-server.sh"
+  # Pass only tracked source files to the service account; never change access to a personal checkout.
+  SRC_FROM=""
+  if [ -f "$(dirname "$0")/../src/index.js" ]; then
+    source_root="$(cd "$(dirname "$0")/.." && pwd)"
+    if git -C "$source_root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      SRC_FROM="$staging/source"
+      mkdir "$SRC_FROM"
+      git -C "$source_root" archive HEAD | tar -xf - -C "$SRC_FROM"
+      chmod -R a+rX "$SRC_FROM"
+    fi
+  fi
   if [ -f "$0" ] && grep -q "Установка личного мейнфрейма" "$0" 2>/dev/null; then cp "$0" "$SELF"; else curl -fsSL "${MAINFRAME_INSTALL_URL:-https://raw.githubusercontent.com/qlmsv/mainframe/main/scripts/install-server.sh}" -o "$SELF"; fi
   chmod 755 "$SELF"
   echo "Продолжаю от пользователя $MF_USER (root для службы не нужен)."
-  if [ "$UNATTENDED" = 0 ] && { exec 3</dev/tty; } 2>/dev/null; then exec 3<&-; exec su - "$MF_USER" -c "MF_SRC_DIR='$SRC_FROM' bash $SELF $ARGS" < /dev/tty; else exec su - "$MF_USER" -c "MF_SRC_DIR='$SRC_FROM' bash $SELF $ARGS" < /dev/null; fi
+  if [ "$UNATTENDED" = 0 ] && { exec 3</dev/tty; } 2>/dev/null; then exec 3<&-; su - "$MF_USER" -c "MF_SRC_DIR='$SRC_FROM' bash $SELF $ARGS" < /dev/tty; else su - "$MF_USER" -c "MF_SRC_DIR='$SRC_FROM' bash $SELF $ARGS" < /dev/null; fi
+  exit 0
 fi
 export DEBIAN_FRONTEND=noninteractive
 
@@ -216,8 +238,9 @@ Environment=HOME=$HOME
 ExecStart=$(command -v node) --disable-warning=ExperimentalWarning $DIR/src/index.js
 Restart=always
 RestartSec=5
-StandardOutput=append:$DIR/data/logs/mainframe.log
-StandardError=append:$DIR/data/logs/mainframe.log
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

@@ -1057,7 +1057,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* A deal card closed for a reason (or not answered) says which one. */
 .dc .dc-why{align-self:flex-start;display:inline-flex;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 0}
 
-/* ---------- Главная: карта команды (Kai → Некит → отделы → сотрудники) ---------- */
+/* ---------- Главная: карта команды (владелец → помощник → отделы → сотрудники) ---------- */
 .team-map{margin-top:14px;min-width:0}
 .team-map .fl{margin-bottom:0}
 .fl-ava.own{overflow:hidden}
@@ -1067,7 +1067,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .home-b.solo .cont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}
 .home-b.solo .cont > :not(.ci){grid-column:1/-1}
 @media (max-width:760px){.home-b.solo .cont{grid-template-columns:1fr}}
-/* The team tree: Kai and Некит on top, departments as columns, people under their department. */
+/* The team tree: owner and assistant on top, departments as columns, people under their department. */
 .fl-tree .tm-top{position:relative;z-index:2;display:flex;justify-content:center;gap:56px;margin:2px 0 46px}
 .fl-tree .tm-top .fl-n{width:min(280px,42%)}
 .fl-tree .tm-cols{position:relative;z-index:2;display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:22px;align-items:start}
@@ -1084,7 +1084,7 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .fl-tree .tm-col{gap:8px}
 }
 
-/* ---------- Некит on every screen ---------- */
+/* ---------- team chats on every screen ---------- */
 .nk-fab{position:fixed;right:22px;bottom:22px;z-index:40;display:flex;align-items:center;gap:8px;height:52px;padding:0 18px 0 8px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(140deg,rgba(201,138,30,.92),rgba(98,64,15,.92));color:#fff;font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(12px);transition:transform .25s var(--ease),box-shadow .25s}
 .nk-fab:hover,.nk-fab:focus-visible{transform:translateY(-2px);box-shadow:0 14px 36px rgba(0,0,0,.45)}
 .nk-ava{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:rgba(0,0,0,.18)}

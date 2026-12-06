@@ -1,8 +1,8 @@
 import { config } from './config.js';
-import { addLog, all, get, recoverInterrupted, kvGet } from './db.js';
-import { startWeb, route } from './web.js';
+import { addLog, all, get, recoverInterrupted, closeDb } from './db.js';
+import { startWeb, route, closeEventStreams } from './web.js';
 import { loadModules, registerRoutes, startModules } from './modules.js';
-import { startBot, stopBot, updateMenuButton } from './bot.js';
+import { startBot, stopBot, updateMenuButton, sendOwner } from './bot.js';
 import { startTelegramMcp, stopTelegramMcp } from './telegram-mcp.js';
 import { watchFeed } from './feed.js';
 import { handleFeedEvent, handleMail, handleGroupBatch, classify, recoverUncertainReplies } from './dispatcher.js';
@@ -12,25 +12,27 @@ import { startRecall } from './recall.js';
 import { startMemory } from './memory.js';
 import { startMemoryExtract } from './memory-extract.js';
 import { addExpense, listExpenses, financeSummary, rescanInbox, setBalance } from './finance.js';
-import { reloadTasks, createTask, resetInterruptedTasks } from './scheduler.js';
+import { reloadTasks, createTask, resetInterruptedTasks, stopTasks, ensureMemorySleepTask } from './scheduler.js';
 import { setMainframeHandlers } from './mcp.js';
-import { activeRuns, onRunFinished, startRun, startDeferred, structured, isMacProject, restoreQueuedRuns } from './agent.js';
+import { activeRuns, onRunFinished, startRun, startDeferred, structured, isMacProject, restoreQueuedRuns, stopAgent } from './agent.js';
 import { startBreakerProbe, onClaudeRecovered } from './limits.js';
 import { logFromRun } from './worklog.js';
-import { resumeOutbox } from './outbox.js';
-import { ensureMemorySleepTask } from './scheduler.js';
+import { resumeOutbox, stopOutbox } from './outbox.js';
+import { watchBridges, stopBridges } from './bridges.js';
+import { stopSemantic } from './semantic.js';
 import { startTunnel, stopTunnel } from './tunnel.js';
 
 // Self-restart for code changes: wait until no session is running, then exit;
 // launchd (KeepAlive) starts the new code. The run that asked finishes its answer first.
 // Several deploys in a row become one restart: wait until a minute passes without a new request
 // (each restart drops WhatsApp, Telegram and the pult's live streams; audit 6.12.2026: 43 in 3 days).
+let shuttingDown = false;
 let restartRequested = false;
 let restartAskedAt = 0;
 const RESTART_QUIET_MS = 60000;
 let restartTimer = null;
 const restartIfIdle = () => {
-  if (!restartRequested) return;
+  if (shuttingDown || !restartRequested) return;
   clearTimeout(restartTimer);
   const wait = Math.max(5000, restartAskedAt + RESTART_QUIET_MS - Date.now());
   restartTimer = setTimeout(() => {
@@ -45,8 +47,9 @@ setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => creat
 
 // Optional modules (modules/ and your own personal/): loaded before the web routes and the bot.
 await loadModules();
+let webServer;
 try {
-  await startWeb();
+  webServer = await startWeb();
 } catch (e) {
   console.error(e.code === 'EADDRINUSE'
     ? `Порт ${config.port} уже занят: мейнфрейм, похоже, уже запущен (автозапуск или другой терминал). Второй экземпляр не стартует.`
@@ -63,35 +66,39 @@ startBot();
 startDeferred();
 startBreakerProbe();
 onClaudeRecovered(() => {
-  import('./bot.js').then(({ sendOwner }) => sendOwner('✅ Подписка Claude снова работает: фоновые задачи продолжаются.').catch(() => {}));
+  if (shuttingDown) return;
+  sendOwner('✅ Подписка Claude снова работает: фоновые задачи продолжаются.').catch(() => {});
   // Messages that could not be sorted while Claude was down.
   for (const { id } of all("SELECT id FROM inbox WHERE status = 'new' AND created_at > ?", Date.now() - 86400000)) classify(id).catch(() => {});
 });
 // The register of finished work: a cheap summary of runs that clearly produced something (src/worklog.js).
-onRunFinished((r, project) => { logFromRun(r, project, structured).catch((e) => addLog('error', `Реестр работ: ${e.message.slice(0, 160)}`)); });
+onRunFinished((r, project) => {
+  if (!shuttingDown) return logFromRun(r, project, structured).catch((e) => addLog('error', `Реестр работ: ${e.message.slice(0, 160)}`));
+});
 // The computer's bridges: checked every minute, restarted when down, one message after a long outage.
-import('./bridges.js').then(({ watchBridges }) => import('./bot.js').then(({ sendOwner }) => watchBridges({
+watchBridges({
   notify: (t) => sendOwner(t, { disable_notification: false }).catch(() => {}),
   busyMac: () => activeRuns().some((id) => { const x = get('SELECT p.cwd FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', id); return x && isMacProject(x.cwd); }),
-})));
+});
 startTunnel(() => updateMenuButton());
-import('./modes.js').then(({ watchBridge }) => watchBridge());
-import('./macwatch.js').then(({ watchMacTunnel }) => { if (process.env.MAC_RUNNER) watchMacTunnel(); });
+import('./modes.js').then(({ watchBridge }) => { if (!shuttingDown) watchBridge(); });
+import('./macwatch.js').then(({ watchMacTunnel }) => { if (!shuttingDown && process.env.MAC_RUNNER) watchMacTunnel(); });
 
+let stopFeed, stopRecall;
 if (config.tg.enabled) {
   startTelegramMcp();
-  watchFeed(async (event) => {
+  stopFeed = watchFeed(async (event) => {
     if (!event?.chat_id) return;
     await handleFeedEvent(event);
   });
-  startRecall();
+  stopRecall = startRecall();
   startMemory();
   startMemoryExtract();
   watchGroups(async (batch) => { await handleGroupBatch(batch); });
 }
 
 watchMail(async (m) => { await handleMail(m); });
-import('./alerts.js').then(({ startAlerts }) => import('./bot.js').then(({ sendOwner }) => startAlerts((t) => sendOwner(t, { disable_notification: false }))));
+import('./alerts.js').then(({ startAlerts }) => { if (!shuttingDown) startAlerts((t) => sendOwner(t, { disable_notification: false })); });
 startModules();
 // Mark uncertain work before rearming approved sends or restoring never-started work.
 resumeOutbox();
@@ -108,14 +115,43 @@ for (const { id } of all("SELECT id FROM inbox WHERE status = 'new' AND created_
   classify(id).catch((e) => addLog('error', `Повторный разбор ${id}: ${e.message}`));
 }
 
+const SHUTDOWN_MS = 8000;
 const shutdown = async (signal) => {
-  addLog('system', `Остановлен сигналом ${signal}`);
-  stopTunnel();
-  stopTelegramMcp();
-  stopMail();
-  stopGroups();
-  await stopBot();
-  process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  clearTimeout(restartTimer);
+  const stop = async (name, fn) => {
+    try { await fn?.(); } catch (e) { console.error(`Остановка (${name}): ${e?.message || e}`); }
+  };
+  await stop('log', () => addLog('system', `Останавливается по сигналу ${signal}`));
+  // Refuse new work first, and close long-lived SSE without cutting normal API responses.
+  const webDone = new Promise((resolve) => webServer.close(resolve));
+  const limit = setTimeout(() => {
+    webServer.closeAllConnections();
+    finish();
+  }, SHUTDOWN_MS);
+  const finish = () => {
+    clearTimeout(limit);
+    // Keep the provider transports up until approved in-flight sends have drained or
+    // the deadline expires; a still-sending row is intentionally recovered as uncertain.
+    for (const fn of [stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
+      try { fn(); } catch (e) { console.error('Остановка:', e?.message || e); }
+    }
+    process.exit(0);
+  };
+  await Promise.all([
+    stop('web streams', () => {
+      closeEventStreams();
+      // A stream that just ended may turn into an idle keep-alive socket on the next turn.
+      setImmediate(() => webServer.closeIdleConnections());
+    }),
+    stop('bridges', stopBridges), stop('schedules', stopTasks), stop('feed', stopFeed),
+    stop('recall', stopRecall), stop('groups', stopGroups),
+    stop('runs', stopAgent), stop('outbox', stopOutbox), stop('semantic', stopSemantic),
+    stop('bot', () => config.channel === 'max' ? import('./max.js').then(({ stopMax }) => stopMax()) : stopBot()),
+    webDone,
+  ]);
+  finish();
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

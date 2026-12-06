@@ -5,6 +5,7 @@
 //              logins, control of the computer, apps, voice). MF_MODE in .env, guessed when not set.
 // The bridge: the dashboard or the wizard gives a one-line command with a one-time code; the
 // computer sends its SSH key, the server lets that key open only the bridge ports, nothing else.
+import { writeEnv } from './env.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
@@ -52,7 +53,7 @@ export const MODES = {
 };
 
 export function saveMode(mode) {
-  if (!MODES[mode]) throw new Error('Нет такого режима');
+  if (!Object.hasOwn(MODES, mode)) throw new Error('Нет такого режима');
   writeEnv({ MF_MODE: mode });
   return modeState();
 }
@@ -193,16 +194,4 @@ export function modeState() {
     serverBrowser: Boolean(serverBrowserMcp()),
     claudeCli: claudeVersion(),
   };
-}
-
-const ENV_FILE = path.join(ROOT, '.env');
-function writeEnv(pairs) {
-  let text = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const line = `${k}=${String(v).replace(/[\r\n]/g, '')}`;
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, line) : `${text.replace(/\n*$/, '\n')}${line}\n`;
-    process.env[k] = String(v);
-  }
-  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 });
 }

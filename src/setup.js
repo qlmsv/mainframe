@@ -2,29 +2,19 @@
 // It is on only while SETUP_CODE is set in .env (the secret phrase the owner wrote into the server's
 // start script) and the setup is not finished. After «Готово» it switches itself off for good.
 // Steps: who you are and the time zone, the model (Claude login or a provider key), the Telegram bot.
+import { writeEnv } from './env.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { ROOT, config } from './config.js';
+import { ROOT, config, assertOwnerTimezone } from './config.js';
+import { registerSecretLiterals } from './secrets.js';
 import { kvGet, kvSet, addLog } from './db.js';
 import { modelState, saveModelSettings, testModel } from './models.js';
 import { currentMode, MODES } from './modes.js';
 
-const ENV_FILE = path.join(ROOT, '.env');
 const code = () => String(process.env.SETUP_CODE || '').trim();
 export const setupOpen = () => Boolean(code()) && !kvGet('setup_done', false);
-
-function writeEnv(pairs) {
-  let text = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const line = `${k}=${String(v).replace(/[\r\n]/g, '')}`;
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, line) : `${text.replace(/\n*$/, '\n')}${line}\n`;
-    process.env[k] = String(v);
-  }
-  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 });
-}
 
 // ---------- access: the phrase from the start script, a few tries, then a session cookie ----------
 const sessions = new Set();
@@ -43,6 +33,7 @@ export function setupLogin(ip, phrase) {
   if (!safeEq(norm(phrase), norm(code()))) throw new Error('Не то слово. Это фраза, которую ты вписал в SETUP_CODE при создании сервера');
   const s = crypto.randomBytes(24).toString('hex');
   sessions.add(s);
+  registerSecretLiterals(s);
   addLog('system', 'Мастер настройки: вход');
   return s;
 }
@@ -76,12 +67,14 @@ export function saveProfile({ name, tz, russia }) {
   const pairs = {};
   if (name) pairs.OWNER_NAME = String(name).trim().slice(0, 60);
   if (tz) {
-    try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw new Error('Не знаю такой часовой пояс'); }
+    assertOwnerTimezone(tz);
     pairs.OWNER_TZ = tz;
   }
   if (russia !== undefined) { pairs.OWNER_COUNTRY = russia ? 'RU' : ''; if (russia) pairs.CURRENCY = 'RUB'; }
   writeEnv(pairs);
   if (pairs.OWNER_NAME) config.owner.name = pairs.OWNER_NAME;
+  if (pairs.OWNER_TZ) process.env.TZ = config.timezone = pairs.OWNER_TZ;
+  if (pairs.CURRENCY) config.currency = pairs.CURRENCY;
   return setupState();
 }
 
@@ -112,21 +105,29 @@ const claudeBin = () => {
   const official = path.join(process.env.HOME || '', '.local', 'bin', 'claude');
   if (fs.existsSync(official)) return official;
   const dir = path.join(ROOT, 'node_modules', '@anthropic-ai');
-  const sub = fs.existsSync(dir) ? fs.readdirSync(dir).find((d) => /^claude-agent-sdk-linux-/.test(d) && !/musl/.test(d)) : null;
-  return sub ? path.join(dir, sub, 'claude') : 'claude';
+  const prefix = `claude-agent-sdk-${process.platform}-${process.arch}`;
+  const bin = path.join(dir, prefix, 'claude');
+  return fs.existsSync(bin) ? bin : 'claude';
 };
+
+// util-linux script -c takes a shell command; BSD script accepts executable+argv.
+const quoteShellArg = (s) => "'" + s.replaceAll("'", "'\"'\"'") + "'";
 
 export function claudeStart() {
   if (login) { try { login.child.kill(); } catch { /* gone */ } }
   // `script` gives the CLI a terminal, it will not draw its screen into a plain pipe.
   if (process.platform === 'win32') throw new Error('На Windows: открой PowerShell, выполни claude setup-token и вставь токен в поле ниже');
   const env = { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '' };
+  const bin = claudeBin();
   const child = process.platform === 'darwin'
-    ? spawn('script', ['-q', '/dev/null', claudeBin(), 'setup-token'], { env })
-    : spawn('script', ['-qfc', `${claudeBin()} setup-token`, '/dev/null'], { env });
+    ? spawn('script', ['-q', '/dev/null', bin, 'setup-token'], { env })
+    : spawn('script', ['-qfc', `exec ${quoteShellArg(bin)} setup-token`, '/dev/null'], { env });
   login = { child, out: '' };
   child.stdout.on('data', (d) => { if (login?.child === child) login.out += d.toString(); });
-  child.on('exit', () => { if (login?.child === child) login.done = true; });
+  const done = () => { if (login?.child === child) login.done = true; };
+  child.on('close', done);
+  child.on('error', done);
+  child.stdin.on('error', done);
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
     const timer = setInterval(() => {
@@ -142,20 +143,26 @@ export function claudeCode({ code: c }) {
   if (!login || login.done) throw new Error('Сначала нажми «Войти в Claude»');
   const text = String(c || '').trim();
   if (text.length < 10) throw new Error('Вставь код целиком');
-  login.child.stdin.write(`${text}\r`);
+  registerSecretLiterals(text);
+  const attempt = login;
+  attempt.child.stdin.write(`${text}\r`, (e) => { if (e) attempt.done = true; });
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
     const timer = setInterval(() => {
-      const flat = strip(login.out).replace(/[\s│|]+/g, '');
+      const flat = strip(attempt.out).replace(/[\s│|]+/g, '');
       const m = /sk-ant-oat01-[A-Za-z0-9_-]{60,}/.exec(flat);
       if (m) {
         clearInterval(timer);
-        writeEnv({ CLAUDE_CODE_OAUTH_TOKEN: m[0], MODEL_PROVIDER: 'claude' });
-        try { login.child.kill(); } catch { /* done */ }
-        login = null;
-        addLog('system', 'Мастер настройки: вход в Claude выполнен');
-        resolve(setupState());
-      } else if (Date.now() - t0 > 30000 || login.done) {
+        try {
+          writeEnv({ CLAUDE_CODE_OAUTH_TOKEN: m[0], MODEL_PROVIDER: 'claude' });
+          addLog('system', 'Мастер настройки: вход в Claude выполнен');
+          resolve(setupState());
+        } catch (e) { reject(e); }
+        finally {
+          try { attempt.child.kill(); } catch { /* done */ }
+          if (login === attempt) login = null;
+        }
+      } else if (Date.now() - t0 > 30000 || attempt.done || login !== attempt) {
         clearInterval(timer);
         reject(new Error('Claude не принял код. Нажми «Войти в Claude» ещё раз и вставь новый код'));
       }

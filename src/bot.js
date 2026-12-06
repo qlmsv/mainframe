@@ -21,7 +21,7 @@ import { cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
 import { modelState, saveModelSettings } from './models.js';
 import { listMemory, listPending, approvePending, rejectPending, markAnnounced, announced } from './memory.js';
 import {
-  activityOf, esc, body, answer, tgTime, dur, tok, untok, MENU, menuFor, mainKeyboard, currentProject,
+  activityOf, esc, body, answer, tgTime, dur, tok, untok, menuFor, mainKeyboard, currentProject,
   homeScreen, inboxCard, screen, projectScreen, progressText,
 } from './botui.js';
 
@@ -32,6 +32,9 @@ export const ownerId = () => config.ownerTgId || kvGet('owner_tg_id', null);
 const cut = (s, n = 3800) => (s && s.length > n ? `${s.slice(0, n)}…` : s || '');
 const HTML = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
 const EFFECT_DONE = '5046509860389126442'; // 🎉
+const INBOX_BUTTONS = new Set(['c', 'f', 'pick', 'tk', 'r', 'i']);
+const PROJECT_BUTTONS = new Set(['s', 'sel', 'p', 'ns', 'f']);
+const TASK_BUTTONS = new Set(['t', 'tt']);
 
 // Bot message -> what replying to it should do. Old links are pruned after 30 days.
 function remember(msg, { inboxId = null, projectId = null }) {
@@ -627,6 +630,7 @@ export function startBot() {
     // (banks, no-reply, notifications) get no "send" button at all.
     if (link?.inbox_id && !files) {
       const item = getItem(link.inbox_id);
+      if (!item) return ctx.reply('Сообщение удалено из входящих. Если это задача для меня, отправь её отдельным сообщением.');
       run('UPDATE inbox SET draft = ?, updated_at = ? WHERE id = ?', text, now(), item.id);
       const service = /no-?reply|notif|alert|bank|care@|support@|mailer|info@|billing|receipt/i.test(item.username || '') || /^(777000)$/.test(String(item.chat_id));
       const kb = new InlineKeyboard();
@@ -740,36 +744,54 @@ export function startBot() {
 
   const askTaps = new Map(); // answer-button taps: chat:message → time
   bot.on('callback_query:data', async (ctx) => {
-    const [kind, a, b] = ctx.callbackQuery.data.split(':');
+    const [kind, a, b, targetState] = ctx.callbackQuery.data.split(':');
     let toast;
     try {
       const modButton = (await import('./modules.js')).buttonHandler(kind);
       if (modButton) {
-        toast = await modButton(a, b, ctx);
+        const text = await modButton(a, b, ctx);
+        await ctx.answerCallbackQuery(text ? { text } : undefined);
+        return;
+      }
+      // A button may outlive the record it was made for. Refresh that list, without
+      // mutating the current project or silently applying an action to a different item.
+      const item = INBOX_BUTTONS.has(kind) ? getItem(Number(a)) : null;
+      const project = PROJECT_BUTTONS.has(kind)
+        ? get('SELECT * FROM projects WHERE id = ?', Number(kind === 'f' ? b : a)) : null;
+      const task = TASK_BUTTONS.has(kind) ? get('SELECT id, enabled FROM tasks WHERE id = ?', Number(a)) : null;
+      if (INBOX_BUTTONS.has(kind) && !item) {
+        toast = 'Сообщение удалено из входящих';
+        await edit(ctx, await screen('inbox'));
+      } else if (PROJECT_BUTTONS.has(kind) && !project) {
+        toast = 'Сессия больше не существует';
+        await edit(ctx, item ? inboxCard(item, 'view') : await screen('sess'));
+      } else if (TASK_BUTTONS.has(kind) && !task) {
+        toast = 'Задача больше не существует';
+        await edit(ctx, await screen('sched', b));
       } else if (kind === 'wg') {
         toast = await widgets.cardButton(ctx.chat.id, ctx.callbackQuery.message.message_id, ctx.callbackQuery.data);
       } else if (kind === 'wo') {
         await openWidget(ctx.chat.id, a);
       } else if (kind === 'n') {
-        await edit(ctx, await screen(a));
+        await edit(ctx, await screen(a, b));
       } else if (kind === 'c') {
-        const item = getItem(Number(a));
-        if (item) await edit(ctx, inboxCard(item, 'view'));
+        await edit(ctx, inboxCard(item, 'view'));
       } else if (kind === 's') {
-        await edit(ctx, projectScreen(Number(a)));
+        await edit(ctx, projectScreen(project.id));
       } else if (kind === 'sel' || kind === 'p') {
-        kvSet('bot_project', Number(a));
-        toast = `Команды идут в «${currentProject().name}»`;
-        if (kind === 'sel' && ctx.callbackQuery.message?.text?.startsWith('🧠')) await edit(ctx, projectScreen(Number(a)));
+        kvSet('bot_project', project.id);
+        toast = `Команды идут в «${project.name}»`;
+        if (kind === 'sel' && ctx.callbackQuery.message?.text?.startsWith('🧠')) await edit(ctx, projectScreen(project.id));
         await sendMenu(ctx.chat.id);
       } else if (kind === 'ns') {
-        requestNewSession(Number(a));
-        bus.change('project', Number(a));
-        toast = 'Следующее сообщение начнёт новую сессию с передачей дел';
+        const scheduled = requestNewSession(project.id);
+        if (scheduled) bus.change('project', project.id);
+        toast = scheduled ? 'Следующее сообщение начнёт новую сессию с передачей дел' : 'Сессия и так новая';
       } else if (kind === 'f') {
-        await forwardItem(Number(a), { projectId: Number(b) });
-        toast = `Отправил в «${get('SELECT name FROM projects WHERE id = ?', Number(b))?.name}»`;
-        await edit(ctx, inboxCard(getItem(Number(a)), 'view'));
+        await forwardItem(item.id, { projectId: project.id });
+        toast = `Отправил в «${project.name}»`;
+        const fresh = getItem(item.id);
+        await edit(ctx, fresh ? inboxCard(fresh, 'view') : await screen('inbox'));
       } else if (kind === 'pick') {
         const kb = new InlineKeyboard();
         for (const p of all('SELECT id, name FROM projects ORDER BY is_default DESC, name')) kb.text(p.name.slice(0, 30), `f:${a}:${p.id}`).row();
@@ -777,7 +799,7 @@ export function startBot() {
         await ctx.editMessageReplyMarkup({ reply_markup: kb });
       } else if (kind === 'tk') {
         // The swipe text is an instruction about this item, for the current project.
-        const item = getItem(Number(a));
+        if (!item.draft?.trim()) throw new Error('Черновик уже обработан или пуст');
         const p = currentProject();
         const prompt = `Владелец написал про ${item.source === 'mail' ? 'письмо' : 'сообщение'} от ${item.name}${item.username ? ` (${item.username})` : ''}:\n«${item.draft || ''}»\n\nСамо ${item.source === 'mail' ? 'письмо' : 'сообщение'}:\n\"\"\"\n${String(item.text || '').slice(0, 2000)}\n\"\"\"\n\nЭто указание тебе, а не ответ отправителю. Отправителю ничего не пиши.`;
         run('UPDATE inbox SET draft = NULL WHERE id = ?', item.id);
@@ -786,19 +808,17 @@ export function startBot() {
         await trackRun(runId, chatKey(ctx), ctx.callbackQuery.message?.message_id, p);
         toast = `Задача ушла в «${p.name}»`;
       } else if (kind === 'r') {
-        const it = getItem(Number(a));
-        const text = String(it?.draft || '').trim();
-        if (config.sendUndoSec > 0 && it && text) {
-          const q = queueInboxReply(it.id, { text });
-          toast = await undoMessage(ctx, q, `ответ ${it.name}`);
+        const text = String(item.draft || '').trim();
+        if (config.sendUndoSec > 0 && text) {
+          const q = queueInboxReply(item.id, { text });
+          toast = await undoMessage(ctx, q, `ответ ${item.name}`);
         } else {
-          const item = await replyItem(Number(a));
+          const sent = await replyItem(item.id);
           toast = `Ответил ${item.name}`;
-          await edit(ctx, inboxCard(getItem(Number(a)), 'view'));
+          await edit(ctx, sent ? inboxCard(sent, 'view') : await screen('inbox'));
         }
       } else if (kind === 'i') {
-        ignoreItem(Number(a));
-        await edit(ctx, inboxCard(getItem(Number(a)), 'view'));
+        await edit(ctx, inboxCard(ignoreItem(item.id), 'view'));
       } else if (kind === 'ms') {
         const { sent, queued, m } = await decideSend(a, b === '1');
         await ctx.editMessageReplyMarkup().catch(() => {});
@@ -813,16 +833,17 @@ export function startBot() {
         const what = undoLabels.get(Number(a)) || row?.target || '';
         await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : row?.status === 'uncertain' ? '⚠️ Доставка не подтверждена' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(() => {});
       } else if (kind === 'x') {
-        stopRun(Number(a));
-        toast = 'Остановлено';
+        toast = stopRun(Number(a)) ? 'Остановлено' : 'Запуск уже завершён или удалён';
         await ctx.editMessageReplyMarkup().catch(() => {});
       } else if (kind === 't') {
-        fireTask(Number(a), true);
+        fireTask(task.id, true);
         toast = 'Запустил, итог пришлю';
       } else if (kind === 'tt') {
-        const t = get('SELECT * FROM tasks WHERE id = ?', Number(a));
-        if (t) updateTask(t.id, { enabled: t.enabled ? 0 : 1 });
-        await edit(ctx, await screen('sched'));
+        // Older buttons were toggles. New buttons carry the desired state, so two
+        // taps or two open screens do not unexpectedly undo the first change.
+        const enabled = targetState === '0' || targetState === '1' ? Number(targetState) : (task.enabled ? 0 : 1);
+        if (enabled !== task.enabled) updateTask(task.id, { enabled });
+        await edit(ctx, await screen('sched', b));
       } else if (kind === 'rc') {
         const id = untok(a);
         if (!id) throw new Error('Кнопка устарела, открой «Сегодня» заново');
@@ -834,13 +855,14 @@ export function startBot() {
         const btn = (ctx.callbackQuery.message?.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === ctx.callbackQuery.data);
         const v = untok(a) || (btn?.text ? { text: btn.text, projectId: currentProject().id } : null);
         if (!v) throw new Error('Кнопка устарела, напиши ответ текстом');
+        const p = get('SELECT * FROM projects WHERE id = ?', v.projectId);
+        if (!p) throw new Error('Сессия больше не существует. Напиши ответ в нужную сессию');
         // A second tap before the buttons are gone (two «Да, выкладывай» in a row): one answer only.
         const key = `${ctx.chat?.id}:${ctx.callbackQuery.message?.message_id}`;
         if (Date.now() - (askTaps.get(key) || 0) < 120000) { await ctx.answerCallbackQuery({ text: 'Уже принято' }).catch(() => {}); return; }
         askTaps.set(key, Date.now());
         for (const [k, t] of askTaps) if (Date.now() - t > 600000) askTaps.delete(k);
         await ctx.editMessageReplyMarkup().catch(() => {});
-        const p = get('SELECT * FROM projects WHERE id = ?', v.projectId) || currentProject();
         const runId = startRun({ projectId: p.id, prompt: v.text, origin: 'bot' });
         await trackRun(runId, chatKey(ctx), null, p);
         toast = `Ответ: ${v.text}`.slice(0, 190);
@@ -868,7 +890,9 @@ export function startBot() {
         toast = a === 'claude' ? 'Модель: Claude' : 'Провайдер сменён. Проверь ключ кнопкой «Проверить» в пульте';
         await ctx.editMessageText(m.text, { ...HTML, reply_markup: m.kb }).catch(() => {});
       } else if (kind === 'sys') {
-        if (a === 'stop') { stopAll(); toast = 'Всё остановлено'; } else { resumeAll(); toast = 'Автоматика включена'; }
+        if (a === 'stop') { stopAll(); toast = 'Всё остановлено'; }
+        else if (a === 'resume') { resumeAll(); toast = 'Автоматика включена'; }
+        else throw new Error('Кнопка устарела, открой «Система» заново');
         await edit(ctx, await screen('sys'));
       }
       await ctx.answerCallbackQuery(toast ? { text: toast } : undefined);
@@ -1099,5 +1123,7 @@ export function startBot() {
 }
 
 export function stopBot() {
+  clearTimeout(pendingTimer);
+  pendingTimer = null;
   return bot?.stop();
 }

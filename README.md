@@ -98,13 +98,17 @@ bash <(curl -fsSL https://github.com/qlmsv/mainframe/raw/main/scripts/install-ma
 |---|---|
 | Статус | `systemctl status mainframe` |
 | Перезапуск | `sudo systemctl restart mainframe` |
-| Журнал | `tail -f ~/mainframe/data/logs/mainframe.log` |
+| Журнал (новые установки Linux) | `journalctl -u mainframe -f` |
 | Проверка обновления | `bash ~/mainframe/scripts/update.sh --check` (по умолчанию) |
 | Установка проверенного обновления (systemd) | `bash ~/mainframe/scripts/update.sh --apply` |
 | Обновить внешние инструменты отдельно | `bash ~/mainframe/scripts/server-tools.sh` |
 | Новый вход в Claude | `claude auth login` |
 
+Локальная проверка: `npm ci`, затем `npm run check` (линтер и тесты).
+
 Проверка ставит зависимости в отдельный каталог, запускает тесты локально и открывает проверочный пульт на свободном порту. Личные модули, данные и настройки не участвуют. Для установки нужна чистая ветка `main` без активных задач и стандартная служба systemd. При неудачном запуске скрипт возвращает код и зависимости, но не откатывает данные: перед релизом с миграцией убедись, что старая версия понимает новую схему. Для нестандартной установки используй `--check` и свой порядок переключения.
+
+Личные пресеты интерфейса можно положить в `personal/dashboard.json`; веб-пульт получает их только после входа. Не помещай личные пресеты в `personal/public`: этот каталог предназначен для публичных страниц.
 
 ## Состав
 
@@ -116,7 +120,7 @@ bash <(curl -fsSL https://github.com/qlmsv/mainframe/raw/main/scripts/install-ma
 | `src/bot.js`, `src/botui.js` | бот управления |
 | `src/web.js`, `public/` | API и веб-пульт |
 | `src/memory.js`, `src/recall.js` | память и поиск по истории |
-| `src/content.js`, `src/social.js`, `src/linkedin.js` | соцсети |
+| `src/mkt.js`, модули в `personal/` | маркетинг, контент и подключаемые соцсети |
 | `src/finance.js`, `src/finance-parse.js` | финансы |
 | `src/mail.js`, `src/apple.js` | почта и приложения Apple через Mac |
 | `src/telegram-mcp.js`, `src/groups.js`, `src/feed.js` | Telegram-аккаунт |

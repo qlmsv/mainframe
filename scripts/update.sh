@@ -16,6 +16,8 @@ say() { printf '\n▸ %s\n' "$*"; }
 
 DIR="$(cd "${MAINFRAME_DIR:-$(dirname "$0")/..}" && pwd -P)"
 SERVICE="${MAINFRAME_SERVICE:-mainframe}"
+SOURCE="${MAINFRAME_UPDATE_SOURCE:-origin}"
+[[ "$SOURCE" != -* ]] || { echo "Неверный источник обновления" >&2; exit 2; }
 cd "$DIR"
 git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || die 'Обновление работает только из клона Git'
 [ "$(git rev-parse --show-toplevel)" = "$DIR" ] || die 'Укажи корень установки Mainframe'
@@ -106,9 +108,9 @@ fi
 say 'Получаю актуальный main'
 # Fetch without sharing FETCH_HEAD with another release check or git pull.
 # ls-remote can only return the one exact branch requested below.
-target="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+target="$(git ls-remote --exit-code "$SOURCE" refs/heads/main | cut -f1)"
 [[ "$target" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || die 'Не удалось определить коммит main'
-git -c fetch.writeCommitGraph=false fetch --no-write-fetch-head --no-tags --no-auto-maintenance origin "$target"
+git -c fetch.writeCommitGraph=false fetch --no-write-fetch-head --no-tags --no-auto-maintenance "$SOURCE" "$target"
 git cat-file -e "$target^{commit}" || die 'Не удалось получить коммит main'
 git merge-base --is-ancestor "$old" "$target" || die 'main разошёлся с сервером: автоматическое применение остановлено'
 [ -z "$(git ls-tree --name-only "$target" -- .env .release-scratch data mcp.json node_modules personal vendor)" ] ||
@@ -122,7 +124,7 @@ git archive "$target" | tar -xf - -C "$stage"
   mkdir -p .release-scratch/{home,data}
   scratch="$(pwd -P)/.release-scratch"
   env -i PATH="$PATH" HOME="$scratch/home" "$npm_bin" ci --no-audit --no-fund
-  env -i PATH="$PATH" HOME="$scratch/home" "$npm_bin" test
+  env -i PATH="$PATH" HOME="$scratch/home" "$npm_bin" run check
   env -i PATH="$PATH" HOME="$scratch/home" DATA_DIR="$scratch/data" "$node_bin" scripts/release-smoke.mjs
 )
 [ "$apply" = 1 ] || { say 'Проверки прошли; рабочий сервис не трогал'; exit 0; }

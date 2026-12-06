@@ -1,20 +1,12 @@
 // Отдел маркетинга (Kai 6.12.2026): Глеб утром ставит задачи, сотрудники двигают их по колонкам и пишут
 // отчёты (утро, день, вечер), Глеб приносит Каю решения с вариантами. Пульт показывает на странице отдела
 // цель, план, канбан задач и живой отчёт. Задачи владельца («Дела») удалены 5.12, это отдельная доска отдела.
-import { db, all, get, run, now } from './db.js';
+import { all, get, run, now } from './db.js';
 import { bus } from './bus.js';
 
 export const DEPTS = { head: 'Руководитель маркетинга', product: 'Продуктовый маркетинг', growth: 'Привлечение', content: 'Контент и бренд', crm: 'CRM-маркетинг', analytics: 'Аналитика' };
 export const COLS = ['сделать', 'в работе', 'ждёт Кая', 'готово'];
 export const KINDS = ['утро', 'день', 'вечер', 'отчёт', 'решение'];
-
-db.exec(`CREATE TABLE IF NOT EXISTS mkt_tasks (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT NOT NULL, owner TEXT DEFAULT '', title TEXT NOT NULL, note TEXT DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'сделать', created_by TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS mkt_reports (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, dept TEXT NOT NULL, author TEXT DEFAULT '', kind TEXT NOT NULL DEFAULT 'отчёт',
-  text TEXT NOT NULL, run_id INTEGER, at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_mkt_reports_at ON mkt_reports(at);`);
 
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const deptOf = (d) => { if (DEPTS[d]) return d; throw new Error(`Нет такого отдела: ${d}. Есть: ${Object.keys(DEPTS).join(', ')}`); };
@@ -72,25 +64,6 @@ export const NETWORKS = ['threads', 'linkedin', 'telegram', 'blog', 'instagram',
 export const POST_ST = ['черновик', 'ждёт Кая', 'вышел', 'отказ'];
 export const VIDEO_ST = ['новая', 'снять', 'снято', 'отказ'];
 export const STYLE_KINDS = ['текст', 'статья', 'карусель', 'видео'];
-
-db.exec(`CREATE TABLE IF NOT EXISTS mkt_top (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, source TEXT NOT NULL, url TEXT DEFAULT '', title TEXT NOT NULL,
-  views INTEGER DEFAULT 0, forwards INTEGER DEFAULT 0, reactions INTEGER DEFAULT 0, why TEXT DEFAULT '', at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_mkt_top_day ON mkt_top(day);
-CREATE TABLE IF NOT EXISTS mkt_styles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL, how TEXT DEFAULT '', author TEXT DEFAULT '', at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS mkt_posts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, network TEXT NOT NULL, style_id INTEGER, topic TEXT DEFAULT '', text TEXT NOT NULL,
-  top_id INTEGER, author TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'черновик', url TEXT DEFAULT '',
-  views INTEGER, reactions INTEGER, leads INTEGER, at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS idx_mkt_posts_day ON mkt_posts(day);
-CREATE TABLE IF NOT EXISTS mkt_video (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, hook TEXT DEFAULT '', points TEXT DEFAULT '', cta TEXT DEFAULT '',
-  top_id INTEGER, author TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'новая', at INTEGER NOT NULL, updated_at INTEGER NOT NULL);`);
-// Видео (6.12.2026, из конвейера 503da49): как снимать и черновик сценария 30–60 секунд по таймкодам.
-for (const col of ['format', 'script']) {
-  if (!all('PRAGMA table_info(mkt_video)').some((c) => c.name === col)) db.exec(`ALTER TABLE mkt_video ADD COLUMN ${col} TEXT DEFAULT ''`);
-}
 
 const pad = (n) => String(n).padStart(2, '0');
 // День по часовому поясу владельца (процесс живёт в OWNER_TZ).

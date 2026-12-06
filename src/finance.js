@@ -4,30 +4,6 @@ import { all, get, run, now } from './db.js';
 import { config } from './config.js';
 import { bus } from './bus.js';
 
-run(`CREATE TABLE IF NOT EXISTS expenses (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  at INTEGER NOT NULL,
-  amount REAL NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'RUB',
-  merchant TEXT,
-  category TEXT,
-  note TEXT,
-  source TEXT,
-  external_id TEXT UNIQUE,
-  created_at INTEGER NOT NULL
-)`);
-
-// Older databases: direction (out = расход, in = поступление). Category «обмен» (P2P, конвертация
-// между своими счетами) is neither spending nor income: it stays in the list but not in the totals.
-try { run("ALTER TABLE expenses ADD COLUMN direction TEXT DEFAULT 'out'"); } catch { /* already there */ }
-
-run(`CREATE TABLE IF NOT EXISTS balances (
-  account TEXT PRIMARY KEY,
-  amount REAL NOT NULL,
-  currency TEXT NOT NULL,
-  note TEXT,
-  at INTEGER NOT NULL
-)`);
 export function setBalance({ account, amount, currency, note = '' }) {
   run('INSERT INTO balances (account, amount, currency, note, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(account) DO UPDATE SET amount = excluded.amount, currency = excluded.currency, note = excluded.note, at = excluded.at', account, Number(amount), String(currency).toUpperCase(), note, now());
   bus.change('finance');

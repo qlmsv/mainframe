@@ -39,6 +39,13 @@ function recordSendFailure(id, e) {
 }
 
 const executors = {}; // kind -> async (payload) => result
+const activeSends = new Set();
+let stopping = false;
+function trackSend(promise) {
+  activeSends.add(promise);
+  void promise.then(() => activeSends.delete(promise), () => activeSends.delete(promise));
+  return promise;
+}
 export const registerSender = (kind, fn) => { executors[kind] = fn; };
 
 export const sendKey = (channel, target, text, runId = null) => crypto.createHash('sha256')
@@ -53,6 +60,7 @@ export function previousSend(key) {
 
 // Unconfirmed delivery is never silently turned into retryable failure.
 export async function sendOnce({ kind, channel, target, text, runId = null, payload = {} }, fn) {
+  if (stopping) throw new SendNotAttempted('Мейнфрейм останавливается');
   const key = sendKey(channel, target, text, runId);
   const prev = previousSend(key);
   if (prev?.status === 'uncertain') throw new SendUncertain();
@@ -65,19 +73,22 @@ export async function sendOnce({ kind, channel, target, text, runId = null, payl
   if (prev) throw new SendNotAttempted('Уже в очереди или отправляется');
   const id = Number(run('INSERT INTO outbox (key, kind, channel, target, payload, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     key, kind, channel, String(target || ''), JSON.stringify(payload), 'sending', now()).lastInsertRowid);
-  try {
-    const result = await fn();
-    run("UPDATE outbox SET status = 'sent', result = ?, done_at = ? WHERE id = ?", JSON.stringify(result ?? {}), now(), id);
-    bus.change('outbox', id);
-    return result;
-  } catch (e) {
-    throw recordSendFailure(id, e);
-  }
+  return trackSend((async () => {
+    try {
+      const result = await fn();
+      run("UPDATE outbox SET status = 'sent', result = ?, done_at = ? WHERE id = ?", JSON.stringify(result ?? {}), now(), id);
+      bus.change('outbox', id);
+      return result;
+    } catch (e) {
+      throw recordSendFailure(id, e);
+    }
+  })());
 }
 
 // ---------- the undo window ----------
 const timers = new Map();
 export function queueSend({ kind, channel, target, text, runId = null, payload, delaySec = config.sendUndoSec }) {
+  if (stopping) throw new SendNotAttempted('Мейнфрейм останавливается');
   if (!executors[kind]) throw new SendNotAttempted(`Нет отправщика ${kind}`);
   const key = sendKey(channel, target, text, runId);
   const prev = previousSend(key);
@@ -99,10 +110,11 @@ export const onSendDone = (fn) => listeners.add(fn);
 
 function arm(id, dueAt) {
   clearTimeout(timers.get(id));
-  timers.set(id, setTimeout(() => fire(id).catch(() => {}), Math.max(0, dueAt - Date.now())));
+  timers.set(id, setTimeout(() => trackSend(fire(id)).catch(() => {}), Math.max(0, dueAt - Date.now())));
 }
 async function fire(id) {
   timers.delete(id);
+  if (stopping) return;
   // Claim the row: a cancel or a second process can't send it twice.
   if (!run("UPDATE outbox SET status = 'sending' WHERE id = ? AND status = 'pending'", id).changes) return;
   const row = get('SELECT * FROM outbox WHERE id = ?', id);
@@ -145,6 +157,7 @@ export function resolveUncertainSend(id, delivered) {
 
 // After restart: sends still in their undo window never reached a provider. Sends in flight may have.
 export function resumeOutbox() {
+  if (stopping) return;
   const cut = all(`UPDATE outbox SET status = 'uncertain', error = ?, done_at = ?
     WHERE status = 'sending' OR (status = 'failed' AND error = 'Прервано перезапуском: проверь, ушло ли')
     RETURNING id`, UNCERTAIN_SEND, now());
@@ -152,4 +165,12 @@ export function resumeOutbox() {
   for (const { id } of cut) sendChanged(id);
   for (const r of all("SELECT id, due_at FROM outbox WHERE status = 'pending'")) arm(r.id, r.due_at || Date.now());
   run("DELETE FROM outbox WHERE status NOT IN ('pending','sending','uncertain') AND created_at < ?", Date.now() - 30 * DAY);
+}
+
+// Stop admitting new sends; persist pending/sending rows for the normal recovery path.
+export async function stopOutbox() {
+  stopping = true;
+  for (const timer of timers.values()) clearTimeout(timer);
+  timers.clear();
+  await Promise.allSettled([...activeSends]);
 }

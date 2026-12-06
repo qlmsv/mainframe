@@ -51,6 +51,9 @@ test('incoming task has no external operations or ambient project session and on
   assert.equal(opts.resume, undefined);
   assert.equal(opts.permissionMode, 'dontAsk');
   const hook = opts.hooks.PreToolUse[0].hooks[0];
-  assert.deepEqual(await hook({ tool_name:'Read', tool_input:{ file_path:path.join(kb, 'help.md') } }), {});
+  const doc = fs.realpathSync(path.join(kb, 'help.md'));
+  assert.deepEqual(await hook({ tool_name:'Read', tool_input:{ file_path:doc } }), {});
+  const relativeRead = await hook({ tool_name:'Read', tool_input:{ file_path:'help.md' } });
+  assert.equal(relativeRead.hookSpecificOutput.updatedInput.file_path, doc);
   assert.equal((await hook({ tool_name:'Read', tool_input:{ file_path:path.join(kb, 'source.js') } })).hookSpecificOutput.permissionDecision, 'deny');
 });

@@ -1,5 +1,9 @@
+import { authorized, browserSession, cookies, isLocal, safeEq, sameOrigin } from './web-auth.js';
+import { fixedWindow, requestPeer } from './web-rate-limit.js';
+import { z } from 'zod';
+import { dashboardMetadata } from './dashboard-config.js';
 import { resolveUncertainSend } from './outbox.js';
-import { createSession, readSession, listSessions, revokeSession } from './web-sessions.js';
+import { createSession, listSessions, revokeSession } from './web-sessions.js';
 import { staticPublic, resolveStatic } from './webstatic.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +26,7 @@ import { tunnelState } from './tunnel.js';
 import { voiceState } from './voice.js';
 import { mailState } from './mail.js';
 import { financeSummary, addExpense, deleteExpense, rates } from './finance.js';
-import { clientModules, clientFile } from './modules.js';
+import { clientModules, clientFile, modules } from './modules.js';
 import { modelState, saveModelSettings, testModel } from './models.js';
 import * as memory from './memory.js';
 import { recallHybrid, recallOpen, recallStats } from './recall.js';
@@ -41,64 +45,6 @@ const PUBLIC = path.join(ROOT, 'public');
 // The owner's own public pages (kept out of git), served over public/ (src/webstatic.js).
 const PERSONAL_PUBLIC = path.join(ROOT, 'personal', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
-
-// ---------- auth ----------
-const safeEq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const browserSession = (req) => readSession(cookies(req).mf_token, config.dashboardToken);
-
-function cookies(req) {
-  return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter(([k]) => k));
-}
-
-function isLocal(req) {
-  const ip = req.socket.remoteAddress || '';
-  const proxied = req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers['cf-ray'];
-  return !proxied && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip);
-}
-
-// Telegram Mini App initData: HMAC-SHA256 with key HMAC("WebAppData", bot_token).
-function telegramUser(initData) {
-  if (!initData || !config.botToken) return null;
-  const params = new URLSearchParams(initData);
-  const hash = params.get('hash');
-  if (!hash) return null;
-  params.delete('hash');
-  const dataCheck = [...params].map(([k, v]) => `${k}=${v}`).sort().join('\n');
-  const key = crypto.createHmac('sha256', 'WebAppData').update(config.botToken).digest();
-  const calc = crypto.createHmac('sha256', key).update(dataCheck).digest('hex');
-  if (!safeEq(calc, hash)) return null;
-  if (now() / 1000 - Number(params.get('auth_date') || 0) > 86400) return null;
-  try {
-    return JSON.parse(params.get('user'));
-  } catch {
-    return null;
-  }
-}
-
-// Blocks DNS rebinding and cross-site requests from other pages open in the browser:
-// a foreign page cannot set custom headers without a CORS preflight, which we never allow.
-function sameOrigin(req) {
-  if (req.headers['x-mf-client'] !== '1') return false;
-  const origin = req.headers.origin;
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === req.headers.host;
-  } catch {
-    return false;
-  }
-}
-
-function authorized(req) {
-  if (!sameOrigin(req)) return null;
-  const host = (req.headers.host || '').split(':')[0];
-  if (isLocal(req) && ['127.0.0.1', 'localhost'].includes(host)) return 'local';
-  if (browserSession(req)) return 'session';
-  const token = req.headers['x-mf-token'];
-  if (token && safeEq(String(token), config.dashboardToken)) return 'token';
-  const user = telegramUser(req.headers['x-tg-init-data']);
-  if (user && ownerId() && String(user.id) === String(ownerId())) return 'telegram';
-  return null;
-}
 
 // ---------- helpers ----------
 function send(res, code, body, headers = {}) {
@@ -158,6 +104,7 @@ function state(req) {
     currency: config.currency,
     model: modelState(),
     modules: clientModules(),
+    dashboard: dashboardMetadata(ROOT, config, modules.map((m) => m.name)),
   };
 }
 
@@ -169,10 +116,10 @@ const projectWithStatus = (p) => ({
 
 // ---------- routes ----------
 const routes = [];
-export const route = (method, pattern, handler) => {
+export const route = (method, pattern, handler, schema = null) => {
   const keys = [];
   const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; })}$`);
-  routes.push({ method, re, keys, handler });
+  routes.push({ method, re, keys, handler, schema });
 };
 
 route('GET', '/api/state', ({ req }) => state(req));
@@ -186,7 +133,7 @@ route('DELETE', '/api/sessions/:id', ({ p }) => ({ ok: revokeSession(String(p.id
 route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
 route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
-route('POST', '/api/mkt/tasks', ({ body }) => mkt.addTask({ dept: body.dept, title: body.title, owner: body.owner || '', note: body.note || '', status: body.status, by: 'Кай' }));
+route('POST', '/api/mkt/tasks', ({ body }) => mkt.addTask({ dept: body.dept, title: body.title, owner: body.owner || '', note: body.note || '', status: body.status, by: config.owner.name }));
 route('PATCH', '/api/mkt/tasks/:id', ({ p, body }) => mkt.updateTask(p.id, { status: body.status, title: body.title, owner: body.owner, note: body.note }));
 route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
 
@@ -232,6 +179,8 @@ route('POST', '/api/projects', ({ body }) => {
 const checkCwd = (cwd) => {
   if (cwd !== undefined && !path.isAbsolute(String(cwd).trim().replace(/^~(?=\/)/, process.env.HOME))) throw new Error('Папка должна быть полным путём, например /Users/… или ~/…');
 };
+const projectId = z.string().regex(/^[1-9][0-9]*$/).refine((s) => Number.isSafeInteger(Number(s)));
+const projectPatch = z.strictObject({ name:z.string().trim().min(1).max(240).optional(), cwd:z.string().optional(), description:z.string().optional(), keywords:z.string().optional(), session_id:z.string().nullable().optional() });
 route('PATCH', '/api/projects/:id', ({ p, body }) => {
   checkCwd(body.cwd);
   if (body.cwd) body.cwd = String(body.cwd).trim().replace(/^~(?=\/)/, process.env.HOME);
@@ -239,7 +188,7 @@ route('PATCH', '/api/projects/:id', ({ p, body }) => {
   if (keys.length) run(`UPDATE projects SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => body[k] || (k === 'session_id' ? null : '')), Number(p.id));
   bus.change('project', Number(p.id));
   return { ok: true };
-});
+}, { p:z.object({id:projectId}), body:projectPatch });
 route('DELETE', '/api/projects/:id', ({ p }) => {
   const pr = get('SELECT * FROM projects WHERE id = ?', Number(p.id));
   if (pr?.is_default) throw new Error('Общий проект удалить нельзя');
@@ -299,12 +248,13 @@ route('POST', '/api/upload', ({ body }) => {
 });
 route('GET', '/api/claude-sessions', ({ url }) => claudeSessions(Math.min(1000, Number(url.searchParams.get('limit')) || 60)));
 route('POST', '/api/claude-sessions/attach', ({ body }) => {
+  checkCwd(body.cwd);
   const existing = get('SELECT id FROM projects WHERE session_id = ?', body.sessionId);
   if (existing) return { id: existing.id };
-  const res = run('INSERT INTO projects (name, cwd, session_id, created_at) VALUES (?, ?, ?, ?)', (body.name || 'Сессия').slice(0, 60), body.cwd || config.workspaceDir, body.sessionId, now());
+  const res = run('INSERT INTO projects (name, cwd, session_id, created_at) VALUES (?, ?, ?, ?)', (body.name || 'Сессия').slice(0, 60), body.cwd?.trim().replace(/^~(?=\/)/, process.env.HOME) || config.workspaceDir, body.sessionId, now());
   bus.change('project');
   return { id: Number(res.lastInsertRowid) };
-});
+}, { body:z.strictObject({ sessionId:z.string().trim().min(1).max(240), name:z.string().trim().max(240).optional(), cwd:z.string().optional() }) });
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
@@ -461,7 +411,9 @@ function staticOwner(req) {
 
 function serveStatic(res, pathname, req = null) {
   // personal/public/ first (the owner's own public pages), then public/.
-  const hit = resolveStatic([PERSONAL_PUBLIC, PUBLIC], pathname === '/' ? '/index.html' : pathname);
+  const normalized = path.posix.normalize(decodeURIComponent(pathname));
+  const roots = normalized === '/glass/presets.js' ? [PUBLIC] : [PERSONAL_PUBLIC, PUBLIC];
+  const hit = resolveStatic(roots, pathname === '/' ? '/index.html' : pathname);
   const mine = hit?.root === PERSONAL_PUBLIC;
   if (req && !mine && !staticPublic(pathname) && !staticOwner(req)) return send(res, 404, 'Не найдено');
   if (!hit) return send(res, 404, 'Не найдено');
@@ -480,7 +432,11 @@ function serveStatic(res, pathname, req = null) {
   fs.createReadStream(file).pipe(res);
 }
 
+const eventStreams = new Set();
+export function closeEventStreams() { for (const res of eventStreams) res.end(); }
+
 function sse(req, res, who) {
+  eventStreams.add(res);
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   res.write('retry: 3000\n\n');
   const stillAuthorized = () => who !== 'session' || Boolean(browserSession(req));
@@ -489,7 +445,7 @@ function sse(req, res, who) {
   bus.on('change', onChange);
   // The response's close is the one that fires when the browser or Caddy drops the stream;
   // without it dead streams piled up on the bus (101 listeners, audit 6.12.2026).
-  const done = () => { clearInterval(ping); bus.off('change', onChange); };
+  const done = () => { eventStreams.delete(res); clearInterval(ping); bus.off('change', onChange); };
   res.once('close', done);
   req.once('close', done);
   res.once('error', done);
@@ -516,7 +472,7 @@ const SETUP_API = {
   'POST finish': () => {
     const out = setup.finish(() => process.kill(process.pid, 'SIGTERM'));
     const bridge = modes.currentMode() === 'both' && config.publicUrl ? modes.bridgeCommands(config.publicUrl) : null;
-    return { ...out, bridge, dashboard: config.publicUrl ? `${config.publicUrl}/?token=${config.dashboardToken}` : null };
+    return { ...out, bridge, dashboard: makeLoginLink() };
   },
 };
 async function handleSetup(req, res, url) {
@@ -544,7 +500,10 @@ async function handleSetup(req, res, url) {
 // to open in the right browser. /login in the bot still gives a one-time link (10 minutes) as a fallback.
 const loginCodes = new Map();
 const pendingLogins = new Map();
-let lastLoginSend = 0;
+const loginGlobal = fixedWindow({limit:4, interval:15*60_000});
+const loginPeer = fixedWindow({limit:2, interval:10*60_000});
+const bridgeGlobal = fixedWindow({limit:40, interval:60_000});
+const bridgePeer = fixedWindow({limit:12, interval:60_000});
 export function makeLoginLink() {
   const base = config.publicUrl;
   if (!base?.startsWith('https://')) return null;
@@ -568,8 +527,6 @@ export function approveLogin(id) {
 }
 async function requestLogin(req) {
   for (const [k, p] of pendingLogins) if (p.exp < Date.now()) pendingLogins.delete(k);
-  if (Date.now() - lastLoginSend < 20_000) return { error: 'Запрос уже отправлен, подожди 20 секунд' };
-  lastLoginSend = Date.now();
   const id = crypto.randomBytes(16).toString('base64url');
   pendingLogins.set(id, { exp: Date.now() + 10 * 60_000, approved: false });
   const { sendOwner } = await import('./bot.js');
@@ -585,9 +542,9 @@ const tokenCookie = (req) => {
 
 export function startWeb() {
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
     try {
-      // ?token=... sets a long-lived cookie, then strips the token from the address bar.
+      const url = new URL(req.url, 'http://x');
+      // The short-lived login link is redeemed into a separate browser session.
       const lc = url.searchParams.get('login');
       if (lc) {
         const exp = loginCodes.get(lc);
@@ -600,7 +557,8 @@ export function startWeb() {
       }
       // A browser asks to sign in: the question goes only to the owner's own Telegram.
       if (url.pathname === '/api/login-request' && req.method === 'POST') {
-        if (req.headers['x-mf-client'] !== '1') return send(res, 403, { error: 'Нет доступа' });
+        if (!sameOrigin(req)) return send(res, 403, { error: 'Нет доступа' });
+        if (!loginPeer(requestPeer(req)) || !loginGlobal('all')) return send(res, 429, { error:'Слишком много запросов. Открой пульт командой /login в боте или попробуй позже.' });
         try { return send(res, 200, await requestLogin(req)); } catch (e) { return send(res, 500, { error: `Не отправилось: ${e.message.slice(0, 120)}` }); }
       }
       // The waiting page asks every 2 seconds; once the owner said yes it gets the cookie, once.
@@ -633,6 +591,7 @@ export function startWeb() {
         return send(res, 200, script, { 'content-type': 'text/plain; charset=utf-8' });
       }
       if (url.pathname === '/bridge/register' && req.method === 'POST') {
+        if (!bridgePeer(requestPeer(req)) || !bridgeGlobal('all')) return send(res, 429, { error:'Слишком много попыток привязки' });
         return send(res, 200, modes.bridgeRegister(await readBody(req, 20_000)));
       }
       // The widgets as a Telegram Mini App (src/miniapp.js): the page is public and empty,
@@ -678,7 +637,14 @@ export function startWeb() {
       const m = url.pathname.match(r.re);
       const p = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readBody(req, req.url.startsWith('/api/upload') ? 30_000_000 : 1_000_000) : {};
-      const out = await r.handler({ req, url, p, body, who });
+      const validated = {};
+      for (const [key, value] of Object.entries({p, body, query:Object.fromEntries(url.searchParams)})) {
+        if (!r.schema?.[key]) continue;
+        const v = r.schema[key].safeParse(value);
+        if (!v.success) return send(res, 400, { error:'Неверные параметры запроса' });
+        validated[key] = v.data;
+      }
+      const out = await r.handler({ req, url, p, body, who, ...validated });
       return send(res, 200, out ?? { ok: true });
     } catch (e) {
       return send(res, 400, { error: e.message });

@@ -9,22 +9,7 @@ import { all, get, run, kvGet, kvSet, addLog, redact } from './db.js';
 import { tgCall, tgState } from './telegram-mcp.js';
 import { listMemory, MEMORY_DIR } from './memory.js';
 import { watchedGroups } from './groups.js';
-import { initSemantic, startSemantic, semanticSearch, chunksOf, vectorStats } from './semantic.js';
-
-run(`CREATE TABLE IF NOT EXISTS recall_docs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, chat TEXT, who TEXT,
-  at INTEGER, title TEXT, body TEXT NOT NULL)`);
-run(`CREATE VIRTUAL TABLE IF NOT EXISTS recall_fts USING fts5(title, body, who, content='recall_docs', content_rowid='id', tokenize='unicode61 remove_diacritics 2')`);
-run(`CREATE TRIGGER IF NOT EXISTS recall_ai AFTER INSERT ON recall_docs BEGIN
-  INSERT INTO recall_fts(rowid, title, body, who) VALUES (new.id, new.title, new.body, new.who); END`);
-run(`CREATE TRIGGER IF NOT EXISTS recall_ad AFTER DELETE ON recall_docs BEGIN
-  INSERT INTO recall_fts(recall_fts, rowid, title, body, who) VALUES ('delete', old.id, old.title, old.body, old.who); END`);
-run(`CREATE TRIGGER IF NOT EXISTS recall_au AFTER UPDATE ON recall_docs BEGIN
-  INSERT INTO recall_fts(recall_fts, rowid, title, body, who) VALUES ('delete', old.id, old.title, old.body, old.who);
-  INSERT INTO recall_fts(rowid, title, body, who) VALUES (new.id, new.title, new.body, new.who); END`);
-initSemantic();
-// Raw Telegram messages: day documents are rebuilt from here when new messages arrive.
-run(`CREATE TABLE IF NOT EXISTS recall_tg (chat TEXT NOT NULL, msg_id INTEGER NOT NULL, at INTEGER, who TEXT, text TEXT, PRIMARY KEY (chat, msg_id))`);
+import { startSemantic, semanticSearch, chunksOf, vectorStats } from './semantic.js';
 
 export const KINDS = { session: 'сессии мейнфрейма', telegram: 'Telegram', mail: 'почта', group: 'рабочие группы', memory: 'память', chat: 'переписка в Telegram' };
 
@@ -137,13 +122,16 @@ async function indexTelegram(maxChats = 8) {
 }
 
 export function startRecall() {
+  let stopped = false;
   const tick = async () => {
+    if (stopped) return;
     try { indexRuns(); indexInbox(); indexMemory(); } catch (e) { addLog('error', `Поиск по истории: ${e.message.slice(0, 150)}`); }
     await indexTelegram();
   };
-  setTimeout(tick, 30000);
-  setInterval(tick, 3 * 60000).unref();
+  const first = setTimeout(tick, 30000).unref();
+  const timer = setInterval(tick, 3 * 60000).unref();
   startSemantic();
+  return () => { stopped = true; clearTimeout(first); clearInterval(timer); };
 }
 
 // ---------- search ----------

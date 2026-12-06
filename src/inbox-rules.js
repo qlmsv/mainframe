@@ -2,28 +2,8 @@
 // A rule has a clear condition (source, chat, sender, keywords) and an action. Clear exceptions
 // (keywords) are checked here without a model; vague ones ("except suspicious", "if it asks me")
 // go to the dispatcher as text and it decides.
-import { db, all, get, run, now, addLog } from './db.js';
+import { all, get, run, now, addLog } from './db.js';
 import { bus } from './bus.js';
-
-db.exec(`CREATE TABLE IF NOT EXISTS inbox_rules (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  description TEXT NOT NULL,
-  source TEXT,
-  chat_id TEXT,
-  sender TEXT,
-  keywords TEXT,
-  action TEXT NOT NULL,
-  except_keywords TEXT,
-  except_text TEXT,
-  created_by TEXT,
-  created_at INTEGER NOT NULL,
-  hits INTEGER DEFAULT 0,
-  last_hit_at INTEGER,
-  enabled INTEGER DEFAULT 1
-)`);
-const cols = db.prepare('PRAGMA table_info(inbox)').all().map((c) => c.name);
-if (!cols.includes('urgency')) db.exec('ALTER TABLE inbox ADD COLUMN urgency TEXT');
-if (!cols.includes('rule_id')) db.exec('ALTER TABLE inbox ADD COLUMN rule_id INTEGER');
 
 export const ACTIONS = { show: 'показывать', quiet: 'учитывать тихо', skip: 'пропускать', batch: 'присылать пакетом', urgent: 'срочно' };
 const list = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\n]/)).map((s) => String(s).trim().toLowerCase()).filter(Boolean);

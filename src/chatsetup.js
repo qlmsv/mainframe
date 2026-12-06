@@ -5,9 +5,8 @@
 // get-to-know talk. On for installs with CHAT_SETUP=on; works the same in Telegram and MAX.
 // A channel gives a port: { send(text, buttons?) → id, del(messageId) → bool, canDelete }.
 // Buttons: rows of { text, data } or { text, url }. Text is simple HTML (<b>, <i>, <a>, <code>).
-import fs from 'node:fs';
-import path from 'node:path';
-import { ROOT, config } from './config.js';
+import { writeEnv } from './env.js';
+import { config, assertOwnerTimezone } from './config.js';
 import { kvGet, kvSet, addLog } from './db.js';
 import { PROVIDERS, saveModelSettings, testModel, modelState } from './models.js';
 
@@ -15,18 +14,6 @@ const env = (k) => String(process.env[k] ?? '').trim();
 export const chatSetupOn = () => ['on', '1', 'yes', 'true'].includes(env('CHAT_SETUP').toLowerCase()) && !kvGet('chat_setup_done', false);
 const st = () => kvGet('chat_setup', { step: 'claim' });
 const setSt = (v) => kvSet('chat_setup', v);
-
-const ENV_FILE = path.join(ROOT, '.env');
-function writeEnv(pairs) {
-  let text = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const line = `${k}=${String(v).replace(/[\r\n]/g, '')}`;
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, line) : `${text.replace(/\n*$/, '\n')}${line}\n`;
-    process.env[k] = String(v);
-  }
-  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 });
-}
 
 // Time zones as buttons: the common ones, anything else typed (Europe/Berlin or a city from the list).
 const ZONES = [
@@ -46,7 +33,7 @@ const KEY_HELP = {
   openrouter: 'openrouter.ai/keys → Create Key',
 };
 
-const validZone = (z) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch { return false; } };
+const validZone = (z) => { try { assertOwnerTimezone(z); return true; } catch { return false; } };
 
 async function ask(port, step) {
   const s = st();
@@ -97,7 +84,7 @@ export async function onButton(port, data) {
   const [, kind, ...rest] = data.split(':');
   const value = rest.join(':');
   if (kind === 'tz' && s.step === 'tz') return saveZone(port, value);
-  if (kind === 'm' && ['model', 'key', 'claude'].includes(s.step) && PROVIDERS[value]) {
+  if (kind === 'm' && ['model', 'key', 'claude'].includes(s.step) && Object.hasOwn(PROVIDERS, value)) {
     setSt({ ...s, provider: value, step: value === 'claude' ? 'claude' : 'key' });
     return ask(port, value === 'claude' ? 'claude' : 'key');
   }

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-test-'));
+process.env.DATA_DIR = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'mf-test-'));
 process.env.BOT_TOKEN = '';
 process.env.TELEGRAM_SESSION_STRING = '';
 process.env.TUNNEL = 'off';

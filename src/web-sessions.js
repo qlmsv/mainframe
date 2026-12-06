@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
-import { db, get, all, run } from './db.js';
+import { get, all, run } from './db.js';
 
-db.exec(`CREATE TABLE IF NOT EXISTS dashboard_sessions (
-  id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL, device TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
-)`);
 const lifetime = 30 * 86400000;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const digest = (s, version) => sha(version + '\n' + s);

@@ -5,17 +5,7 @@
 //
 // Where to send is written as one string «chatId#threadId»: the bot's API transformer (topicTransformer)
 // splits it, so every existing send/edit/delete call works in a topic without changes.
-import { db, all, get, run, kvGet, kvSet } from './db.js';
-
-db.exec(`CREATE TABLE IF NOT EXISTS topics (
-  chat_id TEXT NOT NULL,
-  thread_id INTEGER NOT NULL,
-  title TEXT,
-  project_id INTEGER,
-  role TEXT,
-  match TEXT,
-  PRIMARY KEY (chat_id, thread_id)
-)`);
+import { all, get, run, kvGet, kvSet } from './db.js';
 
 export const ROLES = { inbox: 'Входящие', summary: 'Сводки', todos: 'Задачи' };
 const GENERAL = 1; // the «General» topic of a forum

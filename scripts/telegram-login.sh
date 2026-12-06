@@ -4,7 +4,15 @@
 set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-[ -f .env ] && set -a && source .env && set +a
+read_setting() {
+  node -e '
+    try { process.loadEnvFile(".env"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    process.stdout.write(process.env[process.argv[1]] || "");
+  ' "$1"
+}
+TELEGRAM_API_ID=$(read_setting TELEGRAM_API_ID)
+TELEGRAM_API_HASH=$(read_setting TELEGRAM_API_HASH)
+export TELEGRAM_API_ID TELEGRAM_API_HASH
 if [ -z "$TELEGRAM_API_ID" ] || [ -z "$TELEGRAM_API_HASH" ]; then
   echo "Сначала впиши TELEGRAM_API_ID и TELEGRAM_API_HASH в .env (их выдают на https://my.telegram.org/apps)"
   exit 1
@@ -25,22 +33,18 @@ chmod 600 .env
 uv run session_string_generator.py --qr || true
 
 # The generator writes into its own folder's .env; move the string into ours.
-SESSION="$(grep -E '^TELEGRAM_SESSION_STRING=' .env 2>/dev/null | head -1 | cut -d= -f2-)"
+SESSION=$(node -e '
+  const { parseEnv } = require("node:util");
+  const { readFileSync } = require("node:fs");
+  process.stdout.write(parseEnv(readFileSync(".env", "utf8")).TELEGRAM_SESSION_STRING || "");
+')
 rm -f .env
 cd "$ROOT"
 if [ -n "$SESSION" ]; then
-  if grep -qE '^TELEGRAM_SESSION_STRING=' .env; then
-    python3 - "$SESSION" <<'PY'
-import sys, re, pathlib
-p = pathlib.Path('.env')
-s = p.read_text(encoding='utf-8')
-s = re.sub(r'^TELEGRAM_SESSION_STRING=.*$', lambda m: 'TELEGRAM_SESSION_STRING=' + sys.argv[1], s, flags=re.M)
-p.write_text(s, encoding='utf-8')
-PY
-  else
-    echo "TELEGRAM_SESSION_STRING=$SESSION" >> .env
-  fi
-  chmod 600 .env
+  MF_NEW_SESSION="$SESSION" node --input-type=module -e '
+    import { writeEnv } from "./src/env.js";
+    writeEnv({ TELEGRAM_SESSION_STRING: process.env.MF_NEW_SESSION });
+  '
   echo
   echo "✅ Строка сессии сохранена в .env мейнфрейма. Перезапусти мейнфрейм."
 else

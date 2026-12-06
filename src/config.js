@@ -2,34 +2,95 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import net from 'node:net';
-import { collectLiterals } from './secrets.js';
+import { ROOT, ENV_FILE, isHttpEndpoint } from './env.js';
+import { PROVIDERS } from './models.js';
+import { collectLiterals, registerEnvSecrets, registerSecretLiterals, SECRET_LITERALS } from './secrets.js';
+
+export { ROOT, SECRET_LITERALS };
 // Slow routes (servers in Russia from Singapore) took longer than Node's 250 ms per address family
 // and every fetch to them failed with ETIMEDOUT: give each attempt 3 s.
 net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Validate effective startup settings before touching the data dir or starting any services.
+export function validateConfigEnv(values) {
+  const get = (key) => String(values[key] ?? '').trim();
+  const errors = [];
+  const oneOf = (key, options, fold = false) => {
+    const v = get(key);
+    if (v && !options.includes(fold ? v.toLowerCase() : v)) errors.push(`${key}: допустимо ${options.join(', ')}`);
+  };
+  const int = (key, min, max = Number.MAX_SAFE_INTEGER) => {
+    if (values[key] === undefined) return;
+    const v = get(key);
+    const n = Number(v);
+    if (!/^-?\d+$/.test(v) || !Number.isSafeInteger(n) || n < min || n > max) {
+      errors.push(`${key}: нужно целое число от ${min} до ${max}`);
+    }
+  };
+  const url = (key, off = []) => {
+    const v = get(key);
+    if (!v || off.includes(v.toLowerCase())) return;
+    if (!isHttpEndpoint(v)) errors.push(`${key}: нужен адрес http:// или https:// без логина и пароля`);
+  };
+  oneOf('CHANNEL', ['telegram', 'max'], true);
+  oneOf('TUNNEL', ['cloudflared', 'off']);
+  oneOf('MF_MODE', ['server', 'computer', 'both']);
+  oneOf('MODEL_PROVIDER', Object.keys(PROVIDERS));
+  oneOf('PERMISSION_MODE', ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto']);
+  oneOf('DEPLOY_GUARD', ['block', 'warn', 'off'], true);
+  oneOf('MAIL_AUTH', ['password', 'google']);
+  // PORT=0 is supported for an ephemeral local listener, e.g. release smoke tests.
+  int('PORT', 0, 65535);
+  int('TG_MCP_PORT', 1, 65535);
+  int('MAC_SSH_PORT', 1, 65535);
+  int('MF_PORT_SHIFT', -2221, 65535 - 8803);
+  int('SESSION_MAX_TOKENS', 1);
+  int('SESSION_SOFT_TOKENS', 0);
+  const gap = get('SESSION_GAP_HOURS');
+  if (values.SESSION_GAP_HOURS !== undefined && (!/^\d+(?:\.\d+)?$/.test(gap) || !Number.isFinite(Number(gap)) || Number(gap) <= 0)) {
+    errors.push('SESSION_GAP_HOURS: нужно положительное число часов');
+  }
+  const host = get('HOST');
+  if (values.HOST !== undefined && !net.isIP(host) && !/^[a-z0-9][a-z0-9.-]*$/i.test(host)) {
+    errors.push('HOST: нужен IPv4, IPv6 или имя хоста');
+  }
+  for (const key of ['PUBLIC_URL', 'TG_MCP_URL', 'MODEL_BASE_URL', 'TELEGRAM_API_ROOT', 'MAX_API_URL']) url(key);
+  for (const provider of Object.keys(PROVIDERS)) url(`MODEL_BASE_${provider.toUpperCase()}`);
+  url('WHISPER_URL', ['off', 'none', '0']);
+  if (get('OWNER_TZ')) {
+    try { assertOwnerTimezone(get('OWNER_TZ')); } catch (e) { errors.push(`OWNER_TZ: ${e.message}`); }
+  }
+  for (const [key, flags] of [['DEPLOY_TRUSTED_RE', 'i'], ['DEPLOY_ASK_RE', 'i'], ['KEEP_ASK_RE', 'iu']]) {
+    const v = get(key);
+    if (v) try { new RegExp(v, flags); } catch { errors.push(`${key}: неверное регулярное выражение`); }
+  }
+  if (errors.length) throw new Error(`Проверь настройки .env:\n- ${errors.join('\n- ')}`);
+}
 
-const envFile = path.join(ROOT, '.env');
-if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
-// Exact secret values to mask in journals and history (src/db.js redact): values of secret-looking
-// variables in .env, header and env values in mcp.json, stray key pieces (src/secrets.js).
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-export const SECRET_LITERALS = collectLiterals({
-  envText: readText(envFile),
-  mcpText: readText(path.resolve(ROOT, (process.env.MCP_CONFIG || 'mcp.json').replace(/^~/, os.homedir()))),
-});
+export function assertOwnerTimezone(tz) {
+  try {
+    if (typeof tz !== 'string' || /^[+-]/.test(tz)) throw new Error();
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+  } catch { throw new Error('Нужен часовой пояс вида Europe/Moscow'); }
+}
+
+const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw e; } };
+try { process.loadEnvFile(ENV_FILE); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+validateConfigEnv(process.env);
+// Mask both env sources: explicitly inherited values can override values in the configuration file.
+const expandHome = (p) => (p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
+const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
+const mcpFile = path.resolve(ROOT, expandHome(env('MCP_CONFIG', 'mcp.json')));
+registerEnvSecrets(process.env);
+registerSecretLiterals(...collectLiterals({ envText: readText(ENV_FILE), mcpText: readText(mcpFile) }));
 // An empty token in .env must not shadow the normal `claude auth login` credentials.
 if (!process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
 
-const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
 const flag = (k, d = false) => {
   const v = env(k, d ? '1' : '0').toLowerCase();
   return ['1', 'true', 'yes', 'on'].includes(v);
 };
-const expandHome = (p) => (p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
-
 export const DATA_DIR = path.resolve(ROOT, expandHome(env('DATA_DIR', 'data')));
 fs.mkdirSync(path.join(DATA_DIR, 'logs'), { recursive: true });
 
@@ -49,7 +110,7 @@ export const config = {
 
   botToken: env('BOT_TOKEN'),
   // Where the owner talks to the assistant: telegram (BOT_TOKEN) or max (MAX_TOKEN, src/max.js).
-  channel: env('CHANNEL', env('MAX_TOKEN') && !env('BOT_TOKEN') ? 'max' : 'telegram').toLowerCase(),
+  channel: (env('CHANNEL') || (env('MAX_TOKEN') && !env('BOT_TOKEN') ? 'max' : 'telegram')).toLowerCase(),
   ownerTgId: env('OWNER_TG_ID'),
   publicUrl: env('PUBLIC_URL'),
   tunnel: env('TUNNEL', 'cloudflared'),
@@ -69,13 +130,13 @@ export const config = {
   // Without automatic rotation: once a finished answer's conversation is bigger than this, one line
   // at its end suggests /new (once per conversation). 0 turns the hint off.
   sessionSoftTokens: Number(env('SESSION_SOFT_TOKENS', '250000')),
-  permissionMode: env('PERMISSION_MODE', 'bypassPermissions'),
+  permissionMode: env('PERMISSION_MODE') || 'bypassPermissions',
   autoForward: flag('AUTO_FORWARD'),
   autoReply: flag('AUTO_REPLY'),
 
   workspaceDir: path.resolve(expandHome(env('WORKSPACE_DIR', path.join(os.homedir(), 'Assistant')))),
   kbDir: path.resolve(ROOT, expandHome(env('KB_DIR', 'kb'))),
-  mcpFile: path.resolve(ROOT, expandHome(env('MCP_CONFIG', 'mcp.json'))),
+  mcpFile,
 
   tg: {
     apiId: env('TELEGRAM_API_ID'),
@@ -87,6 +148,7 @@ export const config = {
     feedFile: path.join(DATA_DIR, 'tg-feed.jsonl'),
   },
 };
+registerSecretLiterals(config.dashboardToken, config.pairingCode);
 // Server mode: projects outside SERVER_DIRS live on the owner's Mac and run there through MAC_RUNNER
 // (scripts/mac-claude.sh over the SSH tunnel). Empty on the Mac itself: everything is local.
 config.macRunner = env('MAC_RUNNER');

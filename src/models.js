@@ -3,9 +3,8 @@
 // it through ANTHROPIC_BASE_URL and a key. Useful where Claude is not available, or to save money.
 // Settings live in .env (MODEL_PROVIDER, MODEL_API_KEY, MODEL_BASE_URL, MODEL_MAIN, MODEL_FAST) and can be
 // changed from the dashboard; new sessions pick them up without a restart.
-import fs from 'node:fs';
-import path from 'node:path';
-import { ROOT } from './config.js';
+import { writeEnv, isHttpEndpoint } from './env.js';
+import { registerSecretLiterals, redactSecretText } from './secrets.js';
 
 // Endpoints checked against each provider's own docs (12.11.2026). Model names change often:
 // the presets are a starting point, MODEL_MAIN / MODEL_FAST override them.
@@ -31,7 +30,7 @@ export const PROVIDERS = {
 
 const env = (k) => String(process.env[k] ?? '').trim();
 const current = () => ({
-  provider: PROVIDERS[env('MODEL_PROVIDER')] ? env('MODEL_PROVIDER') : 'claude',
+  provider: Object.hasOwn(PROVIDERS, env('MODEL_PROVIDER')) ? env('MODEL_PROVIDER') : 'claude',
   key: env('MODEL_API_KEY'),
   baseUrl: env('MODEL_BASE_URL'),
   main: env('MODEL_MAIN'),
@@ -68,6 +67,7 @@ function resolved(c) {
 export function providerEnv(over = null) {
   const c = { ...current(), ...(over || {}) };
   if (c.provider === 'claude') return null;
+  if (!Object.hasOwn(PROVIDERS, c.provider)) throw new Error('Нет такого провайдера');
   const p = PROVIDERS[c.provider];
   const r = resolved(c);
   if (!c.key || !r.base || !r.main) throw new Error(`Провайдер ${p.name}: не задан ${!c.key ? 'ключ' : !r.base ? 'адрес' : 'название модели'}`);
@@ -109,24 +109,16 @@ export const mainModel = (claudeDefault) => (isClaude() ? claudeDefault : resolv
 export const fastModel = (claudeDefault) => (isClaude() ? claudeDefault : resolved(current()).fast);
 
 // Save to .env and apply at once (new sessions use it, running ones keep theirs).
-const ENV_FILE = path.join(ROOT, '.env');
-function writeEnv(pairs) {
-  let text = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const line = `${k}=${String(v).replace(/[\r\n]/g, '')}`;
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, line) : `${text.replace(/\n*$/, '\n')}${line}\n`;
-    process.env[k] = String(v);
-  }
-  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 });
-}
 
 export function saveModelSettings({ provider, key, baseUrl, main, fast }) {
-  if (provider && !PROVIDERS[provider]) throw new Error('Нет такого провайдера');
+  if (provider && !Object.hasOwn(PROVIDERS, provider)) throw new Error('Нет такого провайдера');
   const pairs = {};
   if (provider) pairs.MODEL_PROVIDER = provider;
   if (typeof key === 'string' && key.trim()) pairs.MODEL_API_KEY = key.trim(); // empty field keeps the saved key
-  if (typeof baseUrl === 'string') pairs.MODEL_BASE_URL = baseUrl.trim();
+  if (typeof baseUrl === 'string') {
+    if (baseUrl.trim() && !isHttpEndpoint(baseUrl.trim())) throw new Error('Нужен адрес API http:// или https:// без логина и пароля');
+    pairs.MODEL_BASE_URL = baseUrl.trim();
+  }
   if (typeof main === 'string') pairs.MODEL_MAIN = main.trim();
   if (typeof fast === 'string') pairs.MODEL_FAST = fast.trim();
   // Switching provider: the old one's model names make no sense for the new one.
@@ -141,8 +133,11 @@ export function saveModelSettings({ provider, key, baseUrl, main, fast }) {
 
 // A short real request through the chosen provider (settings from the form or the saved ones).
 export async function testModel(over = {}) {
-  const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const c = { ...current(), ...Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined && v !== '')) };
+  if (!Object.hasOwn(PROVIDERS, c.provider)) throw new Error('Нет такого провайдера');
+  if (c.baseUrl && !isHttpEndpoint(c.baseUrl)) throw new Error('Нужен адрес API http:// или https:// без логина и пароля');
+  registerSecretLiterals(c.key);
+  const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const r = c.provider === 'claude' ? { main: process.env.WORK_MODEL || undefined } : resolved(c);
   // A wrong key makes Claude Code retry for a minute: ask the provider directly first, it answers at once.
   if (c.provider !== 'claude' && c.key && r.base) {
@@ -172,5 +167,5 @@ export async function testModel(over = {}) {
       if (m.type === 'result') { if (m.subtype === 'success' && !m.is_error) text = m.result || ''; else error = m.result || m.subtype; }
     }
   } catch (err) { error = ac.signal.aborted ? 'нет ответа за 60 секунд' : err.message; } finally { clearTimeout(timer); }
-  return { ok: !error && Boolean(text), text: text.slice(0, 200), error: error ? String(error).slice(0, 300) : null, ms: Date.now() - t0, model, provider: c.provider };
+  return { ok: !error && Boolean(text), text: redactSecretText(text).slice(0, 200), error: error ? redactSecretText(error).slice(0, 300) : null, ms: Date.now() - t0, model: redactSecretText(model), provider: c.provider };
 }

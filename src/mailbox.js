@@ -3,16 +3,15 @@
 // MAIL_SMTP; MAIL_AUTH=google signs in to Gmail through the Google login, see src/google.js).
 // The sessions get the in-process «mail» tools; a letter leaves only after the owner presses
 // «Отправить» in the bot, whatever the model decides.
-import fs from 'node:fs';
-import path from 'node:path';
+import { writeEnv } from './env.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
 import { simpleParser } from 'mailparser';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
-import { ROOT } from './config.js';
-import { kvGet, kvSet, addLog } from './db.js';
+import { kvGet, kvSet, addLog, redact } from './db.js';
+import { registerSecretLiterals } from './secrets.js';
 import { config } from './config.js';
 import { sendOnce, queueSend, registerSender } from './outbox.js';
 
@@ -237,29 +236,18 @@ export async function decideSend(id, ok) {
 // ---------- check from the wizard / dashboard ----------
 export async function testMailbox(over = {}) {
   const s = settings(over);
+  registerSecretLiterals(s.password);
   if (!s.address || !s.imap.host) throw new Error('Укажи адрес почты (для своего домена ещё серверы IMAP и SMTP)');
   const t0 = Date.now();
   try {
     const n = await withImap(async (c) => { const st = await c.status('INBOX', { messages: true }); return st.messages; }, s);
     let smtp = null;
-    try { await (await transport(s)).verify(); smtp = true; } catch (e) { smtp = e.message.slice(0, 200); }
+    try { await (await transport(s)).verify(); smtp = true; } catch (e) { smtp = redact(e.message).slice(0, 200); }
     return { ok: true, messages: n, smtp, ms: Date.now() - t0 };
   } catch (e) {
     const msg = /auth|login|credentials|invalid/i.test(e.message) || e.authenticationFailed ? 'почта не приняла пароль. Нужен пароль приложения, не обычный пароль' : e.message;
-    return { ok: false, error: msg.slice(0, 300), ms: Date.now() - t0 };
+    return { ok: false, error: redact(msg).slice(0, 300), ms: Date.now() - t0 };
   }
-}
-
-const ENV_FILE = path.join(ROOT, '.env');
-function writeEnv(pairs) {
-  let text = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const line = `${k}=${String(v).replace(/[\r\n]/g, '')}`;
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, line) : `${text.replace(/\n*$/, '\n')}${line}\n`;
-    process.env[k] = String(v);
-  }
-  fs.writeFileSync(ENV_FILE, text, { mode: 0o600 });
 }
 
 export function saveMailbox({ address, password, imap: im, smtp, auth }) {
@@ -269,8 +257,9 @@ export function saveMailbox({ address, password, imap: im, smtp, auth }) {
   if (typeof im === 'string') pairs.MAIL_IMAP = im.trim();
   if (typeof smtp === 'string') pairs.MAIL_SMTP = smtp.trim();
   if (auth) pairs.MAIL_AUTH = auth === 'google' ? 'google' : 'password';
-  if (pairs.MAIL_ADDRESS !== undefined && pairs.MAIL_ADDRESS !== env('MAIL_ADDRESS')) kvSet('imap_last_uid', null);
+  const resetUid = pairs.MAIL_ADDRESS !== undefined && pairs.MAIL_ADDRESS !== env('MAIL_ADDRESS');
   writeEnv(pairs);
+  if (resetUid) kvSet('imap_last_uid', null);
   return mailboxState();
 }
 

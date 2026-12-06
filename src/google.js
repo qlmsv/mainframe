@@ -6,8 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { ROOT, DATA_DIR } from './config.js';
-import { kvGet, kvSet, addLog } from './db.js';
+import { DATA_DIR } from './config.js';
+import { writeEnv } from './env.js';
+import { kvGet, kvSet, addLog, redact } from './db.js';
+import { registerSecretLiterals } from './secrets.js';
 
 const DIR = path.join(DATA_DIR, 'google');
 const REDIRECT = 'http://127.0.0.1:8085/';
@@ -70,13 +72,15 @@ export async function googleFinish({ pasted }) {
   if (code && code === raw && !/^4\/[\w-]{10,}$/.test(code)) code = null;
   if (!code) throw new Error('В адресе нет кода. Скопируй адрес страницы целиком, он начинается с http://127.0.0.1:8085/');
   if (state && state !== pending.state) throw new Error('Адрес от другой попытки входа. Нажми «Войти в Google» ещё раз');
+  registerSecretLiterals(code);
   const r = await fetch(TOKEN_URI, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: clientId(), client_secret: clientSecret(), redirect_uri: REDIRECT, grant_type: 'authorization_code', code_verifier: pending.verifier }),
   });
   const t = await r.json();
-  if (!r.ok) throw new Error(`Google не выдал доступ: ${t.error_description || t.error || r.status}`);
+  if (!r.ok) throw new Error(`Google не выдал доступ: ${redact(t.error_description || t.error || r.status)}`);
   if (!t.refresh_token) throw new Error('Google не выдал постоянный доступ. Удали доступ на myaccount.google.com/permissions и войди ещё раз');
+  registerSecretLiterals(t.access_token, t.refresh_token);
   const info = await (await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${t.access_token}` } })).json();
   const email = String(info.email || '').toLowerCase();
   if (!email) throw new Error('Google не сообщил адрес почты');
@@ -90,6 +94,7 @@ export async function googleFinish({ pasted }) {
 }
 
 function save(email, { token, refresh_token, expiry, scopes }) {
+  registerSecretLiterals(token, refresh_token);
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
   const data = { token, refresh_token, token_uri: TOKEN_URI, client_id: clientId(), client_secret: clientSecret(), scopes, expiry: expiry.replace(/Z$/, '') };
   fs.writeFileSync(credFile(email), JSON.stringify(data, null, 2), { mode: 0o600 });
@@ -108,13 +113,14 @@ export async function accessToken() {
   const email = kvGet('google_email', null);
   if (!email || !fs.existsSync(credFile(email))) throw new Error('Google не подключён');
   const c = JSON.parse(fs.readFileSync(credFile(email), 'utf8'));
+  registerSecretLiterals(c.token, c.refresh_token, c.client_secret);
   if (c.token && c.expiry && new Date(`${c.expiry}Z`).getTime() > Date.now() + 60000) return c.token;
   const r = await fetch(TOKEN_URI, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: c.client_id, client_secret: c.client_secret, refresh_token: c.refresh_token, grant_type: 'refresh_token' }),
   });
   const t = await r.json();
-  if (!r.ok) throw new Error(`Google: ${t.error_description || t.error}. Войди в Google заново в пульте`);
+  if (!r.ok) throw new Error(`Google: ${redact(t.error_description || t.error)}. Войди в Google заново в пульте`);
   save(email, { token: t.access_token, refresh_token: c.refresh_token, expiry: new Date(Date.now() + (t.expires_in - 60) * 1000).toISOString(), scopes: c.scopes });
   return t.access_token;
 }
@@ -142,13 +148,6 @@ export function saveGoogleClient({ clientId: id, clientSecret: secret }) {
     pairs.GOOGLE_OAUTH_CLIENT_ID = id.trim();
   }
   if (typeof secret === 'string' && secret.trim()) pairs.GOOGLE_OAUTH_CLIENT_SECRET = secret.trim();
-  const file = path.join(ROOT, '.env');
-  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  for (const [k, v] of Object.entries(pairs)) {
-    const re = new RegExp(`^${k}=.*$`, 'm');
-    text = re.test(text) ? text.replace(re, `${k}=${v}`) : `${text.replace(/\n*$/, '\n')}${k}=${v}\n`;
-    process.env[k] = v;
-  }
-  fs.writeFileSync(file, text, { mode: 0o600 });
+  writeEnv(pairs);
   return googleState();
 }
