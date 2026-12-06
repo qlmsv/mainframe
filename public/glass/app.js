@@ -298,7 +298,7 @@ const EP = { home:'/api/home', state:'/api/state', crm:'/api/crm', finance:'/api
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).
 const TEAMK = ['projects', 'home', 'team'];
 // Live events → the data they make stale.
-const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], notif:['notif'], finance:['finance'], task:['tasks'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'], mkt:['mkt'] };
+const EV_KEYS = { run:['home', 'state', 'projects', 'worklog'], project:['projects', 'team'], crm:['crm'], inbox:['home', 'inbox', 'inboxAll'], whatsapp:['wa'], zalo:['zalo'], notif:['notif'], finance:['finance'], task:['tasks'], kv:['state'], telegram:['state'], tunnel:['state'], mail:['state'], memory:['memory'], contact:['contacts'], log:['log'], trading:['trading'], agenda:['agenda'], calendar:['agenda'], event:['agenda'], mkt:['mkt'] };
 
 /* ================= API ================= */
 class AuthError extends Error {}
@@ -1198,11 +1198,12 @@ const fresh15 = (x) => Boolean(x?.at && Date.now() - x.at < 15 * 60000);
 const waWeb = () => fresh15(D.web?.whatsapp);
 const igOn = () => fresh15(D.web?.instagram);
 const waOn = () => D.wa?.state === 'open' || (D.wa?.linked && D.wa?.state === 'connecting') || waWeb();
-// Where Zalo is read from: an open Zalo Web tab or the Mac app. Nothing is opened by itself.
+// Zalo runs on the server like WhatsApp since 6.12.2026: linked once by a QR from the pult.
+const zlOn = () => D.zalo?.state === 'open' || (D.zalo?.linked && D.zalo?.state === 'connecting');
 function zaloLine() {
   const z = D.zalo;
-  if (z?.at && Date.now() - z.at < 15 * 60000) return `Zalo читаю ${z.via === 'web' ? 'из вкладки Zalo в Chrome' : 'из приложения Zalo на Mac'}.`;
-  return 'Zalo: держи приложение Zalo открытым на Mac, и сообщения появятся здесь.';
+  if (z?.state === 'open') return `Zalo на связи${z.me ? ` (${esc(z.me)})` : ''}. <button class="linkbtn" type="button" data-zl>Настройки Zalo</button>`;
+  return `Zalo не подключён. <button class="linkbtn" type="button" data-zl>Подключить Zalo</button>`;
 }
 function renderInbox() {
   const u = S.ui.inb, all = inbAll();
@@ -1243,6 +1244,33 @@ function waDrawer() {
     <div class="dr-body"><section class="dr-s">${body}</section></div>
   </aside>`;
 }
+// Zalo pairing: the mainframe becomes Kai's Zalo Web on the server (one Web session per account).
+let zlPoll = null;
+function zaloDrawer() {
+  const z = D.zalo || { state:'off' };
+  const body = z.state === 'qr' && z.qr ? `<div class="wa-qr"><img src="${esc(z.qr)}" alt="QR-код для входа в Zalo" width="260" height="260"></div>
+      <ol class="ps-steps">${step(1, 'Открой Zalo на телефоне')}${step(2, 'Нажми значок QR в поиске сверху')}${step(3, 'Наведи камеру на этот код и подтверди вход')}</ol>`
+    : z.state === 'open' ? `${okLine('check', `Zalo на связи${z.me ? `: ${esc(z.me)}` : ''}`, 'Новые сообщения складываются во «Входящие» тихо. Ответить можно прямо из пульта. Не открывай Zalo в браузере: тогда Zalo отключит пульт')}
+      <button class="btn danger gap" type="button" data-zl-unlink>${I('x', 15)}Отвязать Zalo</button>`
+    : z.state === 'connecting' ? `<div class="wa-wait">${skRows(1, 44)}<p class="muted">Подключаюсь к Zalo…</p></div>`
+    : `<p class="ps-p">Пульт войдёт в твой Zalo как Zalo Web, прямо на сервере, Mac для этого не нужен. Он будет только складывать новые сообщения во «Входящие», а отвечать будет только то, что ты сам напишешь здесь.</p>
+      <p class="ps-p">Это неофициальный способ, Zalo его не поддерживает. Zalo Web может быть открыт только в одном месте: если открыть его в браузере, пульт отключится.</p>
+      ${z.error ? `<p class="down" style="font-size:12px;margin-bottom:10px">${esc(z.error)}</p>` : ''}
+      <button class="btn pri" type="button" data-zl-link>${I('chat', 15)}Подключить и показать QR</button>`;
+  return `<aside class="drawer g-emerald" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="chip">${I('chat', 12)}Zalo</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">${z.state === 'open' ? 'Zalo подключён' : 'Подключить Zalo'}</h2><p>Сообщения во «Входящие», ответы из пульта</p></div>
+    <div class="dr-body"><section class="dr-s">${body}</section></div>
+  </aside>`;
+}
+function zlWatch() {
+  clearInterval(zlPoll);
+  zlPoll = setInterval(async () => {
+    if (S.drawer?.type !== 'zl') { clearInterval(zlPoll); return; }
+    await load(['zalo']); renderDrawer();
+    if (D.zalo?.state === 'open') { clearInterval(zlPoll); toast('Zalo подключён'); render({ calm:true }); }
+  }, 3000);
+}
 // While pairing, the status is asked every 3 seconds (the QR changes about every 20).
 function waWatch() {
   clearInterval(waPoll);
@@ -1270,10 +1298,10 @@ function msgDrawer(id) {
       ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
-      ${i.source === 'zalo' ? `<section class="dr-s"><h3>Ответить</h3><p class="muted" style="font-size:12px">В Zalo отвечай в самом приложении: пульт Zalo только читает.</p></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
+      ${`<section class="dr-s"><h3>Ответить от твоего имени</h3>
         <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}</div></form>
-        <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : ''}.</small></section>`}
+        <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : ''}.</small></section>`}
     </div>
   </aside>`;
 }
@@ -1829,7 +1857,7 @@ function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), zl:() => zaloDrawer(), msg:() => msgDrawer(d.id), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }
@@ -2385,7 +2413,7 @@ function onEvent(e) {
   clearTimeout(evTimer);
   evTimer = setTimeout(async () => {
     // Only what the open section (and an open drawer) shows is refetched.
-    const DR = { mess:['projects', 'home', 'state'], notif:['notif', 'home'], wa:['wa'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], item:['agenda', 'tasks'] };
+    const DR = { mess:['projects', 'home', 'state'], notif:['notif', 'home'], wa:['wa'], zl:['zalo'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], item:['agenda', 'tasks'] };
     const dr = DR[S.drawer?.type] || [];
     const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll' || k === 'notif'); evKeys.clear();
     const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null;
@@ -2594,6 +2622,9 @@ document.addEventListener('click', async (e) => {
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; delete S.data[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
   const rq = t.closest('[data-recall-q]'); if (rq) { const q = $('#q').value.trim(); $('#sres').classList.remove('on'); go('memory'); if (q) runRecall(q); return; }
+  if (t.closest('[data-zl]')) { openDrawer({ type:'zl' }); await load(['zalo']); renderDrawer(); if (['qr', 'connecting'].includes(D.zalo?.state)) zlWatch(); return; }
+  if (t.closest('[data-zl-link]')) { const ok = await act(() => api('/api/zalo/link', { method:'POST', body:{} }), null, ['zalo']); if (ok) { renderDrawer(); zlWatch(); } return; }
+  if (t.closest('[data-zl-unlink]')) { if (await ask('Отвязать Zalo? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/zalo/unlink', { method:'POST', body:{} }), 'Zalo отвязан', ['zalo'], () => renderDrawer()); return; }
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
