@@ -25,8 +25,12 @@ sudo systemctl enable ai-school >/dev/null
 
 if ! grep -q "^$HOST_NAME " /etc/caddy/Caddyfile; then
   port="$(grep -E '^PORT=' .env | cut -d= -f2)"; port="${port:-7790}"
+  sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-school
   printf '\n%s {\n  encode gzip\n  reverse_proxy 127.0.0.1:%s\n}\n' "$HOST_NAME" "$port" | sudo tee -a /etc/caddy/Caddyfile >/dev/null
-  sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+  if ! sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+    sudo cp /etc/caddy/Caddyfile.before-school /etc/caddy/Caddyfile
+    echo 'Caddyfile не прошёл проверку, вернул прежний' >&2; exit 1
+  fi
   sudo systemctl reload caddy
   echo "Caddy: https://$HOST_NAME"
 fi
