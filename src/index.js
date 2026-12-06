@@ -24,17 +24,25 @@ import { startTunnel, stopTunnel } from './tunnel.js';
 
 // Self-restart for code changes: wait until no session is running, then exit;
 // launchd (KeepAlive) starts the new code. The run that asked finishes its answer first.
+// Several deploys in a row become one restart: wait until a minute passes without a new request
+// (each restart drops WhatsApp, Telegram and the pult's live streams; audit 6.12.2026: 43 in 3 days).
 let restartRequested = false;
+let restartAskedAt = 0;
+const RESTART_QUIET_MS = 60000;
+let restartTimer = null;
 const restartIfIdle = () => {
   if (!restartRequested) return;
-  setTimeout(() => {
-    if (activeRuns().length) return;
+  clearTimeout(restartTimer);
+  const wait = Math.max(5000, restartAskedAt + RESTART_QUIET_MS - Date.now());
+  restartTimer = setTimeout(() => {
+    if (activeRuns().length) return; // the next finished run checks again
+    if (Date.now() - restartAskedAt < RESTART_QUIET_MS - 1000) return restartIfIdle();
     addLog('system', 'Перезапуск по запросу сессии: применяю новый код');
     process.kill(process.pid, 'SIGTERM');
-  }, 5000);
+  }, wait);
 };
 onRunFinished(() => restartIfIdle());
-setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), addExpense: (e) => addExpense(e), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: { today: financeSummary().today, month: financeSummary().month, categories: financeSummary().categories } }), requestRestart: () => { restartRequested = true; addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
+setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), addExpense: (e) => addExpense(e), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: { today: financeSummary().today, month: financeSummary().month, categories: financeSummary().categories } }), requestRestart: () => { restartRequested = true; restartAskedAt = Date.now(); addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
 
 // Optional modules (modules/ and your own personal/): loaded before the web routes and the bot.
 await loadModules();
@@ -120,4 +128,7 @@ const shutdown = async (signal) => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-process.on('unhandledRejection', (e) => addLog('error', `unhandled: ${e?.message || e}`));
+// The handler must never throw itself: a busy database here used to crash the whole process (audit 6.12.2026).
+process.on('unhandledRejection', (e) => {
+  try { addLog('error', `unhandled: ${e?.message || e}`); } catch (err) { console.error('unhandled:', e, '| log failed:', err?.message); }
+});

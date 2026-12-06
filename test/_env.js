@@ -10,3 +10,5 @@ process.env.TOOL_ROUTING = 'true';
 // A made-up product that is not the owner's: its releases need a direct «да».
 process.env.DEPLOY_ASK_RE = 'client-prod';
 process.env.KEEP_ASK_RE = '';
+// The throwaway folder goes when the test ends: hundreds of them filled /tmp (audit 6.12.2026).
+process.on('exit', () => { try { fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }); } catch { /* best effort */ } });

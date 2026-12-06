@@ -475,7 +475,12 @@ function sse(req, res) {
   const onChange = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
   bus.on('change', onChange);
-  req.on('close', () => { clearInterval(ping); bus.off('change', onChange); });
+  // The response's close is the one that fires when the browser or Caddy drops the stream;
+  // without it dead streams piled up on the bus (101 listeners, audit 6.12.2026).
+  const done = () => { clearInterval(ping); bus.off('change', onChange); };
+  res.once('close', done);
+  req.once('close', done);
+  res.once('error', done);
 }
 
 // ---------- first-run wizard (src/setup.js) ----------

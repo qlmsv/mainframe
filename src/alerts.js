@@ -2,14 +2,16 @@
 // line, at most once per 30 minutes per kind): the bot cannot send, a site is down, payments
 // broke, the Mac silent for 2+ hours in the daytime. Everything else (failed sessions, search
 // indexing...) goes into the evening message (alertsDigest), or a digest at 21:00 without one.
+import fs from 'node:fs';
 import { Cron } from 'croner';
 import { all, get, kvGet, kvSet } from './db.js';
-import { config } from './config.js';
+import { config, DATA_DIR } from './config.js';
 import { macOnline } from './agent.js';
 
 const THROTTLE_MS = 30 * 60000;
 const MAC_DOWN_MS = 2 * 3600000;
 const DAY_HOURS = [9, 22]; // the Mac's silence matters only while the owner is up (local time)
+const DISK_WARN = 0.85; // share of the disk in use that warns the owner (every 6 hours at most)
 const SITE_FAILS = 3; // a site counts as down after this many failed checks in a row (5 min apart)
 
 // Sent at once. The rest of the errors wait for the evening.
@@ -86,6 +88,18 @@ export function startAlerts(send) {
         }
       }
       kvSet('alerts_sites', st);
+    }
+    // The disk: a full disk stops SQLite writes and with them everything (audit 6.12.2026).
+    if (new Date().getMinutes() % 10 === 0) {
+      try {
+        const st = fs.statfsSync(DATA_DIR);
+        const used = 1 - st.bavail / st.blocks;
+        const freeGb = (st.bavail * st.bsize) / 1e9;
+        if (used >= DISK_WARN && due('disk', 6 * 3600000)) {
+          notify(`⚠️ <b>Диск сервера заполнен на ${Math.round(used * 100)}%</b>, свободно ${freeGb.toFixed(1)} ГБ. Если он кончится, база перестанет писать. Скажи «почисти диск».`);
+          sent.disk = Date.now();
+        }
+      } catch { /* statfs is not available everywhere */ }
     }
     // The Mac: silent for 2+ hours while the owner is up.
     const h = new Date().getHours();
