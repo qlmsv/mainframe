@@ -231,6 +231,8 @@ test('an owner message runs in the session and its answer comes back to the chat
     return it;
   });
   try {
+    // Earlier tests point the bot at a fixture project with a cwd that cannot be created: use the main one.
+    db.kvSet('bot_project', db.defaultProject().id);
     const first = calls.length;
     pending.push({ update_id: ++updateId, message: message('проверь фикстуру') });
     const delivered = (x) => ['sendMessage', 'sendRichMessage', 'editMessageText'].includes(x.method)
