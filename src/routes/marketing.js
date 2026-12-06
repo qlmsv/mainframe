@@ -1,6 +1,8 @@
 // HTTP API: the marketing department board. Split out of web.js (6.12.2026).
 import { config } from '../config.js';
 import * as mkt from '../mkt.js';
+import { kvSet } from '../db.js';
+import { bus } from '../bus.js';
 import { route } from '../router.js';
 
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
@@ -19,3 +21,19 @@ route('PATCH', '/api/mkt/posts/:id', ({ p, body }) => {
   return mkt.updatePost(p.id, { status: body.status ?? undefined, text, url, views: num(body.views), reactions: num(body.reactions), leads: num(body.leads) });
 });
 route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
+
+// План маркетинга на месяц из пульта (раньше только правкой personal/dashboard.json на сервере).
+// Пустое поле цели: «не задан»; ноль: явная цель. Источники: точные значения source в CRM или «все».
+const target = (v) => { if (v == null || v === '') return undefined; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw new Error('Цель должна быть числом от нуля'); return n; };
+route('PUT', '/api/mkt/plan', ({ body }) => {
+  const period = String(body.period || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('Период: год и месяц, например 2026-12');
+  const currency = String(body.currency || '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Валюта: три буквы, например USD');
+  const list = (v) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, 50) : []);
+  const plan = { period, currency, targets: Object.fromEntries(['spend', 'qualified', 'revenue'].map((k) => [k, target(body.targets?.[k])]).filter(([, v]) => v !== undefined)),
+    sources: body.allSources ? 'all' : list(body.sources), qualifiedStages: list(body.qualifiedStages), expensesComplete: body.expensesComplete === true };
+  kvSet('mkt_plan', plan);
+  bus.change('kv');
+  return plan;
+});

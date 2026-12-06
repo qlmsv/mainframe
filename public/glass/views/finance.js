@@ -68,12 +68,12 @@ export function renderFinance() {
   return `${phPlace(`${MONTHS_FULL[new Date().getMonth()]} ${new Date().getFullYear()}${rd ? ` · ${rd}` : ''} · ${S.money ? 'суммы видны, скрыть можно кнопкой с глазом' : 'суммы скрыты, показать можно кнопкой с глазом'}`)}
   <section class="tiles" data-n="4" style="--n:4">${tiles}</section>
   <div class="fin-a">
-    <section class="panel"><div class="p-h"><div><h2>Доходы и расходы</h2><div class="sub">По месяцам, в рублях по курсу</div></div><div class="right legend"><span style="--c:#9a89ff"><i></i>Доходы</span><span style="--c:rgba(255,255,255,.5)"><i></i>Расходы</span></div></div>${chart}</section>
-    <section class="panel"><div class="p-h"><div><h2>Счета и кошельки</h2><div class="sub">Последние остатки</div></div></div>${accs}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Доходы и расходы</h2><div class="sub">По месяцам, в рублях по курсу</div></div><div class="right legend"><span style="--c:#9a89ff"><i></i>Доходы</span><span style="--c:rgba(255,255,255,.5)"><i></i>Расходы</span></div></div>${chart}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('bank', 12)}</span><div><h2>Счета и кошельки</h2><div class="sub">Последние остатки</div></div></div>${accs}</section>
   </div>
   <div class="fin-b">
-    <section class="panel"><div class="p-h"><div><h2>Расходы по категориям</h2></div></div>${cats}</section>
-    <section class="panel"><div class="p-h"><div><h2>По валютам</h2><div class="sub">Траты сегодня, за 7 дней и за месяц</div></div></div>${perCur}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Расходы по категориям</h2></div></div>${cats}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('coins', 12)}</span><div><h2>По валютам</h2><div class="sub">Траты сегодня, за 7 дней и за месяц</div></div></div>${perCur}</section>
   </div>
-  <section class="panel gap"><div class="p-h"><div><h2>Последние операции</h2><div class="sub">По дням</div></div></div>${ops}</section>`;
+  <section class="panel gap"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Последние операции</h2><div class="sub">По дням</div></div></div>${ops}</section>`;
 }

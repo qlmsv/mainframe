@@ -59,3 +59,11 @@ test('stuck pipeline work from the department pulse joins the attention list, es
   assert.match(html, /&lt;img&gt;/);
   assert.doesNotMatch(html, /<img>/);
 });
+
+test('«all» sources count every CRM lead of the month; ISO dates are read', () => {
+  const p = { ...plan, sources:'all' };
+  const clients = [{ stage:'won', source:'что угодно', created_at:new Date(110).toISOString() }, { stage:'new', source:'x', created_at:115 }];
+  const m = marketingMetrics(overview, p, { clients });
+  assert.equal(m.missingRules, false);
+  assert.equal(m.cohort.length, 2);
+});

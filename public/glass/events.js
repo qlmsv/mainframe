@@ -191,6 +191,11 @@ document.addEventListener('submit', async (e) => {
       const title = str(fd.title); if (!title) return;
       const owner = str(fd.owner), dept = id === 'head' ? ((mktStaff().find(([n]) => n === owner) || [])[1] || 'head') : id;
       await act(() => api('/api/mkt/tasks', { method:'POST', body:{ dept, title, owner } }), 'Задача добавлена', ['mkt'], clear);
+    } else if (kind === 'mkt-plan') {
+      const all = new FormData(f), n = (v) => (str(v) === '' ? undefined : Number(v));
+      const body = { period: str(fd.period), currency: str(fd.currency), targets: { spend: n(fd.spend), qualified: n(fd.qualified), revenue: n(fd.revenue) },
+        allSources: Boolean(fd.allSources), sources: all.getAll('sources'), qualifiedStages: all.getAll('qualifiedStages'), expensesComplete: Boolean(fd.expensesComplete) };
+      await act(() => api('/api/mkt/plan', { method:'PUT', body }), 'План сохранён', ['state', 'mkt']);
     } else if (kind === 'mkt-post-edit') {
       const text = str(fd.text), approve = e.submitter?.value === 'одобрен'; if (!text) return;
       await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ text, ...(approve ? { status:'одобрен' } : {}) } }), approve ? 'Сохранено и одобрено' : 'Текст сохранён', ['mkt']);

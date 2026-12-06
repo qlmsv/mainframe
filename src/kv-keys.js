@@ -19,6 +19,8 @@ export const KV_KEYS = {
   session_rotate: 'когда сессии последний раз менялись',
   session_soft_hinted: 'каким сессиям уже подсказали /new',
   worklog_seen: 'какие прогоны уже попали в реестр работ',
+  // Маркетинг (routes/marketing.js)
+  mkt_plan: 'план маркетинга на месяц из пульта: период, валюта, цели, источники, этапы',
   // Бот и меню (bot.js, botui.js, quickbuttons.js, topics.js)
   bot_about: 'описание бота, выставленное в Telegram',
   bot_project: 'текущий проект в чате владельца',

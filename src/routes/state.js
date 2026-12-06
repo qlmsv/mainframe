@@ -58,10 +58,12 @@ function state(req) {
     currency: config.currency,
     model: modelState(),
     modules: clientModules(),
-    dashboard: dashboardMetadata(ROOT, config, modules.map((m) => m.name)),
+    dashboard: withPlan(dashboardMetadata(ROOT, config, modules.map((m) => m.name))),
   };
 }
 
+// The month's marketing plan saved from the pult wins over the one in personal/dashboard.json.
+const withPlan = (d) => { const p = kvGet('mkt_plan', null); return p && typeof p === 'object' ? { ...d, marketingPlan: p } : d; };
 route('GET', '/api/state', ({ req }) => state(req));
 route('GET', '/api/sessions', ({ req }) => ({ sessions: listSessions(browserSession(req)) }));
 route('GET', '/api/outbox/uncertain', () => all("SELECT id, channel, target, created_at FROM outbox WHERE status='uncertain' AND kind!='inbox_reply' ORDER BY created_at DESC LIMIT 40"));

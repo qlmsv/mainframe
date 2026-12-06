@@ -76,7 +76,7 @@ const stat = (n, lab) => `<span class="it-n"><b class="num">${n}</b><small>${lab
 const ST_POST = { 'черновик':['free', 'черновик'], [MKT_WAIT]:['wait', 'ждёт тебя'], 'одобрен':['ok', 'одобрен'], 'вышел':['ok', 'вышел'], 'отказ':['bad', 'отклонён'] };
 const ST_VID = { 'новая':['free', 'новая'], 'снять':['wait', 'к съёмке'], 'снято':['ok', 'снято'], 'отказ':['bad', 'убрана'] };
 const chip = ([k, lab]) => `<span class="st ${k}">${esc(lab)}</span>`;
-const sbtn = (attrs, label, pri = false) => `<button type="button" class="btn sm${pri ? ' pri' : ''}" ${attrs}>${label}</button>`;
+const sbtn = (attrs, label, pri = false) => `<button ${/\btype=/.test(attrs) ? '' : 'type="button" '}class="btn sm${pri ? ' pri' : ''}" ${attrs}>${label}</button>`;
 const link = (url, label) => (/^https?:\/\//i.test(String(url || '')) ? `<a class="lnk" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label);
 
 /* ---------- Цели, план ---------- */
@@ -246,6 +246,26 @@ export function mktFeed(reports) {
   return sec('rep', 'history', 'Отчёты', 'За 3 дня', rows.length ? `<ul class="list">${rows.join('')}</ul>` : note('Отчётов пока нет. Они появятся после первого собрания.'), '<span class="live">обновляется сам</span>');
 }
 
+/* ---------- План месяца: задаётся прямо в пульте ---------- */
+const CURS = ['USD', 'RUB', 'KZT', 'EUR'];
+function planForm(m) {
+  const p = dashboard().marketingPlan || {}, now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const t = m?.active ? p.targets || {} : {}, all = p.sources === 'all', srcs = [...new Set((D.crm?.clients || []).map((c) => c.source).filter(Boolean))].sort();
+  const st = stages().filter((x) => x.id !== 'dup' && x.kind !== 'lost'), qs = Array.isArray(p.qualifiedStages) && p.qualifiedStages.length ? p.qualifiedStages : ['talk', 'offer', 'thinking', 'invoice', 'won'];
+  const numIn = (k, lab) => `<label>${lab}<input class="inp" name="${k}" type="number" min="0" step="any" inputmode="decimal" value="${t[k] ?? ''}" placeholder="не задан"></label>`;
+  const box = (name, v, lab, on) => `<label class="ck"><input type="checkbox" name="${name}" value="${esc(v)}" ${on ? 'checked' : ''}><span>${esc(lab)}</span></label>`;
+  return `<details class="panel fold-s mk-plan" ${m?.active ? '' : 'open'}><summary>${m?.active ? 'Изменить план месяца' : 'Задать план месяца'}</summary>
+    <form class="form mk-pf" data-form="mkt-plan">
+      <div class="mk-pf-row"><label>Месяц<input class="inp" name="period" type="month" value="${esc(m?.active ? p.period : cur)}" required></label>
+      <label>Валюта<select class="inp" name="currency">${CURS.map((c) => `<option ${((m?.active && p.currency) || 'USD') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      ${numIn('spend', 'Бюджет')}${numIn('qualified', 'Квалиф. заявок')}${numIn('revenue', 'Выручка')}</div>
+      ${srcs.length ? `<fieldset><legend>Какие источники считаем</legend>${box('allSources', '1', 'все', all || !Array.isArray(p.sources))}${srcs.map((x) => box('sources', x, x, Array.isArray(p.sources) && p.sources.includes(x))).join('')}</fieldset>` : ''}
+      ${st.length ? `<fieldset><legend>Квалифицированная заявка дошла до этапа</legend>${st.map((x) => box('qualifiedStages', x.id, x.name, qs.includes(x.id))).join('')}</fieldset>` : ''}
+      ${box('expensesComplete', '1', 'Все расходы месяца внесены в Деньги', p.expensesComplete === true)}
+      <div><button class="btn pri sm" type="submit">Сохранить план</button></div>
+    </form></details>`;
+}
+
 /* ---------- Страницы ---------- */
 function head(dept) {
   const lead = mktStaff().find(([, d]) => d === dept), p = lead ? mktProj(lead[0]) : null;
@@ -266,7 +286,7 @@ function headBody() {
   return `<div class="mkt">${summary(reports)}${goalTiles(v, f, pl, o)}${attention(alerts)}
     <div class="grid2">${mktWaiting(c) || sec('wait', 'check', 'Ждут твоего «да»', '', note('Все посты разобраны.'))}${decisions(reports) || weekPanel(o.launches)}</div>
     ${mktFunnel(pl)}${decisions(reports) ? weekPanel(o.launches) : ''}${mktKanban(b.tasks || [], 'head', b.depts)}
-    <div class="grid2">${mktFeed(reports)}${planPanel(v, f)}</div>${o.setup}</div>`;
+    <div class="grid2">${mktFeed(reports)}${planPanel(v, f)}</div>${planForm(o.m)}${o.setup}</div>`;
 }
 function deptBody(dept) {
   const b = D.mkt || {}, v = planNote(), f = mktFacts(v), c = b.content || {}, pl = b.pulse;

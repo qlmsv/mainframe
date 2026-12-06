@@ -178,3 +178,23 @@ test('pulse: content funnel week over week, approval timestamps, stuck work, bes
   assert.match(txt, /threads в 9:00/);
   assert.ok(m.board({ dept: 'content' }).content.waiting.some((p) => p.id === wait.id));
 });
+
+test('pult: a post is approved, then marked published with link and numbers; plan of the month is saved', async () => {
+  await import('../src/routes/marketing.js');
+  const { findRoute } = await import('../src/router.js');
+  const { kvGet } = await import('../src/db.js');
+  const call = (method, path, body) => { const r = findRoute(method, path); return r.handler({ p: r.p, body }); };
+  const p = m.addPost({ network: 'threads', text: 'Пост для пульта' });
+  assert.throws(() => call('PATCH', `/api/mkt/posts/${p.id}`, { status: 'вышел' }), /только одобренный/);
+  assert.equal(call('PATCH', `/api/mkt/posts/${p.id}`, { status: 'одобрен', text: 'Пост, поправленный Каем' }).text, 'Пост, поправленный Каем');
+  assert.throws(() => call('PATCH', `/api/mkt/posts/${p.id}`, { status: 'вышел', url: 'javascript:alert(1)' }), /http/);
+  const out = call('PATCH', `/api/mkt/posts/${p.id}`, { status: 'вышел', url: 'https://threads.net/p/1', views: '1200', reactions: 40, leads: 2 });
+  assert.equal(out.status, 'вышел'); assert.equal(out.views, 1200); assert.equal(out.leads, 2); assert.ok(out.published_at);
+  assert.equal(call('PATCH', `/api/mkt/posts/${p.id}`, { views: 1500 }).views, 1500);
+  assert.throws(() => call('PUT', '/api/mkt/plan', { period: '2026-13', currency: 'USD' }));
+  assert.throws(() => call('PUT', '/api/mkt/plan', { period: '2026-12', currency: 'USD', targets: { spend: -5 } }));
+  const plan = call('PUT', '/api/mkt/plan', { period: '2026-12', currency: 'usd', targets: { spend: '600', qualified: 0, revenue: '' }, allSources: true, qualifiedStages: ['talk', 'won'] });
+  assert.deepEqual(plan.targets, { spend: 600, qualified: 0 });
+  assert.equal(plan.currency, 'USD'); assert.equal(plan.sources, 'all');
+  assert.deepEqual(kvGet('mkt_plan'), plan);
+});
