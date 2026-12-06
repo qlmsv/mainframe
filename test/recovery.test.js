@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const { defaultProject, run, get, now, recoverInterrupted, INTERRUPTED_RESULT } = await import('../src/db.js');
 const { resetInterruptedTasks } = await import('../src/scheduler.js');
-const { inboxRoleOptions } = await import('../src/session-options.js');
+const { inboxRoleOptions, kbOptions } = await import('../src/session-options.js');
 
 test('restart preserves never-started runs, task bindings and inbox links without replaying running work', () => {
   const project = defaultProject();
@@ -56,4 +56,12 @@ test('incoming task has no external operations or ambient project session and on
   const relativeRead = await hook({ tool_name:'Read', tool_input:{ file_path:'help.md' } });
   assert.equal(relativeRead.hookSpecificOutput.updatedInput.file_path, doc);
   assert.equal((await hook({ tool_name:'Read', tool_input:{ file_path:path.join(kb, 'source.js') } })).hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('knowledge-base hook lets structured answers through and still blocks other tools', async () => {
+  for (const dir of [undefined, path.join(process.env.DATA_DIR, 'knowledge')]) {
+    const hook = kbOptions(dir).options.hooks.PreToolUse[0].hooks[0];
+    assert.deepEqual(await hook({ tool_name:'StructuredOutput', tool_input:{ reply:'ok' } }), {});
+    assert.equal((await hook({ tool_name:'Bash', tool_input:{ command:'ls' } })).hookSpecificOutput.permissionDecision, 'deny');
+  }
 });

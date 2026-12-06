@@ -174,6 +174,9 @@ export function kbOptions(dir) {
   const allowed = documents.size ? ['Read'] : [];
   const deny = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Доступны только перечисленные документы базы знаний.' } };
   const checkRead = async (input) => {
+    // The SDK delivers outputFormat answers through its own StructuredOutput tool:
+    // it only returns data, so denying it makes every structured call fail.
+    if (input.tool_name === 'StructuredOutput') return {};
     const file = input.tool_input?.file_path;
     if (!root || input.tool_name !== 'Read' || typeof file !== 'string' || !file) return deny;
     const requested = path.resolve(root, file);
