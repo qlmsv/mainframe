@@ -8,6 +8,7 @@ import { fetchBurst, tgSend, tgCall } from './telegram-mcp.js';
 import { mailReply } from './mail.js';
 import { parseMailExpense, addExpense } from './finance.js';
 import { sendOnce, queueSend, registerSender, SendUncertain, SendNotAttempted, sendFailedBeforeDelivery, sendKey } from './outbox.js';
+import { logged } from './oops.js';
 
 const notifiers = new Set();
 export const onInboxUpdate = (fn) => notifiers.add(fn);
@@ -166,7 +167,7 @@ export function handleChatMessage({ source, chatId, name, username = null, text,
   );
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);
-  runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id }).catch(() => {});
+  runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id }).catch(logged('Хуки ленты'));
   addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source === 'instagram' ? 'Instagram' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
   return id;
 }

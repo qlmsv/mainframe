@@ -9,6 +9,7 @@ import { addLog, kvGet, kvSet, get } from './db.js';
 import { bus } from './bus.js';
 import { readMcpConfig } from './mcp.js';
 import { mailboxConfigured, fetchNew, replyTo } from './mailbox.js';
+import { logged } from './oops.js';
 
 export const mailState = { status: 'off', lastCheck: null, error: null };
 const setState = (patch) => { Object.assign(mailState, patch); bus.change('mail'); };
@@ -68,7 +69,7 @@ const bare = (id) => String(id || '').replace(/^<|>$/g, '');
 async function senderOf(id, subject) {
   // Mail matches a plain substring: try the subject as is, then its first plain words.
   const raw = (subject || '').replace(/["\\]/g, '').slice(0, 50).trim();
-  const plain = (subject || '').split(/[^\p{L}\p{N} \-]/u)[0].trim().slice(0, 50);
+  const plain = (subject || '').split(/[^\p{L}\p{N} -]/u)[0].trim().slice(0, 50);
   const tries = [...new Set([raw, plain].filter((q) => q.length >= 3))];
   if (!tries.length) return { name: '', email: '' };
   try {
@@ -160,7 +161,7 @@ export function watchMail(onMail) {
 
 export function stopMail() {
   clearInterval(timer);
-  client?.close().catch(() => {});
+  client?.close().catch(logged('Почта: закрытие'));
   client = null;
 }
 

@@ -9,6 +9,7 @@ import { financeSummary, rates } from './finance.js';
 import { agenda } from './apple.js';
 import { activeRuns, stopAll } from './agent.js';
 import { moduleWidgets, modules } from './modules.js';
+import { cosmetic, logged } from './oops.js';
 
 // ---------- shared look ----------
 const CSS = `:root{--t:#111;--m:#8a8f98;--c:rgba(127,127,127,.12);--a:#ff7a45;--g:#21a366;--r:#e5484d}
@@ -349,10 +350,10 @@ export async function cardButton(chatId, msgId, cb) {
 export async function answerQuery(q, isOwner) {
   const [kind, action] = String(q.data || '').split(':');
   const k = kinds()[kind];
-  if (!isOwner || !k) return api.raw.answerWidgetQuery({ widget_query_id: q.id }).catch(() => {});
+  if (!isOwner || !k) return api.raw.answerWidgetQuery({ widget_query_id: q.id }).catch(cosmetic('Виджет: ответ'));
   if (action) { try { await runAction(k, action); } catch (err) { addLog('error', `Виджет ${q.data}: ${err.message.slice(0, 120)}`); } }
   const data = await k.data().catch((err) => { addLog('error', `Виджет ${q.data}: ${err.message.slice(0, 120)}`); return null; });
-  return api.raw.answerWidgetQuery({ widget_query_id: q.id, ...(data ? { data } : {}) }).catch(() => {});
+  return api.raw.answerWidgetQuery({ widget_query_id: q.id, ...(data ? { data } : {}) }).catch(cosmetic('Виджет: ответ'));
 }
 
 // «stop», «done.12»: an action of a widget with an optional argument after the dot.
@@ -379,7 +380,7 @@ export async function probeWidgets(chatId, tell) {
   if (widgetMode() !== 'auto' || widgetsAllowed() === true || !chatId) return null;
   try {
     const m = await api.raw.sendWidget({ chat_id: chatId, html: '<!doctype html><html><body>ok</body></html>', chat_data: '{}', caption: '·', disable_notification: true });
-    await api.deleteMessage(chatId, m.message_id).catch(() => {});
+    await api.deleteMessage(chatId, m.message_id).catch(cosmetic('Виджет: удаление'));
     kvSet('widgets_allowed', true);
     addLog('system', 'Telegram разрешил HTML-виджеты: переключаюсь на них');
     await tell?.('✨ Telegram открыл виджеты, теперь они прямо в чате.');
@@ -394,7 +395,7 @@ export function startWidgetProbe(ownerId, tell) {
     const day = new Date(Date.now() + LOCAL_OFFSET()).toISOString().slice(0, 10);
     if (kvGet('widget_probe_day', '') === day) return;
     kvSet('widget_probe_day', day);
-    probeWidgets(Number(ownerId()), tell).catch(() => {});
+    probeWidgets(Number(ownerId()), tell).catch(logged('Виджеты: проверка'));
   };
   setTimeout(tick, 60000).unref();
   setInterval(tick, 3600000).unref();

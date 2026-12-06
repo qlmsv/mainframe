@@ -8,6 +8,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { all, get, run, addLog, kvGet, kvSet } from './db.js';
 import { DATA_DIR } from './config.js';
+import { logged } from './oops.js';
 
 const CHUNK = 700;
 const MAX_CHUNKS = 30;
@@ -116,7 +117,7 @@ async function embed(texts, timeout = 120000) {
 }
 
 export const semanticWarm = () => warm;
-export function warmUp() { if (!current && !stopping) embed(['query: привет']).catch(() => {}); }
+export function warmUp() { if (!current && !stopping) embed(['query: привет']).catch(logged('Векторы: прогрев')); }
 
 export async function stopSemantic() {
   stopping = true;

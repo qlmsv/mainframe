@@ -7,6 +7,7 @@ import { Cron } from 'croner';
 import { all, get, kvGet, kvSet } from './db.js';
 import { config, DATA_DIR } from './config.js';
 import { macOnline } from './agent.js';
+import { logged } from './oops.js';
 
 const THROTTLE_MS = 30 * 60000;
 const MAC_DOWN_MS = 2 * 3600000;
@@ -131,7 +132,7 @@ export function startAlerts(send) {
     if (d) notify(`🧾 <b>Что сломалось за день</b> · ${d.total}\n${d.lines.map((l) => `- ${esc(l)}`).join('\n')}`);
   }
 
-  setInterval(() => tick().catch(() => {}), 60000).unref();
+  setInterval(() => tick().catch(logged('Оповещения', 'error')), 60000).unref();
   new Cron('0 21 * * *', { protect: true }, digest);
   return { tick, digest };
 }

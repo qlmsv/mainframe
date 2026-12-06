@@ -27,7 +27,7 @@ export const KINDS = {
 let vapid = null;
 function keys() {
   if (vapid) return vapid;
-  try { vapid = JSON.parse(fs.readFileSync(KEY_FILE, 'utf8')); } catch {}
+  try { vapid = JSON.parse(fs.readFileSync(KEY_FILE, 'utf8')); } catch { /* no key yet */ }
   if (!vapid?.publicKey) {
     vapid = webpush.generateVAPIDKeys();
     fs.writeFileSync(KEY_FILE, JSON.stringify(vapid), { mode: 0o600 });

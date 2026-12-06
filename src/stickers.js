@@ -6,6 +6,7 @@ import path from 'node:path';
 import { InputFile } from 'grammy';
 import { ROOT, DATA_DIR, config } from './config.js';
 import { addLog } from './db.js';
+import { cosmetic } from './oops.js';
 
 export const STATES = ['thinking', 'working', 'done', 'error', 'waiting'];
 const EMOJI = { thinking: '🤔', working: '⚡', done: '🎉', error: '😳', waiting: '👀' };
@@ -58,16 +59,16 @@ export class LiveSticker {
     const id = enabled() && stickerIds()[state];
     if (!id || this.closed || this.busy || state === this.state || this.now() - this.at < this.gap) return this.busy;
     this.busy = (async () => {
-      if (this.msgId) { await this.api.deleteMessage(this.chatId, this.msgId).catch(() => {}); this.msgId = null; }
+      if (this.msgId) { await this.api.deleteMessage(this.chatId, this.msgId).catch(cosmetic('Стикер: удаление')); this.msgId = null; }
       this.state = state; this.at = this.now();
       const m = await this.api.sendSticker(this.chatId, id, { disable_notification: true });
       this.msgId = m.message_id;
-    })().catch(() => {}).finally(() => { this.busy = null; });
+    })().catch(cosmetic('Стикер')).finally(() => { this.busy = null; });
     return this.busy;
   }
   async close() {
     this.closed = true;
     if (this.busy) await this.busy;
-    if (this.msgId) { const id = this.msgId; this.msgId = null; await this.api.deleteMessage(this.chatId, id).catch(() => {}); }
+    if (this.msgId) { const id = this.msgId; this.msgId = null; await this.api.deleteMessage(this.chatId, id).catch(cosmetic('Стикер: удаление')); }
   }
 }

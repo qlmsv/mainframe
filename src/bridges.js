@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { config } from './config.js';
 import { kvGet, kvSet, addLog } from './db.js';
 import { readMcpConfig } from './mcp.js';
+import { logged } from './oops.js';
 
 const DAY_HOURS = [9, 22];
 const REPAIR_EVERY_MS = 10 * 60000;
@@ -137,7 +138,7 @@ export function watchBridges({ notify, busyMac = () => false } = {}) {
           s.lastRepair = Date.now();
           repair(name, port, busyMac, signal).then((r) => {
             if (!signal.aborted && r !== 'mac-off') addLog('system', `Мост ${name} (порт ${port}) не отвечал, попытка поднять: ${r}`);
-          }).catch(() => {});
+          }).catch(logged('Мосты: починка'));
         }
         // Whole-Mac outages are handled by alerts.js, not by individual bridge alerts.
         macUp ??= await probe(macPort(), signal);
@@ -152,7 +153,7 @@ export function watchBridges({ notify, busyMac = () => false } = {}) {
       running = false;
     }
   };
-  const check = () => tick().catch(() => {});
+  const check = () => tick().catch(logged('Мосты: проверка', 'error'));
   watcher = { controller, timer: setInterval(check, 60000).unref() };
   check();
 }

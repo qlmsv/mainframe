@@ -21,9 +21,10 @@ import { cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
 import { modelState, saveModelSettings } from './models.js';
 import { listMemory, listPending, approvePending, rejectPending, markAnnounced, announced } from './memory.js';
 import {
-  activityOf, esc, body, answer, tgTime, dur, tok, untok, menuFor, mainKeyboard, currentProject,
-  homeScreen, inboxCard, screen, projectScreen, progressText,
+  activityOf, esc, body, answer, dur, tok, untok, menuFor, mainKeyboard, currentProject,
+  inboxCard, screen, projectScreen, progressText,
 } from './botui.js';
+import { cosmetic, logged } from './oops.js';
 
 export const botState = { status: 'off', username: null, error: null };
 let bot = null;
@@ -424,7 +425,7 @@ onSendDone(async (row) => {
   const text = row.status === 'sent' ? `📤 Отправлено: ${esc(what)}`
     : row.status === 'uncertain' ? `⚠️ Доставка не подтверждена (${esc(what)}). Проверь отправленные в исходном сервисе. Повтор заблокирован.`
       : `⚠️ Не ушло (${esc(what)}): ${esc(String(row.error || 'отправка не подтвердилась').slice(0, 200))}`;
-  await bot.api.editMessageText(Number(row.chat_id), Number(row.message_id), text, HTML).catch(() => {});
+  await bot.api.editMessageText(Number(row.chat_id), Number(row.message_id), text, HTML).catch(cosmetic('Бот: правка карточки'));
 });
 
 export function startBot() {
@@ -463,7 +464,7 @@ export function startBot() {
   const claimOwner = async (ctx, text) => {
     if (!(await chatsetup.claim(tgPort(ctx.chat.id), ctx.from, text))) return;
     kvSet('owner_tg_id', String(ctx.from.id));
-    await updateMenuButton().catch(() => {});
+    await updateMenuButton().catch(logged('Бот: кнопка меню'));
   };
   // A fresh bot installed with CHAT_SETUP=on: the first person who writes in private is the owner.
   bot.use(async (ctx, next) => {
@@ -530,7 +531,7 @@ export function startBot() {
     const port = tgPort(ctx.chat.id);
     const data = ctx.callbackQuery?.data;
     try {
-      if (data?.startsWith('cs:')) { await ctx.answerCallbackQuery().catch(() => {}); await chatsetup.onButton(port, data); return; }
+      if (data?.startsWith('cs:')) { await ctx.answerCallbackQuery().catch(cosmetic('Бот: ответ на кнопку')); await chatsetup.onButton(port, data); return; }
       if (ctx.callbackQuery) return next();
       const text = ctx.message?.text;
       if (!text) { if (ctx.message) await ctx.reply('Пока идёт настройка, ответь, пожалуйста, текстом.'); return; }
@@ -541,7 +542,7 @@ export function startBot() {
         const runId = startRun({ projectId: p.id, prompt: ONBOARDING_PROMPT, origin: 'bot' });
         await trackRun(runId, chatKey(ctx), null, p);
       }
-    } catch (e) { await ctx.reply(`⚠️ ${esc(e.message)}`, HTML).catch(() => {}); }
+    } catch (e) { await ctx.reply(`⚠️ ${esc(e.message)}`, HTML).catch(logged('Бот: ответ с ошибкой')); }
   });
 
   bot.command('menu', async (ctx) => { await sendMenu(ctx.chat.id); return showScreen(ctx, 'home'); });
@@ -559,7 +560,7 @@ export function startBot() {
     if (String(ctx.from?.id) !== String(ownerId())) return ctx.answerCallbackQuery();
     const ok = (await import('./web.js')).approveLogin(ctx.match[1]);
     await ctx.answerCallbackQuery({ text: ok ? 'Пустил' : 'Запрос устарел, нажми «Войти» ещё раз' });
-    await ctx.editMessageText(ok ? '✅ Пустил в пульт. Браузер откроется сам.' : '⌛ Запрос устарел.').catch(() => {});
+    await ctx.editMessageText(ok ? '✅ Пустил в пульт. Браузер откроется сам.' : '⌛ Запрос устарел.').catch(cosmetic('Бот: вход в пульт'));
   });
   bot.command('status', (ctx) => showScreen(ctx, 'home'));
   bot.command('inbox', (ctx) => showScreen(ctx, 'inbox'));
@@ -567,7 +568,7 @@ export function startBot() {
   const openWidget = async (chatId, kind) => {
     try {
       const m = await widgets.sendWidget(chatId, kind);
-      if (kind === 'board' || kind === 'work') await bot.api.pinChatMessage(chatId, m.message_id, { disable_notification: true }).catch(() => {});
+      if (kind === 'board' || kind === 'work') await bot.api.pinChatMessage(chatId, m.message_id, { disable_notification: true }).catch(cosmetic('Бот: закрепление'));
     } catch (e) { await bot.api.sendMessage(chatId, `Виджет не открылся: ${esc(e.message.slice(0, 150))}`, HTML); }
   };
   for (const { kind } of widgets.widgetKinds()) bot.command(kind, (ctx) => openWidget(ctx.chat.id, kind));
@@ -691,7 +692,7 @@ export function startBot() {
       const url = `${(process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org').replace(/\/$/, '')}/file/bot${config.botToken}/${file.file_path}`;
       const res = await fetch(url).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => fetch(url)));
       if (!res.ok) throw new Error(`Telegram не отдал файл (${res.status})`);
-      const typing = setInterval(() => ctx.replyWithChatAction('typing').catch(() => {}), 5000);
+      const typing = setInterval(() => ctx.replyWithChatAction('typing').catch(cosmetic('Бот: печатает')), 5000);
       try { text = await transcribeAudio(Buffer.from(await res.arrayBuffer()), file.file_path.split('/').pop()); } finally { clearInterval(typing); }
     } catch (e) {
       addLog('error', `Голосовое боту: ${e.message}`);
@@ -801,10 +802,10 @@ export function startBot() {
         // The swipe text is an instruction about this item, for the current project.
         if (!item.draft?.trim()) throw new Error('Черновик уже обработан или пуст');
         const p = currentProject();
-        const prompt = `Владелец написал про ${item.source === 'mail' ? 'письмо' : 'сообщение'} от ${item.name}${item.username ? ` (${item.username})` : ''}:\n«${item.draft || ''}»\n\nСамо ${item.source === 'mail' ? 'письмо' : 'сообщение'}:\n\"\"\"\n${String(item.text || '').slice(0, 2000)}\n\"\"\"\n\nЭто указание тебе, а не ответ отправителю. Отправителю ничего не пиши.`;
+        const prompt = `Владелец написал про ${item.source === 'mail' ? 'письмо' : 'сообщение'} от ${item.name}${item.username ? ` (${item.username})` : ''}:\n«${item.draft || ''}»\n\nСамо ${item.source === 'mail' ? 'письмо' : 'сообщение'}:\n"""\n${String(item.text || '').slice(0, 2000)}\n"""\n\nЭто указание тебе, а не ответ отправителю. Отправителю ничего не пиши.`;
         run('UPDATE inbox SET draft = NULL WHERE id = ?', item.id);
         const runId = startRun({ projectId: p.id, prompt, origin: 'bot' });
-        await ctx.editMessageReplyMarkup().catch(() => {});
+        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
         await trackRun(runId, chatKey(ctx), ctx.callbackQuery.message?.message_id, p);
         toast = `Задача ушла в «${p.name}»`;
       } else if (kind === 'r') {
@@ -821,7 +822,7 @@ export function startBot() {
         await edit(ctx, inboxCard(ignoreItem(item.id), 'view'));
       } else if (kind === 'ms') {
         const { sent, queued, m } = await decideSend(a, b === '1');
-        await ctx.editMessageReplyMarkup().catch(() => {});
+        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
         if (queued) toast = await undoMessage(ctx, queued, `письмо ${m.to}, «${m.subject}»`);
         else {
           toast = sent ? `Отправил: ${m.to}` : 'Письмо не отправлено';
@@ -831,10 +832,10 @@ export function startBot() {
         const row = getSend(a);
         toast = cancelSend(a) ? 'Отменено, не отправил' : row?.status === 'sent' ? 'Уже отправлено' : row?.status === 'uncertain' ? 'Доставка не подтверждена' : 'Уже не отменить';
         const what = undoLabels.get(Number(a)) || row?.target || '';
-        await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : row?.status === 'uncertain' ? '⚠️ Доставка не подтверждена' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(() => {});
+        await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : row?.status === 'uncertain' ? '⚠️ Доставка не подтверждена' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(cosmetic('Бот: правка карточки'));
       } else if (kind === 'x') {
         toast = stopRun(Number(a)) ? 'Остановлено' : 'Запуск уже завершён или удалён';
-        await ctx.editMessageReplyMarkup().catch(() => {});
+        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
       } else if (kind === 't') {
         fireTask(task.id, true);
         toast = 'Запустил, итог пришлю';
@@ -859,10 +860,10 @@ export function startBot() {
         if (!p) throw new Error('Сессия больше не существует. Напиши ответ в нужную сессию');
         // A second tap before the buttons are gone (two «Да, выкладывай» in a row): one answer only.
         const key = `${ctx.chat?.id}:${ctx.callbackQuery.message?.message_id}`;
-        if (Date.now() - (askTaps.get(key) || 0) < 120000) { await ctx.answerCallbackQuery({ text: 'Уже принято' }).catch(() => {}); return; }
+        if (Date.now() - (askTaps.get(key) || 0) < 120000) { await ctx.answerCallbackQuery({ text: 'Уже принято' }).catch(cosmetic('Бот: ответ на кнопку')); return; }
         askTaps.set(key, Date.now());
         for (const [k, t] of askTaps) if (Date.now() - t > 600000) askTaps.delete(k);
-        await ctx.editMessageReplyMarkup().catch(() => {});
+        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
         const runId = startRun({ projectId: p.id, prompt: v.text, origin: 'bot' });
         await trackRun(runId, chatKey(ctx), null, p);
         toast = `Ответ: ${v.text}`.slice(0, 190);
@@ -876,7 +877,7 @@ export function startBot() {
         } catch (e) { toast = cut(e.message, 120); }
         if (v.files) {
           const { text, kb } = pendingCard(v.files, resolved);
-          await ctx.editMessageText(text, { ...HTML, reply_markup: kb }).catch(() => {});
+          await ctx.editMessageText(text, { ...HTML, reply_markup: kb }).catch(cosmetic('Бот: правка карточки'));
         } else await edit(ctx, memoryScreen());
       } else if (kind === 'mem') {
         // Legacy bulk buttons do not approve proposals that were not reviewed individually.
@@ -888,7 +889,7 @@ export function startBot() {
         saveModelSettings({ provider: a });
         const m = modelScreen();
         toast = a === 'claude' ? 'Модель: Claude' : 'Провайдер сменён. Проверь ключ кнопкой «Проверить» в пульте';
-        await ctx.editMessageText(m.text, { ...HTML, reply_markup: m.kb }).catch(() => {});
+        await ctx.editMessageText(m.text, { ...HTML, reply_markup: m.kb }).catch(cosmetic('Бот: правка карточки'));
       } else if (kind === 'sys') {
         if (a === 'stop') { stopAll(); toast = 'Всё остановлено'; }
         else if (a === 'resume') { resumeAll(); toast = 'Автоматика включена'; }
@@ -897,7 +898,7 @@ export function startBot() {
       }
       await ctx.answerCallbackQuery(toast ? { text: toast } : undefined);
     } catch (e) {
-      await ctx.answerCallbackQuery({ text: cut(e.message, 190), show_alert: true }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: cut(e.message, 190), show_alert: true }).catch(cosmetic('Бот: ответ на кнопку'));
     }
   });
 
@@ -924,7 +925,7 @@ export function startBot() {
   // Memory: new notes to approve, and a warning when the rules stop fitting in full.
   bus.on('change', (e) => {
     if (e.type === 'memory' && e.pending) announcePending();
-    if (e.type === 'memory_overflow') sendOwner(`🧠 <b>Память переполнена.</b> Правила и люди больше ${Number(e.max).toLocaleString("ru")} символов, эти заметки идут в сессии только заголовком: ${esc(e.titles.join(', '))}.\nНапиши «сожми память», и я объединю похожие заметки.`).catch(() => {});
+    if (e.type === 'memory_overflow') sendOwner(`🧠 <b>Память переполнена.</b> Правила и люди больше ${Number(e.max).toLocaleString("ru")} символов, эти заметки идут в сессии только заголовком: ${esc(e.titles.join(', '))}.\nНапиши «сожми память», и я объединю похожие заметки.`).catch(logged('Бот: уведомление о памяти'));
   });
   announcePending();
 
@@ -959,7 +960,7 @@ export function startBot() {
         let step = text.split('\n').map((l) => l.replace(/[*_`#>]/g, '').trim()).filter(Boolean).pop() || '';
         if (!step && tool) { try { const t = JSON.parse(tool); step = `${t.name}${t.input ? `: ${String(t.input).slice(0, 80)}` : ''}`; } catch { /* odd event */ } }
         const mins = Math.round(age / 60000);
-        await sendOwner(`⏳ <b>${esc(r.project)}</b> ещё работает над задачей, ${mins} мин.${step ? `\nСейчас: ${esc(cut(step, 200))}` : ''}`).catch(() => {});
+        await sendOwner(`⏳ <b>${esc(r.project)}</b> ещё работает над задачей, ${mins} мин.${step ? `\nСейчас: ${esc(cut(step, 200))}` : ''}`).catch(logged('Бот: долгая задача'));
       }
       for (const id of pinged.keys()) if (!activeInfo().some((a) => a.id === id)) pinged.delete(id);
     } catch (e) { addLog('error', `Бот: статус долгой работы: ${e.message.slice(0, 120)}`); }
@@ -970,7 +971,7 @@ export function startBot() {
     const t = untrack(r.id);
     answeredEarly.set(r.id, true);
     if (t?.inflight) await t.inflight.catch(() => {});
-    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(() => {});
+    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(cosmetic('Бот: удаление прогресса'));
     const chat = t?.chatId || ownerId();
     const ack = t?.userMsgId && REACT_RE.exec(String(r.result || ''));
     if (ack && (await react(chat, t.userMsgId, ack[1].trim()) || await react(chat, t.userMsgId, '👍'))) return;
@@ -989,11 +990,11 @@ export function startBot() {
       if (!ownerId()) return;
       await sendReports(runDest(r, project), r, project);
       const warn = /\n\n(⚠️ [\s\S]*)$/.exec(String(r.result || ''))?.[1];
-      if (warn) await sendOwner(esc(warn)).catch(() => {});
+      if (warn) await sendOwner(esc(warn)).catch(logged('Бот: предупреждение'));
       return;
     }
     if (t?.inflight) await t.inflight.catch(() => {});
-    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(() => {});
+    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(cosmetic('Бот: удаление прогресса'));
     if (!ownerId() || r.inbox_id) return;
     // Messages a background run kept back (notify_owner without urgent): they end in this one message.
     const held = BACKGROUND.has(r.origin) ? all("SELECT content FROM run_events WHERE run_id = ? AND kind = 'notify' ORDER BY id", r.id).map((x) => x.content) : [];
@@ -1060,7 +1061,7 @@ export function startBot() {
     // The chat the run talks in (a topic of the group), else the topic of its project, else the private chat.
     const dest = (r && live.get(r.id)?.chatId) || (r ? runDest(r, { id: r.project_id }) : ownerId());
     // Outside a Telegram conversation the installed pult rings too (the owner may not be looking at the chat).
-    if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, url: r ? `/app#team?proj=${r.project_id}` : '/app#home', tag: `u${r?.id || ''}` })).catch(() => {});
+    if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, url: r ? `/app#team?proj=${r.project_id}` : '/app#home', tag: `u${r?.id || ''}` })).catch(logged('Пуш владельцу'));
     await sendPhotos(dest, md);
     return sendAnswer(dest, `🔔 ${text}`, `🔔 ${body(text)}`, kb.inline_keyboard.length ? { reply_markup: kb } : {});
   } });
@@ -1078,7 +1079,7 @@ export function startBot() {
     { command: 'resume', description: 'Включить автоматику' },
     // Widgets: built-in ones and those optional modules bring, for example /trade.
     ...widgets.widgetKinds().filter((k) => !k.hidden).map((k) => ({ command: k.kind, description: String(k.description || k.kind).slice(0, 60) })),
-  ]).catch(() => {});
+  ]).catch(logged('Бот: список команд'));
   // Name and descriptions only when they changed: Telegram limits setMyName to a few calls a day.
   const nm = config.assistantName;
   const about = {
@@ -1112,7 +1113,7 @@ export function startBot() {
       // Once more: the menu got quick request buttons.
       if (ownerId() && kvGet('menu_version', 0) < 3) {
         kvSet('menu_version', 3);
-        bot.api.sendMessage(ownerId(), '⌨️ В меню появились быстрые кнопки: нажал, и запрос ушёл. Меню открывается кнопкой ▦ в поле ввода. Поменять: напиши «поменяй кнопки…».', { reply_markup: mainKeyboard(currentProject()), disable_notification: true }).catch(() => {});
+        bot.api.sendMessage(ownerId(), '⌨️ В меню появились быстрые кнопки: нажал, и запрос ушёл. Меню открывается кнопкой ▦ в поле ввода. Поменять: напиши «поменяй кнопки…».', { reply_markup: mainKeyboard(currentProject()), disable_notification: true }).catch(logged('Бот: быстрые кнопки'));
       }
     },
   }).catch((e) => {

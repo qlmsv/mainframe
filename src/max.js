@@ -13,6 +13,7 @@ import { setMailApprover, decideSend } from './mailbox.js';
 import { setMainframeHandlers } from './mcp.js';
 import { saveUpload, withAttachments } from './uploads.js';
 import { transcribeAudio, voiceEnabled } from './voice.js';
+import { cosmetic } from './oops.js';
 
 const API = (process.env.MAX_API_URL || 'https://platform-api2.max.ru').replace(/\/$/, '');
 const token = () => String(process.env.MAX_TOKEN || '').trim();
@@ -124,7 +125,7 @@ async function deliver(r) {
   if (mid && text.length <= LIMIT) {
     try { await maxEdit(mid, text, rows); return; } catch { /* the thinking message is gone: send anew */ }
   }
-  if (mid) await maxDelete(mid).catch(() => {});
+  if (mid) await maxDelete(mid).catch(cosmetic('MAX: удаление'));
   await maxSend(id, text, rows);
 }
 
@@ -198,7 +199,7 @@ async function onCallback(u) {
   const userId = cb.user?.user_id;
   if (!userId || String(userId) !== String(maxOwnerId())) return;
   const data = String(cb.payload || '');
-  await call('POST', '/answers', { query: { callback_id: cb.callback_id }, body: { notification: '✓' } }).catch(() => {});
+  await call('POST', '/answers', { query: { callback_id: cb.callback_id }, body: { notification: '✓' } }).catch(cosmetic('MAX: ответ на кнопку'));
   if (data.startsWith('cs:')) return chatsetup.onButton(port(userId), data);
   if (data.startsWith('ask:')) return runTask(userId, data.slice(4));
   if (data.startsWith('ms:')) {

@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { get, run, all, now, addLog, redact } from './db.js';
 import { bus } from './bus.js';
+import { logged } from './oops.js';
 
 const DAY = 86400000;
 export const UNCERTAIN_SEND = 'Доставка не подтверждена. Проверь отправленные сообщения в исходном сервисе; повтор заблокирован.';
@@ -110,7 +111,7 @@ export const onSendDone = (fn) => listeners.add(fn);
 
 function arm(id, dueAt) {
   clearTimeout(timers.get(id));
-  timers.set(id, setTimeout(() => trackSend(fire(id)).catch(() => {}), Math.max(0, dueAt - Date.now())));
+  timers.set(id, setTimeout(() => trackSend(fire(id)).catch(logged('Отправка по расписанию', 'error')), Math.max(0, dueAt - Date.now())));
 }
 async function fire(id) {
   timers.delete(id);
@@ -134,7 +135,7 @@ async function fire(id) {
 function sendChanged(id) {
   bus.change('outbox', id);
   const done = getSend(id);
-  for (const fn of listeners) Promise.resolve().then(() => fn(done)).catch(() => {});
+  for (const fn of listeners) Promise.resolve().then(() => fn(done)).catch(logged('Отправка: подписчик'));
 }
 
 export function cancelSend(id) {

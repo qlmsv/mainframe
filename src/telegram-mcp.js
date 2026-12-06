@@ -190,7 +190,8 @@ async function voiceText(chatId, m) {
     if (!text) throw new Error(res?.error || res?.reason || (typeof res === 'string' ? res : 'пустой ответ'));
     addLog('telegram', `${label} расшифровано за ${((Date.now() - started) / 1000).toFixed(1)} с`);
     return `🎤 ${label}: ${text}`;
-  } catch (e) {
+  } catch (first) {
+    let e = first;
     // The Mac's whisper is away: download the audio and transcribe it on this server.
     if (localWhisperReady()) {
       try {

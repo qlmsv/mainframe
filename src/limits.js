@@ -10,6 +10,7 @@ import { config } from './config.js';
 import { kvGet, kvSet, addLog, now, run } from './db.js';
 import { bus } from './bus.js';
 import { sessionEnv, resolveModel, isClaude } from './models.js';
+import { logged } from './oops.js';
 
 export const LIMIT_RE = /hit your [\w -]*limit|usage limit|limit reached|out of (?:extra )?usage/i;
 export const ACCESS_RE = /payment is past due|past due|can't use your Claude subscription|cannot use your Claude subscription|settings\/billing|subscription (?:has )?(?:expired|ended|is inactive|was cancel)|Failed to authenticate|OAuth session expired|login reached its time limit|Invalid API key|Please run \/login/i;
@@ -125,7 +126,7 @@ export function noteSuccess() {
   kvSet('claude_breaker', { fails: 0, open: false });
   if (wasOpen) {
     addLog('system', `Предохранитель снят: Claude снова отвечает (пауза ${Math.round((Date.now() - (b.since || Date.now())) / 60000)} мин)`);
-    for (const fn of recovered) Promise.resolve().then(() => fn(b)).catch(() => {});
+    for (const fn of recovered) Promise.resolve().then(() => fn(b)).catch(logged('Лимиты: подписчик'));
   }
   bus.change('claude_health');
 }

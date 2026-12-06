@@ -99,14 +99,6 @@ function clean(s, keepLines = false) {
     .replace(/[ \t]+/g, ' ');
   return keepLines ? t.replace(/\n\s*\n\s*\n+/g, '\n\n').trim() : t.replace(/•\s*/g, '').replace(/\s+/g, ' ').trim();
 }
-// Where a bot lead came from, in words (no button ids, no utm tails).
-function srcName(v) {
-  const t = String(v || '').split('·').pop().replace(/\butm_[a-z]+=[^\s&·]*&?/gi, '').trim();
-  if (/hero/i.test(t)) return 'с главной сайта';
-  if (/dock|menu|меню/i.test(t)) return 'из меню сайта';
-  if (/^кнопка\s+/i.test(t)) return 'с сайта';
-  return t.replace(/[?&]+$/, '').trim();
-}
 // A card statement line like «GRAB* A-A3UUODX» or «FACEBK *LXG7QD» becomes a readable name.
 function merchantName(v) {
   const t = String(v || '').replace(/\s*\(.*\)\s*$/, '').trim();
@@ -222,7 +214,6 @@ function lineSvg(vals, { w = 200, h = 80, color = '#fff', fill = .3, sw = 2, cls
   const p = pts(vals, w, h, 6, 4, min, max), d = smooth(p), id = `lg${++uid}`;
   return `<svg class="draw ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${fill}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${fill ? `<path d="${d} L${w},${h} L0,${h}Z" fill="url(#${id})"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`;
 }
-const hbars = (vals) => { const mx = Math.max(1, ...vals); return `<div class="hbars" aria-hidden="true">${vals.map((v, i) => `<i style="height:${Math.max(10, v / mx * 100)}%;--d:${i * 45}ms"></i>`).join('')}</div>`; };
 // Bar chart in the mockup's style. money: true hides the y axis values like any sum.
 function barChart({ labels, vals, vals2, money: isMoney, now, h = 220, label, tips }) {
   const tipOf = (i) => `${tips?.[i] || labels[i] || ''}: ${isMoney ? money(vals[i], 'RUB', { approx:true }) : num(vals[i])}${vals2 ? `, расходы ${isMoney ? money(vals2[i], 'RUB', { approx:true }) : num(vals2[i])}` : ''}`.replace(/<[^>]+>/g, '');
@@ -514,45 +505,6 @@ const teamRow = (place) => teamStrip(() => {
 }, 'Кто ведёт этот раздел');
 
 /* ================= Главная: карта команды ================= */
-const DEPTS = [['marketing', 'Маркетинг', 'megaphone', '#c9638a'], ['crm', 'Продажи', 'deals', '#3f9e86'], ['finance', 'Деньги', 'wallet', '#c98a3a'], ['other', DEPT_NAMES.other, 'chart', '#4f7bbf']];
-function teamMapHtml() {
-  const nk = nekit(), all = projectsSorted().filter((p) => !isNekit(p));
-  const deptOf = placeOfAgent;
-  const runOf = (p) => running().find((r) => r.status === 'running' && (idsOf(p).includes(r.project_id) || sameName(r.project, p.name)));
-  const asks = asked();
-  const members = DEPTS.map(([k]) => all.filter((p) => deptOf(p) === k)).map((l) => l.sort((a, b) => teamDefaults(deptOf(a)).findIndex((e) => sameName(e.name, a.name)) - teamDefaults(deptOf(b)).findIndex((e) => sameName(e.name, b.name))));
-  const edges = [['tYou', 'tNekit']], hot = [];
-  const cols = [];
-  DEPTS.forEach(([k, name, ic, color], i) => {
-    const list = members[i];
-    if (!list.length) return;
-    edges.push(['tNekit', `tD${k}`, 'down']);
-    const busy = list.filter((p) => runOf(p)).length, wait = list.filter((p) => empStatus(p)[0] === 'wait').length;
-    if (busy) hot.push(['tNekit', `tD${k}`]);
-    let prev = `tD${k}`, html = flowNode(`tD${k}`, ic, color, name, busy ? `работают: ${busy} из ${list.length}` : wait ? `ждут тебя: ${wait}` : 'все свободны', { cnt: list.length, nav: k === 'other' || !routeAvailable(k) ? 'team' : k, wait: !busy && wait > 0 });
-    // People hang under their department one after another; a working one lights the chain down to him.
-    const lit = list.findIndex((p) => runOf(p));
-    list.forEach((p, j) => {
-      const id = `tP${p.id}`, r = runOf(p), [st] = empStatus(p);
-      edges.push([prev, id]);
-      if (lit >= 0 && j <= list.map((x) => Boolean(runOf(x))).lastIndexOf(true)) hot.push([prev, id]);
-      html += flowNode(id, empIcon(p), HC[empG(p, projIndex(p))] || '#6a5a4e', empName(p), scrub(roleOf(p)), { run: r, wait: st === 'wait', proj: p });
-      prev = id;
-    });
-    cols.push(`<div class="tm-col">${html}</div>`);
-  });
-  const nkRun = nk && runOf(nk);
-  if (nkRun) hot.push(['tYou', 'tNekit']);
-  const now = running().find((r) => r.status === 'running');
-  const nextT = (D.tasks || []).filter((t) => t.enabled && t.next_run).sort((a, b) => a.next_run - b.next_run)[0];
-  return flowPanel({
-    key:'team', title:'Команда ИИ', sub:'Кто за что отвечает и кто работает прямо сейчас. Нажми на сотрудника, чтобы дать задачу',
-    edges, hot, legend:false,
-    bar: flowBar(now, (r) => empName(projById(r.project_id) || { name: r.project }), asks, nextT ? `дальше: ${clean(nextT.name).slice(0, 60)}, ${when(nextT.next_run)}` : 'по расписанию ничего не ждёт'),
-    body: `<div class="tm-top">${flowNode('tYou', 'users', '#7a6352', ownerName(), asks.length ? `ждут твоего решения: ${asks.length}` : 'решения за тобой', { avaHtml:`<b class="fl-ini">${esc(ownerName()[0])}</b>`, wait: asks.length > 0, nav:'home?notif=1' })}${nk ? flowNode('tNekit', 'ai', '#c98a1e', empName(nk), ASSISTANT_JOB.replace(/^Главный помощник: /, 'главный: '), { run: nkRun, proj: nk, avaHtml:'<mf-spark size="30"></mf-spark>' }) : ''}</div>
-      <div class="tm-cols" style="--cols:${cols.length}">${cols.join('')}</div>`,
-  });
-}
 
 /* ================= Обзор ================= */
 function homeToday() {
@@ -580,22 +532,6 @@ function renderHome() {
   <section class="tiles hrow-m gap" data-n="${optionalAvailable('crm') ? 2 : 1}" style="--n:${optionalAvailable('crm') ? 2 : 1}" aria-label="Главные цифры">${tiles}</section>
   ${calendarHtml ? `<div class="home-c solo">${calendarHtml}</div>` : ''}`;
 }
-function perDayMoney(items, days, dir) {
-  const keys = [...Array(days)].map((_, i) => isoDay(Date.now() - (days - 1 - i) * 864e5));
-  const c = Object.fromEntries(keys.map((k) => [k, 0]));
-  for (const x of items || []) if ((x.direction || 'out') === dir) { const k = isoDay(x.at); if (k in c) c[k] += toRub(x.amount, x.currency) || 0; }
-  return { keys, vals: keys.map((k) => c[k]) };
-}
-function hotList() {
-  const list = openDeals().sort((a, b) => (toTs(a.next_at) ?? 9e15) - (toTs(b.next_at) ?? 9e15));
-  if (!list.length) return emptyBox('deals', 'Сделок пока нет', 'Добавь первую, и она появится здесь', btn('Добавить сделку', 'plus', 'data-act="new-deal"', true, true));
-  return list.slice(0, 8).map((c, i) => `<article class="mini g-${G[i % G.length]}" data-deal="${esc(c.id)}" tabindex="0" role="button" aria-label="Сделка ${esc(c.name)}">
-    <div class="mi-top"><span class="chip">${esc(stageOf(c.stage).name)}</span><span class="mi-sum">${c.amount ? money(Number(c.amount), c.currency || 'RUB', { short:true }) : ''}</span></div>
-    <h3>${txt(c.name)}${c.company ? `: ${txt(c.company)}` : ''}</h3>
-    <div class="mi-f">${I('calendar', 12)}<span class="clamp1">${txt(c.next_step || 'Следующий шаг не задан')}${c.next_at ? `, ${dayWord(c.next_at)}` : ''}</span></div>
-    <span class="go" aria-hidden="true">${I('arrowR', 14)}</span>
-  </article>`).join('');
-}
 function workRow(w) {
   const k = /ждёт/i.test(w.status) ? 'clock' : /провер/i.test(w.status) ? 'eye' : 'check';
   const p = projByName(w.project);
@@ -621,17 +557,6 @@ function aiPanel() {
   }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
   const last = need(['worklog'], () => { const w = worklog().slice(0, 3); return w.length ? `<div class="ai-last">${w.map(workRow).join('')}</div>` : ''; }, skRows(2, 44));
   return `<section class="panel chart-p" aria-labelledby="aip-h"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><h2 id="aip-h">Сделано ИИ</h2><div class="right"><button class="pill-sm" type="button" data-nav="team">Команда ${I('chevR', 12)}</button></div></div>${body}${last}</section>`;
-}
-// Spending for 14 days by day, and where the money of the month went (shares stay visible, sums hidden).
-function moneyPanel() {
-  const body = need(['finance'], () => {
-    const f = D.finance, sp = perDayMoney(f.items, 14, 'out'), total = sp.vals.reduce((a, b) => a + b, 0);
-    const { list } = catsRub(f);
-    const chart = barChart({ labels: sp.keys.map((k, i) => (i % 4 === 1 || i === 13 ? (i === 13 ? 'сег.' : String(Number(k.slice(8)))) : '')), tips: sp.keys.map((k) => dShort(Date.parse(`${k}T12:00`))), vals: sp.vals, money:true, now:13, h:118, label:'Расходы по дням за 14 дней' });
-    return `<div class="cp-num"><b>${money(total, 'RUB', { approx:true })}</b><span>за 14 дней</span></div>${chart}
-      ${list.length ? `<div class="cp-cats">${list.slice(0, 3).map((x) => `<span><i style="background:${x.c}"></i>${esc(cap1(x.n))} <b class="num">${pct(x.p)}</b></span>`).join('')}</div>` : ''}`;
-  }, '<div class="sk" style="height:170px;border-radius:14px"></div>');
-  return `<section class="panel chart-p" aria-labelledby="mp-h"><div class="p-h"><span class="p-ic">${I('card', 12)}</span><h2 id="mp-h">Расходы</h2><div class="right"><button class="pill-sm" type="button" data-nav="finance">Деньги ${I('chevR', 12)}</button></div></div>${body}</section>`;
 }
 // Hero: the first open decision; without decisions, the top deal or the latest work.
 function homeWaits() {
@@ -808,7 +733,7 @@ function postAttribution() {
 }
 function renderDeals() {
   if (!optionalAvailable('crm')) return ph('Продажи', '') + emptyBox('deals', 'CRM не подключена', 'Воронка появится после подключения модуля.');
-  const all = clients(), open = openDeals(), won = all.filter((c) => ['won', 'paid'].includes(c.stage)), lost = all.filter((c) => NEG.includes(c.stage));
+  const all = clients(), open = openDeals();
   const none = Boolean(D.crm) && !all.length;
   const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
   if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
@@ -1179,7 +1104,6 @@ const waWeb = () => fresh15(D.web?.whatsapp);
 const igOn = () => fresh15(D.web?.instagram);
 const waOn = () => D.wa?.state === 'open' || (D.wa?.linked && D.wa?.state === 'connecting') || waWeb();
 // Zalo runs on the server like WhatsApp since 6.12.2026: linked once by a QR from the pult.
-const zlOn = () => D.zalo?.state === 'open' || (D.zalo?.linked && D.zalo?.state === 'connecting');
 function zaloLine() {
   if (!optionalAvailable('zalo') || !D.zalo) return '';
   const z = D.zalo;
@@ -1306,33 +1230,10 @@ async function loadMsgHistory(id) {
 /* ================= Соцсети: названия (для постов в CRM) ================= */
 const NET = { instagram:['Instagram', 'camera'], youtube:['YouTube', 'chart'], threads:['Threads', 'chat'], telegram:['Telegram', 'send'], tiktok:['TikTok', 'megaphone'], linkedin:['LinkedIn', 'briefcase'], facebook:['Facebook', 'users'] };
 const netName = (n) => (NET[n] || [n])[0] || 'Сеть';
-const POST_ST = { draft:['free', 'черновик'], scheduled:['wait', 'в плане'], sending:['wait', 'отправляется'], published:['ok', 'вышел'], failed:['bad', 'ошибка'], metricool_draft:['free', 'черновик'] };
-const sinceMin = (t) => { const m = Math.max(1, Math.round((Date.now() - (toTs(t) || Date.now())) / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
 const runWhat = (r) => clean(r.progress?.text || String(r.prompt || '').replace(/^⏰\s*/, '')).slice(0, 90);
 
 // Every flow on the page registers its lines and which of them carry work now; drawFlow draws them all.
 const FLOWS = {};
-function flowBar(now, role, asks, idle) {
-  return now ? `<i class="fl-dot"></i><b>${esc(role(now))}</b><span>${esc(runWhat(now))} · ${sinceMin(now.started_at)}</span>`
-    : asks.length ? `<i class="fl-dot w"></i><b>Ждёт тебя</b><span>${asks.length} ${plural(asks.length, 'вопрос', 'вопроса', 'вопросов')}: ${esc(clean(asks[0].question || asks[0].title).slice(0, 80))}</span>`
-    : `<i class="fl-dot off"></i><b>Все свободны</b><span>${esc(idle)}</span>`;
-}
-function flowPanel({ key, title, sub, bar, cols, body, edges, hot, legend }) {
-  FLOWS[key] = { edges, hot };
-  return `<section class="panel fl" aria-labelledby="fl-h-${key}">
-    <div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2 id="fl-h-${key}">${title}</h2><div class="sub">${sub}</div></div></div>
-    <div class="fl-now" role="status">${bar}</div>
-    <div class="fl-board ${body ? 'fl-tree' : ''}" data-flow="${key}"><svg class="fl-wires" aria-hidden="true"></svg>${body || `<div class="fl-cols" style="--cols:${cols.length}">${cols.join('')}</div>`}</div>
-    <div class="fl-leg"><span><i class="g"></i>работает сейчас</span><span><i class="y"></i>ждёт твоего решения</span>${legend === false ? '' : `<span><i class="d"></i>${legend || 'пунктир: выходит сам'}</span>`}</div>
-  </section>`;
-}
-function flowNode(id, ic, color, name, sub, o = {}) {
-  const r = o.run;
-  const line = r ? `<small class="fl-live">${esc(runWhat(r) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></small>` : `<small>${o.html ? sub : esc(sub)}</small>`;
-  const attrs = o.proj ? `data-proj="${esc(o.proj.id)}"` : o.deal ? `data-deal="${esc(o.deal)}"` : `data-nav="${o.nav || 'team'}"`;
-  return `<button class="fl-n ${r ? 'run' : ''} ${o.wait ? 'wait' : ''}" type="button" id="fl-${id}" ${attrs} aria-label="${esc(name)}: ${esc(r ? `работает, ${runWhat(r)}` : o.html ? sub.replace(/<[^>]+>/g, '') : sub)}">
-    <span class="fl-ava ${o.avaHtml ? 'own' : ''}" style="--c:${color}">${o.avaHtml || I(ic, 17)}</span><span class="fl-t"><b>${esc(name)}</b>${line}</span>${o.cnt != null ? `<span class="fl-c num">${o.cnt}</span>` : ''}</button>`;
-}
 
 /* ================= CRM: река продаж ================= */
 const RV_SRC = [
@@ -1363,7 +1264,7 @@ const RV_DEMO = [
   { id:'demo5', name:'Ерлан', source:'YouTube', stage:'talk' },
   { id:'demo6', name:'Айгерим', source:'Threads', stage:'noanswer' },
 ];
-try { const v = new URLSearchParams(location.search).get('video'); if (v != null) localStorage.setItem('mf_video', v === '0' ? '' : '1'); } catch {}
+try { const v = new URLSearchParams(location.search).get('video'); if (v != null) localStorage.setItem('mf_video', v === '0' ? '' : '1'); } catch { /* storage off */ }
 const rvVideo = () => { try { return Boolean(localStorage.getItem('mf_video')); } catch { return false; } };
 const rvMoney = (m) => (S.money ? `${fmtNum(m.v, m.cur)}${NB}${sign(m.cur)}` : `•••${NB}${sign(m.cur)}`);
 function riverData() {
@@ -1397,7 +1298,7 @@ function riverHtml() {
 // Drawn after render, at the board's real width (1 unit = 1 px, narrow screens scroll sideways).
 function drawRiver() {
   const board = document.querySelector('[data-river]'); if (!board) return;
-  const svg = board.querySelector('svg'), NS = 'http://www.w3.org/2000/svg', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const svg = board.querySelector('svg'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const r = riverData(); RV = [];
   // A phone gets two columns (from where → where now); the money is in the cards above.
   const cw = board.clientWidth - 16, narrow = cw < 560, W = narrow ? cw : Math.max(board.clientWidth, 680), top = 34, nodeW = 12, gap = 14;
@@ -1437,7 +1338,7 @@ function riverPick(i) {
   document.querySelectorAll('.rv-svg [data-rv]').forEach((e) => e.classList.toggle('sel', e.dataset.rv === String(i)));
   box.innerHTML = `<b>${esc(s.title)}</b>${s.ppl.length ? s.ppl.map((p) => (String(p.id).startsWith('demo') ? `<span class="chip gl">${esc(clean(p.name))}<small>${esc(stageOf(p.stage).name.toLowerCase())}</small></span>` : `<button class="chip gl" type="button" data-deal="${esc(p.id)}">${esc(rvVideo() && ['won', 'paid'].includes(p.stage) ? clean(p.name) : rvWho(p))}<small>${esc(stageOf(p.stage).name.toLowerCase())}</small></button>`)).join('') : '<span class="muted">пока никого</span>'}`;
 }
-document.addEventListener('dblclick', (e) => { if (!e.target.closest?.('#rv-h')) return; try { localStorage.setItem('mf_video', rvVideo() ? '' : '1'); } catch {} render({ calm:true }); });
+document.addEventListener('dblclick', (e) => { if (!e.target.closest?.('#rv-h')) return; try { localStorage.setItem('mf_video', rvVideo() ? '' : '1'); } catch { /* storage off */ } render({ calm:true }); });
 document.addEventListener('click', (e) => { const t = e.target.closest?.('.rv-svg [data-rv]'); if (t) riverPick(Number(t.dataset.rv)); });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rv-svg [data-rv]')) { e.preventDefault(); riverPick(Number(e.target.dataset.rv)); } });
 addEventListener('resize', () => { if (document.querySelector('[data-river]')) drawRiver(); });
@@ -1970,7 +1871,7 @@ function openStageEdit(id) {
 }
 // Every stage in one list: the closed ones are not columns of their own on the board.
 function stagesDrawer() {
-  const st = stages(), kindName = Object.fromEntries(STAGE_KINDS);
+  const st = stages();
   return `<aside class="drawer g-indigo" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero"><div class="r1"><span class="chip">${I('layers', 12)}Воронка</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">Этапы воронки</h2><p>Нажми на этап, чтобы переименовать, сдвинуть или удалить</p>
@@ -2101,7 +2002,7 @@ function askDrawer(id) {
 }
 function projDrawer(id) {
   const p = (D.projects || []).find((x) => x.id === Number(id)); if (!p) return '';
-  const g = empG(p, projIndex(p)), [k, lab] = empStatus(p);
+  const g = empG(p, projIndex(p)), [k] = empStatus(p);
   const run = running().find((r) => idsOf(p).includes(r.project_id) && r.status === 'running');
   const tl = S.tl[p.id], past = S.past[p.id];
   const pastHtml = !past ? `<button class="btn sm ms-past" type="button" data-past="${esc(p.id)}">${I('history', 14)}Показать раньше</button>`

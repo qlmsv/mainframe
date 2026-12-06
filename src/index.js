@@ -21,6 +21,7 @@ import { resumeOutbox, stopOutbox } from './outbox.js';
 import { watchBridges, stopBridges } from './bridges.js';
 import { stopSemantic } from './semantic.js';
 import { startTunnel, stopTunnel } from './tunnel.js';
+import { logged } from './oops.js';
 
 // Self-restart for code changes: wait until no session is running, then exit;
 // launchd (KeepAlive) starts the new code. The run that asked finishes its answer first.
@@ -67,9 +68,9 @@ startDeferred();
 startBreakerProbe();
 onClaudeRecovered(() => {
   if (shuttingDown) return;
-  sendOwner('✅ Подписка Claude снова работает: фоновые задачи продолжаются.').catch(() => {});
+  sendOwner('✅ Подписка Claude снова работает: фоновые задачи продолжаются.').catch(logged('Сообщение владельцу'));
   // Messages that could not be sorted while Claude was down.
-  for (const { id } of all("SELECT id FROM inbox WHERE status = 'new' AND created_at > ?", Date.now() - 86400000)) classify(id).catch(() => {});
+  for (const { id } of all("SELECT id FROM inbox WHERE status = 'new' AND created_at > ?", Date.now() - 86400000)) classify(id).catch(logged('Разбор входящих'));
 });
 // The register of finished work: a cheap summary of runs that clearly produced something (src/worklog.js).
 onRunFinished((r, project) => {
@@ -77,7 +78,7 @@ onRunFinished((r, project) => {
 });
 // The computer's bridges: checked every minute, restarted when down, one message after a long outage.
 watchBridges({
-  notify: (t) => sendOwner(t, { disable_notification: false }).catch(() => {}),
+  notify: (t) => sendOwner(t, { disable_notification: false }).catch(logged('Мосты: сообщение владельцу')),
   busyMac: () => activeRuns().some((id) => { const x = get('SELECT p.cwd FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', id); return x && isMacProject(x.cwd); }),
 });
 startTunnel(() => updateMenuButton());
