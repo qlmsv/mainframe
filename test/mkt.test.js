@@ -52,3 +52,46 @@ test('content pipeline: top of the day, styles in rotation, posts, video bank', 
   assert.equal(c.top.length, 2); assert.equal(c.posts.length, 1); assert.equal(c.videos.length, 1); assert.equal(c.styles.length, 2);
   assert.equal(m.board({ dept: 'crm' }).content, undefined);
 });
+
+test('rivals ranking: against the channel average, young posts scaled, ads, short, taken and repeated news dropped', () => {
+  const H = 3600000, at = Date.UTC(2026, 11, 6, 6);
+  const long = (s) => `${s} ${'да и '.repeat(60)}`;
+  const old = (n, v) => Array.from({ length: n }, (_, i) => ({ id: 100 + i, at: at - (40 + i) * H, text: long(`старый пост ${i}`), views: v }));
+  const channels = [
+    { source: '@big', base: 'https://t.me/big', posts: [...old(4, 5000),
+      { id: 1, at: at - 20 * H, text: long('Claude Code бесплатный гайд'), views: 6000, forwards: 40 },
+      { id: 2, at: at - 10 * H, text: long('Реклама erid: курс'), views: 20000 },
+      { id: 3, at: at - 12 * H, text: 'коротко', views: 30000 },
+      { id: 4, at: at - 14 * H, text: long('слабый пост'), views: 2000 }] },
+    { source: '@small', base: 'https://t.me/small', posts: [...old(4, 300),
+      { id: 7, at: at - 6 * H, text: long('Нейросеть отвечает клиентам ночью'), views: 300 },
+      { id: 8, at: at - 8 * H, text: long('Claude Code бесплатный гайд'), views: 900 },
+      { id: 9, at: at - 1 * H, text: long('совсем свежий'), views: 900 }] },
+  ];
+  const r = m.rankRivals(channels, { at, usedUrls: ['https://t.me/small/7'] });
+  const urls = r.picked.map((p) => p.url);
+  // @small/8: 900 against an average of 300, 8 hours old, scaled ×3 = ratio 9; the same news at @big/1 drops.
+  assert.equal(urls[0], 'https://t.me/small/8');
+  assert.ok(!urls.includes('https://t.me/big/1'));
+  assert.ok(!urls.includes('https://t.me/big/2') && !urls.includes('https://t.me/big/3') && !urls.includes('https://t.me/big/4'));
+  assert.ok(!urls.includes('https://t.me/small/7'), 'already taken');
+  assert.ok(!urls.includes('https://t.me/small/9'), 'younger than 3 hours');
+  assert.deepEqual(r.skipped, { ads: 1, short: 1, used: 1, same: 1 });
+  assert.ok(m.similar(long('Claude Code бесплатный гайд'), long('Claude Code бесплатный гайд')) > 0.35);
+});
+
+test('styles: one day, a different style for each network; video keeps format and script', () => {
+  const ids = m.styles({ kind: 'текст' }).rows.map((r) => r.id);
+  const s3 = m.addStyle({ kind: 'текст', name: 'Миф и правда' }).id;
+  ids.push(s3);
+  const first = m.styles({ kind: 'текст', network: 'linkedin' }).next.id;
+  m.addPost({ network: 'linkedin', text: 'x', style_id: first });
+  const second = m.styles({ kind: 'текст', network: 'telegram' }).next.id;
+  assert.notEqual(second, first);
+  m.addPost({ network: 'telegram', text: 'y', style_id: second });
+  const third = m.styles({ kind: 'текст', network: 'blog' }).next.id;
+  assert.ok(![first, second].includes(third));
+  const v = m.addVideo({ title: 'Скринкаст: агент разбирает почту', hook: 'Смотри, я не открываю почту', format: 'скринкаст', script: '0–3 с: хук\n3–40 с: показ\n40–50 с: призыв' });
+  const row = m.videos().find((x) => x.id === v.id);
+  assert.equal(row.format, 'скринкаст'); assert.match(row.script, /0–3 с/);
+});

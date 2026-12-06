@@ -87,6 +87,10 @@ CREATE INDEX IF NOT EXISTS idx_mkt_posts_day ON mkt_posts(day);
 CREATE TABLE IF NOT EXISTS mkt_video (
   id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, hook TEXT DEFAULT '', points TEXT DEFAULT '', cta TEXT DEFAULT '',
   top_id INTEGER, author TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'новая', at INTEGER NOT NULL, updated_at INTEGER NOT NULL);`);
+// Видео (6.12.2026, из конвейера 503da49): как снимать и черновик сценария 30–60 секунд по таймкодам.
+for (const col of ['format', 'script']) {
+  if (!all('PRAGMA table_info(mkt_video)').some((c) => c.name === col)) db.exec(`ALTER TABLE mkt_video ADD COLUMN ${col} TEXT DEFAULT ''`);
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 // День по часовому поясу владельца (процесс живёт в OWNER_TZ).
@@ -107,6 +111,49 @@ export function addTop({ source, title, url = '', views = 0, forwards = 0, react
 }
 export const topOf = (day = today()) => all('SELECT * FROM mkt_top WHERE day = ? ORDER BY views DESC, forwards DESC', day);
 
+// Отбор постов конкурентов для топа (из конвейера 503da49). «Популярный» значит просмотры выше среднего
+// своего канала (хит маленького канала тоже считается); молодой пост ещё набирает просмотры, его цифра
+// пересчитывается на сутки (не больше ×3). Реклама, короткие посты, уже взятые в топ и одна новость
+// в нескольких каналах отсеиваются. channels: [{ source, base, posts: [{ id, at, text, views, forwards, reactions }] }]
+// за последнюю неделю. Без базы и Telegram: проверяется в test/mkt.test.js.
+export const AD_RE = /erid|#реклама|реклама\b|партн[её]рский материал|розыгрыш|giveaway|промокод/i;
+const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-zа-яё0-9 ]/gi, ' ').split(/\s+/).filter((w) => w.length > 4));
+export const similar = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); };
+export function rankRivals(channels, { at = Date.now(), windowH = 36, minAgeH = 3, minLen = 200, limit = 5, usedUrls = [] } = {}) {
+  const used = new Set(usedUrls);
+  const cands = [];
+  const skipped = { ads: 0, short: 0, used: 0, same: 0 };
+  for (const c of channels) {
+    const posts = (c.posts || []).filter((p) => p.views > 0);
+    const old = posts.filter((p) => at - p.at > 86400000);
+    const pool = old.length >= 3 ? old : posts;
+    const avg = pool.length ? pool.reduce((s, p) => s + p.views, 0) / pool.length : 0;
+    if (!avg) continue;
+    for (const p of posts) {
+      const age = at - p.at;
+      if (age < minAgeH * 3600000 || age > windowH * 3600000) continue;
+      if (AD_RE.test(p.text || '')) { skipped.ads++; continue; }
+      if (String(p.text || '').length < minLen) { skipped.short++; continue; }
+      const url = c.base ? `${c.base}/${p.id}` : '';
+      if (url && used.has(url)) { skipped.used++; continue; }
+      const views = age < 86400000 ? p.views * Math.min(3, 86400000 / Math.max(age, 3600000)) : p.views;
+      const ratio = views / avg;
+      if (ratio < 1) continue;
+      cands.push({ source: c.source, url, text: String(p.text), views: p.views, forwards: p.forwards || 0, reactions: p.reactions || 0, ratio: Math.round(ratio * 10) / 10, hours: Math.round(age / 3600000) });
+    }
+  }
+  cands.sort((a, b) => b.ratio - a.ratio || b.forwards - a.forwards || b.reactions - a.reactions);
+  const picked = [];
+  for (const c of cands) {
+    if (picked.length >= limit) break;
+    if (picked.some((x) => similar(x.text, c.text) > 0.35)) { skipped.same++; continue; }
+    picked.push(c);
+  }
+  return { picked, candidates: cands.length, skipped };
+}
+// Ссылки постов, уже взятых в топ за последние 14 дней: второй раз не берутся.
+export const usedTopUrls = () => all(`SELECT url FROM mkt_top WHERE url != '' AND at > ?`, Date.now() - 14 * 86400000).map((r) => r.url);
+
 export function addStyle({ kind, name, how = '', author = '' }) {
   if (!String(name || '').trim()) throw new Error('Нужно название стиля');
   const k = oneOf(kind, STYLE_KINDS, 'Виды стилей');
@@ -124,7 +171,9 @@ export function styles({ kind = 'текст', network = '' } = {}) {
       AVG(CASE WHEN p.status = 'вышел' THEN p.reactions END) reactions, SUM(COALESCE(p.leads, 0)) leads,
       MAX(CASE WHEN ? = '' OR p.network = ? THEN p.at END) last
     FROM mkt_styles s LEFT JOIN mkt_posts p ON p.style_id = s.id WHERE s.kind = ? GROUP BY s.id ORDER BY s.id`, network, network, kind);
-  const next = [...rows].sort((a, b) => (a.last || 0) - (b.last || 0) || a.id - b.id)[0] || null;
+  // В один день у каждой сети свой стиль (из конвейера 503da49): стиль, уже взятый сегодня другой сетью, идёт в конец.
+  const taken = new Set(network ? all('SELECT DISTINCT style_id FROM mkt_posts WHERE day = ? AND network != ? AND style_id IS NOT NULL', today(), network).map((r) => r.style_id) : []);
+  const next = [...rows].sort((a, b) => taken.has(a.id) - taken.has(b.id) || (a.last || 0) - (b.last || 0) || a.id - b.id)[0] || null;
   return { kind, network, rows, next };
 }
 export function stylesText(a = {}) {
@@ -158,12 +207,12 @@ export function updatePost(id, { status, text, url, views, reactions, leads } = 
 export const postsOf = ({ day = '', status = '', days = 3 } = {}) => all(`SELECT p.*, s.name style FROM mkt_posts p LEFT JOIN mkt_styles s ON s.id = p.style_id
   WHERE ${day ? 'p.day = ?' : 'p.at > ?'} ${status ? 'AND p.status = ?' : ''} ORDER BY p.at DESC LIMIT 100`, ...[day || Date.now() - days * 86400000, ...(status ? [status] : [])]);
 
-export function addVideo({ title, hook = '', points = '', cta = '', top_id = null, author = '' }) {
+export function addVideo({ title, hook = '', points = '', cta = '', format = '', script = '', top_id = null, author = '' }) {
   if (!String(title || '').trim()) throw new Error('Нужна тема видео');
   if (all(`SELECT title FROM mkt_video WHERE status != 'отказ'`).some((r) => low(r.title) === low(title))) throw new Error('Такая идея уже есть в банке');
   const t = now();
-  const r = run('INSERT INTO mkt_video (title, hook, points, cta, top_id, author, status, at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    clip(title, 200), clip(hook, 400), clip(points, 2000), clip(cta, 300), top_id == null ? null : Number(top_id), clip(author, 60), 'новая', t, t);
+  const r = run('INSERT INTO mkt_video (title, hook, points, cta, format, script, top_id, author, status, at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    clip(title, 200), clip(hook, 400), clip(points, 2000), clip(cta, 300), clip(format, 200), clip(script, 3000), top_id == null ? null : Number(top_id), clip(author, 60), 'новая', t, t);
   bus.change('mkt');
   return { id: Number(r.lastInsertRowid) };
 }
