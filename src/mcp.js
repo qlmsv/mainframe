@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { all, get, addLog } from './db.js';
 import { addWork, updateWork, STATUSES } from './worklog.js';
 import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tasksText as mktTasks, DEPTS as MKT_DEPTS, COLS as MKT_COLS, KINDS as MKT_KINDS } from './mkt.js';
+import * as mkt from './mkt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
 import { recallHybrid, recallOpen, formatRecall } from './recall.js';
 import { MAC_SERVERS } from './routing.js';
@@ -187,6 +188,34 @@ function mainframeServer(runId = null) {
       tool('mkt_report', `Записать отчёт в живую ленту отдела маркетинга (видна владельцу в пульте). kind: ${MKT_KINDS.join(', ')}. «решение»: вопрос владельцу с вариантами (1А, 1Б…) и твоим выбором.`,
         { dept: z.enum(Object.keys(MKT_DEPTS)), kind: z.enum(MKT_KINDS), text: z.string().describe('что сделано, что получилось, что нет, что улучшить; коротко') },
         async (a) => { const r = mktReport({ ...a, author: caller(), run_id: runId }); return text(`Отчёт №${r.id} в ленте`); }),
+      // Контент-конвейер (6.12.2026): топ конкурентов за день, посты по стилям по кругу, банк идей для видео.
+      tool('mkt_top_add', 'Положить в «Топ конкурентов за день» один популярный пост конкурента за последние сутки (виден владельцу в пульте). Только факты с поста: просмотры, пересылки, реакции. Текст конкурента не копировать, в title своими словами, о чём пост и чем цепляет.',
+        { source: z.string().describe('канал или аккаунт, например @aiffring'), title: z.string().describe('о чём пост и зацепка, своими словами, 1–2 фразы'), url: z.string().optional().describe('ссылка на пост, https://t.me/канал/номер'), views: z.number().int().optional(), forwards: z.number().int().optional(), reactions: z.number().int().optional(), why: z.string().optional().describe('почему зашло, коротко') },
+        async (a) => { const r = mkt.addTop(a); return text(r.dup ? `Этот пост уже в топе (#${r.id})` : `В топе дня #${r.id}`); }),
+      tool('mkt_top', 'Топ конкурентов за день (по умолчанию сегодня). day: ГГГГ-ММ-ДД.',
+        { day: z.string().optional() },
+        async ({ day }) => { const rows = mkt.topOf(day || mkt.today()); return text(rows.map((r) => `#${r.id} ${r.source}: ${r.title} (просмотры ${r.views}, пересылки ${r.forwards}, реакции ${r.reactions})${r.url ? ` ${r.url}` : ''}${r.why ? `. Почему: ${r.why}` : ''}`).join('\n') || 'Топа за этот день нет'); }),
+      tool('mkt_styles', `Стили контента с итогами (посты, просмотры, реакции, заявки) и следующий стиль по кругу. kind: ${mkt.STYLE_KINDS.join(', ')}. network: для какой сети нужен следующий стиль.`,
+        { kind: z.enum(mkt.STYLE_KINDS).optional(), network: z.enum(mkt.NETWORKS).optional() },
+        async ({ kind = 'текст', network = '' }) => text(mkt.stylesText({ kind, network }))),
+      tool('mkt_style_add', 'Добавить свой стиль контента (до 10 на вид). Стили должны сильно отличаться друг от друга: подача, длина, структура, зацепка.',
+        { kind: z.enum(mkt.STYLE_KINDS), name: z.string().describe('короткое название, например «История с цифрой»'), how: z.string().describe('как писать в этом стиле: 2–4 правила') },
+        async (a) => { const r = mkt.addStyle({ ...a, author: caller() }); return text(`Стиль #${r.id} сохранён`); }),
+      tool('mkt_post_add', `Сохранить готовый пост (черновик до «да» владельца, виден в пульте). network: ${mkt.NETWORKS.join(', ')}. style_id из mkt_styles, top_id: пост из топа, от которого взята тема.`,
+        { network: z.enum(mkt.NETWORKS), text: z.string(), style_id: z.number().int().optional(), topic: z.string().optional(), top_id: z.number().int().optional() },
+        async (a) => { const r = mkt.addPost({ ...a, author: caller() }); return text(`Пост #${r.id} (${r.network}) сохранён черновиком`); }),
+      tool('mkt_post_update', `Обновить пост: статус (${mkt.POST_ST.join(', ')}), правку текста, ссылку после выхода, просмотры, реакции и заявки для аналитики стилей.`,
+        { id: z.number().int(), status: z.enum(mkt.POST_ST).optional(), text: z.string().optional(), url: z.string().optional(), views: z.number().int().optional(), reactions: z.number().int().optional(), leads: z.number().int().optional() },
+        async ({ id, ...p }) => { const r = mkt.updatePost(id, p); return text(`Пост #${r.id}: ${r.status}`); }),
+      tool('mkt_posts', 'Посты контента: за день (day ГГГГ-ММ-ДД) или за последние days дней, можно по статусу.',
+        { day: z.string().optional(), days: z.number().int().optional(), status: z.enum(mkt.POST_ST).optional() },
+        async (a) => { const rows = mkt.postsOf(a); return text(rows.map((r) => `#${r.id} ${r.day} ${r.network} [${r.status}] стиль: ${r.style || '–'}${r.url ? ` ${r.url}` : ''}${r.views != null ? `, просмотры ${r.views}` : ''}${r.reactions != null ? `, реакции ${r.reactions}` : ''}${r.leads != null ? `, заявки ${r.leads}` : ''}\n${r.text}`).join('\n\n') || 'Постов нет'); }),
+      tool('mkt_video_add', 'Добавить идею в «Банк идей для видео» с наброском сценария (виден владельцу в пульте, он выбирает, что снимать).',
+        { title: z.string().describe('тема видео'), hook: z.string().describe('зацепка: первые 3 секунды, дословно'), points: z.string().describe('3 главные мысли, по строке'), cta: z.string().optional().describe('призыв в конце; по умолчанию бесплатный созвон на 30 минут'), top_id: z.number().int().optional() },
+        async (a) => { const r = mkt.addVideo({ ...a, cta: a.cta || 'Запишись на бесплатный созвон на 30 минут', author: caller() }); return text(`Идея #${r.id} в банке`); }),
+      tool('mkt_videos', 'Банк идей для видео: новые, отобранные владельцем («снять»), снятые и отказы за 14 дней.',
+        {},
+        async () => { const rows = mkt.videos(); return text(rows.map((r) => `#${r.id} [${r.status}] ${r.title}\nЗацепка: ${r.hook}\n${r.points}\nПризыв: ${r.cta}`).join('\n\n') || 'Банк пуст'); }),
       ...moduleTools({ tool, z, text }),
     ],
   });

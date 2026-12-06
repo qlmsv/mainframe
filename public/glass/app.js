@@ -14,6 +14,10 @@ const TEAM = {
     { name:'CRM-маркетинг', nick:'Ника', role:'CRM-маркетолог', job:'доводит заявку до созвона: напоминания и звонки' },
     { name:'Контент', nick:'Лиза', role:'Контент-мейкер', job:'посты, рилсы и сайты до заявки' },
     { name:'Привлечение', nick:'Тимур', role:'Таргетолог', job:'реклама и личные контакты: новые заявки на созвон' },
+    // Kai 06.12.2026: контент из конкурентов: разведка топа за день, посты по стилям, SEO-статья в блог.
+    { name:'Разведка конкурентов', nick:'Артём', role:'Разведчик', job:'самые популярные посты конкурентов за день' },
+    { name:'Автор текстов', nick:'Даша', role:'Автор текстов', job:'посты в Threads, LinkedIn и Telegram, стили по кругу' },
+    { name:'SEO-автор', nick:'Олег', role:'SEO-автор', job:'статья в блог everydayagent.app каждый день' },
   ],
   crm: [
     { name:'Входящие', nick:'Макс', role:'Продажник', job:'от заявки до оплаты: созвоны и дожим' },
@@ -897,7 +901,7 @@ const MKT = [
 const MKT_DEPT = { 'marketing':'head', 'marketing/product':'product', 'marketing/growth':'growth', 'marketing/content':'content', 'marketing/crm':'crm', 'marketing/analytics':'analytics' };
 const MKT_COLS = [['сделать', 'Сделать'], ['в работе', 'В работе'], ['ждёт Кая', 'Ждёт тебя'], ['готово', 'Готово']];
 // Сотрудник (имя проекта агента) → его отдел. Кай ставит задачу человеку, отдел подставляется сам.
-const MKT_STAFF = [['Руководитель маркетинга', 'head'], ['CRM-маркетинг', 'crm'], ['Привлечение', 'growth'], ['Контент', 'content']];
+const MKT_STAFF = [['Руководитель маркетинга', 'head'], ['CRM-маркетинг', 'crm'], ['Привлечение', 'growth'], ['Контент', 'content'], ['Автор текстов', 'content'], ['SEO-автор', 'content'], ['Разведка конкурентов', 'product']];
 const MKT_CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
 const mktProj = (name) => (D.projects || []).find((x) => sameName(x.name, name) || sameName(empName(x), name));
 const mktWho = (name) => { const p = mktProj(name); return p ? empName(p) : name || 'Кай'; };
@@ -985,7 +989,8 @@ function mktDeptPlan(dept, v) {
     ['Задача по плану', line ? esc(line) : 'В плане Глеба для отдела пока ничего нет'],
     dept === 'growth' && v.budget && ['Бюджет', esc(v.budget.replace(/^Бюджет\s+/, ''))],
     dept === 'crm' && v.funnel.length > 1 && ['Цель шага', `${v.funnel[0].n} заявок → ${v.funnel[1].n} созвонов`],
-    dept === 'content' && ['Сейчас', 'Отдел на паузе по твоему слову, задачи по расписанию выключены'],
+    dept === 'content' && ['Каждый день', '7:00 Артём собирает топ конкурентов за сутки. 8:00 Даша пишет посты в Threads, LinkedIn и Telegram, стили по кругу; Олег пишет SEO-статью в блог. 9:00 Лиза присылает всё тебе с кнопками «Публикуй» и «Поправь». 19:00 итог: какой стиль зашёл лучше'],
+    dept === 'product' && ['Каждый день', '7:00 Артём собирает самые популярные посты конкурентов за сутки: из них Контент делает посты и идеи для видео'],
   ].filter(Boolean);
   return mkSec('plan', 'План', `<dl class="mk-rows">${rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join('')}</dl>`);
 }
@@ -999,20 +1004,44 @@ function mktCrmSteps(f, v) {
   const rows = stages().filter((x) => x.id !== 'dup').map((x) => [x.name, f.cl.filter((c) => c.stage === x.id).length]).filter(([, n]) => n);
   return mkSec('steps', 'Заявки по шагам', rows.length ? `<table class="mk-t"><thead><tr><th>Шаг</th><th class="n">Заявок</th></tr></thead><tbody>${rows.map(([n, k]) => `<tr><td>${esc(n)}</td><td class="n">${k}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Заявок за период нет.</p>', esc(factWhen(f, v)));
 }
-// Контент: какой стиль лучше заходит. Цифры появятся, когда авторы начнут работать.
-const mktStyles = () => mkSec('styles', 'Стили', `<table class="mk-t"><thead><tr><th>Автор</th><th>Стиль</th><th class="n">Постов</th><th class="n">Охват</th><th class="n">Заявки</th></tr></thead></table><p class="muted">Пока пусто: авторы контента на паузе.</p>`);
+// Контент из конкурентов (Kai 6.12.2026): топ дня, посты по стилям, банк идей для видео, итоги стилей.
+const MKT_NET = { threads:'Threads', linkedin:'LinkedIn', telegram:'Telegram', blog:'Блог', instagram:'Instagram', youtube:'YouTube' };
+const clipT = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const nf = (v) => (v == null ? '–' : Math.round(v).toLocaleString('ru'));
+const dayRu = (d) => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? new Date(y, m - 1, dd).toLocaleDateString('ru', { day:'numeric', month:'long' }) : ''; };
+function mktTop(c) {
+  const rows = c.top || [];
+  const isToday = c.topDay === new Date().toLocaleDateString('sv');
+  return mkSec('top', 'Топ конкурентов за день', rows.length ? `<table class="mk-t"><thead><tr><th>Канал</th><th>О чём</th><th class="n">Просмотры</th><th class="n">Пересылки</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.source)}</td><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${txt(r.title)}</a>` : txt(r.title)}${r.why ? `<small class="muted">${txt(r.why)}</small>` : ''}</td><td class="n">${nf(r.views)}</td><td class="n">${nf(r.forwards)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Пока пусто. Артём соберёт топ завтра в 7:00.</p>', rows.length && !isToday ? esc(dayRu(c.topDay)) : '');
+}
+function mktPosts(c) {
+  const rows = c.posts || [];
+  return mkSec('posts', 'Посты', rows.length ? `<table class="mk-t"><thead><tr><th>Сеть</th><th>Стиль</th><th>Текст</th><th>Статус</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(MKT_NET[r.network] || r.network)}<small class="muted">${esc(dayRu(r.day))}</small></td><td>${esc(r.style || '–')}</td><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${txt(clipT(r.text, 140))}</a>` : txt(clipT(r.text, 140))}</td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Постов пока нет. Даша пишет их в 8:00, Лиза присылает тебе в 9:00.</p>', 'за 3 дня');
+}
+function mktVideos(c) {
+  const rows = c.videos || [];
+  const b = (id, to, lab) => `<button type="button" class="btn sm" data-mkt-vid="${id}" data-to="${esc(to)}">${lab}</button>`;
+  const one = (r) => `<li class="mk-vi ${r.status === 'снять' ? 'pick' : ''}"><div class="mk-vh"><b>${txt(r.title)}</b><span class="mk-k">${esc(r.status)}</span></div>${r.hook ? `<p><span class="muted">Зацепка:</span> ${txt(r.hook)}</p>` : ''}${r.points ? `<p>${txtLines(r.points)}</p>` : ''}${r.cta ? `<p><span class="muted">В конце:</span> ${txt(r.cta)}</p>` : ''}<div class="mk-va">${r.status === 'новая' ? b(r.id, 'снять', 'Снимать') + b(r.id, 'отказ', 'Убрать') : r.status === 'снять' ? b(r.id, 'снято', 'Снято') + b(r.id, 'новая', 'Отменить') : ''}</div></li>`;
+  const n = rows.filter((r) => r.status === 'снять').length;
+  return mkSec('video', 'Банк идей для видео', rows.length ? `<ul class="mk-vl">${rows.map(one).join('')}</ul>` : '<p class="muted">Пока пусто. Каждый день из топа конкурентов сюда добавляются 1–2 идеи с наброском сценария.</p>', n ? `к записи ${n}` : '');
+}
+function mktStyles(c) {
+  const rows = c.styles || [];
+  return mkSec('styles', 'Стили текстов', rows.length ? `<table class="mk-t"><thead><tr><th>Стиль</th><th class="n">Постов</th><th class="n">Вышло</th><th class="n">Просмотры</th><th class="n">Реакции</th><th class="n">Заявки</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${r.posts || 0}</td><td class="n">${r.out || 0}</td><td class="n">${nf(r.views)}</td><td class="n">${nf(r.reactions)}</td><td class="n">${r.leads || 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Стилей пока нет. Даша придумает 10 разных в первый день работы.</p>', 'средние у вышедших');
+}
 function renderMktPage(dept) {
   if (dept === 'head') return renderMktHead();
   const name = (MKT.find(([x]) => MKT_DEPT[x] === dept) || [])[1] || '';
   const pn = (MKT_STAFF.find(([, d]) => d === dept) || [])[0], p = pn ? mktProj(pn) : null;
-  const sub = p ? `Ведёт ${esc(empName(p))}${dept === 'content' ? ' · на паузе' : ''}` : 'Агент не запущен';
+  const sub = p ? `Ведёт ${esc(empName(p))}` : 'Агент не запущен';
   const head = `${ph(esc(name), sub, p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
   return head + need(['projects', 'crm', 'memory', 'mkt'], () => {
     const note = (D.memory?.notes || []).find((n) => n.name === 'marketing-plan');
     const v = note ? { ...mktPlan(note.body), raw: note.body } : null;
     const f = mktFacts(v), b = D.mkt || {};
     const mine = { ...b, tasks: (b.tasks || []).filter((t) => t.dept === dept), reports: (b.reports || []).filter((r) => r.dept === dept) };
-    const extra = dept === 'crm' ? mktCrmSteps(f, v) : dept === 'content' ? mktStyles() : '';
+    const c = b.content || {};
+    const extra = dept === 'crm' ? mktCrmSteps(f, v) : dept === 'content' ? mktTop(c) + mktPosts(c) + mktVideos(c) + mktStyles(c) : dept === 'product' ? mktTop(c) : '';
     return `<div class="mk">${mktGoalBox(MKT_GOALS[dept](f, v), f, v)}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
   });
 }
@@ -2533,6 +2562,7 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   if (t.closest('[data-undo]')) return undoLater();
+  const mvd = t.closest('[data-mkt-vid]'); if (mvd) { await act(() => api(`/api/mkt/video/${mvd.dataset.mktVid}`, { method:'PATCH', body:{ status: mvd.dataset.to } }), '', ['mkt']); return; }
   const mkv = t.closest('[data-mkt-mv]'); if (mkv) { await act(() => api(`/api/mkt/tasks/${mkv.dataset.mktMv}`, { method:'PATCH', body:{ status: mkv.dataset.to } }), '', ['mkt']); return; }
   const pr2 = t.closest('[data-post-raw]'); if (pr2) { S.ui.postRaw = Number(pr2.dataset.postRaw) || pr2.dataset.postRaw; return renderDrawer(); }
   if (t.closest('[data-skip]')) { $('#page').focus(); return; }

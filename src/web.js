@@ -177,6 +177,7 @@ route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
 route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
 route('POST', '/api/mkt/tasks', ({ body }) => mkt.addTask({ dept: body.dept, title: body.title, owner: body.owner || '', note: body.note || '', status: body.status, by: 'Кай' }));
 route('PATCH', '/api/mkt/tasks/:id', ({ p, body }) => mkt.updateTask(p.id, { status: body.status, title: body.title, owner: body.owner, note: body.note }));
+route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
 
 route('GET', '/api/inbox', ({ url }) => {
   const filter = url.searchParams.get('filter') || 'open';

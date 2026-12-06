@@ -1610,3 +1610,16 @@ button.fac-st:hover{background:var(--glass-2)}
 @media (max-width:1000px){.mk-kb{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.mk-sec{padding:14px}.mk-kb{grid-template-columns:1fr}.mk-col{min-height:0}.mk-rows{grid-template-columns:1fr}.mk-rows dt{padding-bottom:0}.mk-rows dd{border-top:0;padding-top:3px}.mk-goal b{font-size:28px}}
 .mk-gap{height:12px}
+/* Контент из конкурентов: топ дня, посты, банк идей для видео (6.12.2026) */
+.mk-t td{padding-right:10px;vertical-align:top}
+.mk-t td small{display:block;margin-top:2px;font-size:12px}
+.mk-t a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.mk-vl{list-style:none;margin:0;padding:0}
+.mk-vi{padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}
+.mk-vi:last-child{border-bottom:0}
+.mk-vi.pick{border-left:2px solid var(--ink);padding-left:10px}
+.mk-vh{display:flex;align-items:baseline;gap:4px;margin-bottom:4px}
+.mk-vi p{margin:3px 0;line-height:1.5}
+.mk-va{display:flex;gap:6px;margin-top:8px}
+.mk-va:empty{display:none}
+@media (max-width:640px){#mk-top~table th:nth-child(4),#mk-top~table td:nth-child(4){display:none}#mk-styles~table .n{width:auto;padding-left:6px;font-size:12px}#mk-styles~table th{font-size:11px}}
