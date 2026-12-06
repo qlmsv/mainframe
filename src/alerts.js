@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { Cron } from 'croner';
 import { all, get, kvGet, kvSet } from './db.js';
 import { config, DATA_DIR } from './config.js';
-import { macOnline } from './agent.js';
+import { macOnline } from './mac-runner.js';
 import { logged } from './oops.js';
 
 const THROTTLE_MS = 30 * 60000;

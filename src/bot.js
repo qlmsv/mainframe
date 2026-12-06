@@ -12,7 +12,8 @@ import { all, get, run, now, kvGet, kvSet, addLog } from './db.js';
 
 import { bus } from './bus.js';
 
-import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, addEvent, requestNewSession, activeInfo } from './agent.js';
+import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, requestNewSession, activeInfo } from './agent.js';
+import { addEvent } from './session-options.js';
 
 import { onInboxUpdate, getItem } from './dispatcher.js';
 import { alertsDigest } from './alerts.js';

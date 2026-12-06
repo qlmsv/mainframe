@@ -2,7 +2,7 @@ import './_env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const { chooseTools, chooseModel, TG_RARE_TOOLS } = await import('../src/routing.js');
-const { INBOX_BLOCKED } = await import('../src/agent.js');
+const { INBOX_BLOCKED } = await import('../src/session-options.js');
 
 test('owner chat always has Telegram, background only by words', () => {
   assert.equal(chooseTools({ prompt: 'посчитай 2+2', origin: 'bot' }).telegram, true);

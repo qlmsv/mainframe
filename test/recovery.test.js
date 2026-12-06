@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const { defaultProject, run, get, now, recoverInterrupted, INTERRUPTED_RESULT } = await import('../src/db.js');
 const { resetInterruptedTasks } = await import('../src/scheduler.js');
-const { inboxRoleOptions } = await import('../src/agent.js');
+const { inboxRoleOptions } = await import('../src/session-options.js');
 
 test('restart preserves never-started runs, task bindings and inbox links without replaying running work', () => {
   const project = defaultProject();
