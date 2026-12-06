@@ -57,6 +57,8 @@ before(async () => {
     BOT_TOKEN: '1:fixture', OWNER_TG_ID: String(owner.id), CHANNEL: 'telegram', CHAT_SETUP: 'off',
     TELEGRAM_API_ROOT: root, SPARK_STICKERS: '0', WIDGETS: 'cards', PUBLIC_URL: 'https://pult.example',
     MCP_CONFIG: path.join(process.env.DATA_DIR, 'bot-mcp.json'), MODEL_PROVIDER: 'claude',
+    // No embedding model here: on CI it would download 120 MB inside the time a run has to answer.
+    SEMANTIC: '0',
   });
   fs.writeFileSync(process.env.MCP_CONFIG, JSON.stringify({ apple: { url: `${root}/apple` } }));
   db = await import('../src/db.js');
@@ -233,7 +235,7 @@ test('an owner message runs in the session and its answer comes back to the chat
     pending.push({ update_id: ++updateId, message: message('проверь фикстуру') });
     const delivered = (x) => ['sendMessage', 'sendRichMessage', 'editMessageText'].includes(x.method)
       && /проверил фикстуру/.test(x.text || x.rich_message?.markdown || '');
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + 20000;
     while (Date.now() < deadline && !calls.slice(first).some(delivered)) await delay(25);
     assert.ok(calls.slice(first).some(delivered), 'ответ не дошёл до чата');
   } finally {

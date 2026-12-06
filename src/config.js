@@ -163,6 +163,8 @@ config.portShift = Number(env('MF_PORT_SHIFT')) || 0;
 config.memoryDirName = env('MEMORY_DIR_NAME') || 'Память';
 config.fastProjects = env('FAST_PROJECTS').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 config.heartbeatUrl = env('HEARTBEAT_URL');
+// Meaning search with the local embedding model (src/semantic.js). SEMANTIC=0 leaves word search only.
+config.semantic = flag('SEMANTIC', true);
 config.logMaxBytes = (Number(env('LOG_MAX_MB')) || 10) * 1048576;
 config.serverDirs = env('SERVER_DIRS').split(',').map((d) => d.trim()).filter(Boolean);
 // LinkedIn app (self-serve products): see src/linkedin.js.

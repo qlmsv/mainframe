@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { all, get, run, addLog, kvGet, kvSet, transaction } from './db.js';
-import { DATA_DIR } from './config.js';
+import { DATA_DIR, config } from './config.js';
 import { logged } from './oops.js';
 
 const CHUNK = 700;
@@ -117,7 +117,7 @@ async function embed(texts, timeout = 120000) {
 }
 
 export const semanticWarm = () => warm;
-export function warmUp() { if (!current && !stopping) embed(['query: привет']).catch(logged('Векторы: прогрев')); }
+export function warmUp() { if (config.semantic && !current && !stopping) embed(['query: привет']).catch(logged('Векторы: прогрев')); }
 
 export async function stopSemantic() {
   stopping = true;
@@ -148,6 +148,7 @@ function loadCache() {
 // ---------- indexing ----------
 let busy = false;
 export async function indexVectors({ maxDocs = 60 } = {}) {
+  if (!config.semantic) return 0;
   if (busy || stopping) return 0;
   busy = true;
   let done = 0;
@@ -219,7 +220,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < DIM; i++) s += a[i] * b[i
 // once (the caller falls back to word search) and the model starts loading for next time.
 // only: a Set of document ids to search among (for example, only memory notes).
 export async function semanticSearch(query, { limit = 10, wait = true, timeout = 20000, only = null } = {}) {
-  if (stopping || !String(query || '').trim()) return [];
+  if (!config.semantic || stopping || !String(query || '').trim()) return [];
   if (!warm && !wait) { warmUp(); return []; }
   const [q] = await embed([`query: ${String(query).slice(0, 1500)}`], timeout);
   if (stopping) return [];
