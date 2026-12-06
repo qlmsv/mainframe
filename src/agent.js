@@ -723,5 +723,3 @@ export async function structured({ prompt, schema, system, tools = ['Read'], max
   noteSuccess();
   return out;
 }
-
-export { claudeSessions, pastMessages } from './claude-history.js';

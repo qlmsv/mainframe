@@ -1,0 +1,36 @@
+// HTTP API: model provider and connections (mode, bridge, mail, Google). Split out of web.js (6.12.2026).
+import { isLocal } from '../web-auth.js';
+import { config } from '../config.js';
+import { modelState, saveModelSettings, testModel } from '../models.js';
+import * as modes from '../modes.js';
+import * as mailbox from '../mailbox.js';
+import * as google from '../google.js';
+import { route } from '../router.js';
+
+// Model provider (src/models.js): the key is written to .env and never sent back.
+route('GET', '/api/model', () => modelState());
+route('POST', '/api/model', ({ body }) => saveModelSettings({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
+route('POST', '/api/model/test', ({ body }) => testModel({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
+
+// ---------- where it works, the computer bridge, mail and Google (any model) ----------
+export const baseUrl = (req) => config.publicUrl || `${isLocal(req) ? 'http' : 'https'}://${req.headers.host}`;
+export function connectState() {
+  const m = mailbox.mailboxState();
+  return { ...modes.modeState(), mail: m, mailPreset: mailbox.presetFor(m.address), google: google.googleState() };
+}
+export async function saveMail(body) {
+  const t = await mailbox.testMailbox(body);
+  if (!t.ok) throw new Error(`Почта не подключилась: ${t.error}`);
+  mailbox.saveMailbox(body);
+  return { ...connectState(), test: t };
+}
+route('GET', '/api/connect', () => connectState());
+route('POST', '/api/connect/mode', ({ body }) => { modes.saveMode(body.mode); return connectState(); });
+route('POST', '/api/connect/bridge', ({ req }) => modes.bridgeCommands(baseUrl(req)));
+route('POST', '/api/connect/mail', ({ body }) => saveMail(body));
+route('POST', '/api/connect/mail/preset', ({ body }) => ({ preset: mailbox.presetFor(body.address) }));
+route('POST', '/api/connect/mail/forget', () => { mailbox.forgetMailbox(); return connectState(); });
+route('POST', '/api/connect/google/client', ({ body }) => { google.saveGoogleClient(body); return connectState(); });
+route('POST', '/api/connect/google/start', ({ body }) => google.googleStart(body));
+route('POST', '/api/connect/google/finish', async ({ body }) => { await google.googleFinish(body); return connectState(); });
+route('POST', '/api/connect/google/forget', () => { google.googleForget(); return connectState(); });

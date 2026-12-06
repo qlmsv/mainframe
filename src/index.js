@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { addLog, all, get, recoverInterrupted, closeDb } from './db.js';
-import { startWeb, route, closeEventStreams } from './web.js';
+import { startWeb, closeEventStreams } from './web.js';
+import { route } from './router.js';
 import { loadModules, registerRoutes, startModules } from './modules.js';
 import { startBot, stopBot, updateMenuButton, sendOwner } from './bot.js';
 import { startTelegramMcp, stopTelegramMcp } from './telegram-mcp.js';

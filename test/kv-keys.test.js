@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { KV_KEYS } from '../src/kv-keys.js';
 
-test('every kv key used in src/ is listed in src/kv-keys.js', () => {
+test('every kv key used in src/ (and its subfolders) is listed in src/kv-keys.js', () => {
   const dir = path.resolve(import.meta.dirname, '../src');
   const used = new Set();
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+  for (const f of fs.readdirSync(dir, { recursive: true }).filter((x) => x.endsWith('.js'))) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');
     for (const m of text.matchAll(/kv(?:Get|Set)\('([^']+)'/g)) used.add(m[1]);
     // Keys kept in a constant: const SUBS = 'push_subs'; ... kvGet(SUBS)

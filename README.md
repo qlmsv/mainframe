@@ -115,10 +115,13 @@ bash <(curl -fsSL https://github.com/qlmsv/mainframe/raw/main/scripts/install-ma
 | Файл | Что делает |
 |---|---|
 | `src/index.js` | запуск всего |
-| `src/agent.js` | сессии Claude, очередь по проектам, запуск на Mac |
+| `src/agent.js` | сессии Claude, очередь по проектам, перезапуск после лимита |
+| `src/session-options.js`, `src/run-usage.js`, `src/mac-runner.js`, `src/claude-history.js` | опции сессии и системный промпт, расход прогона, проекты на Mac, история сессий Claude Code |
 | `src/dispatcher.js` | разбор входящих, черновики ответов |
-| `src/bot.js`, `src/botui.js` | бот управления |
-| `src/web.js`, `public/` | API и веб-пульт |
+| `src/bot.js`, `src/botui.js` | бот управления: запуск, команды, экраны |
+| `src/bot-send.js`, `src/bot-messages.js`, `src/bot-buttons.js`, `src/bot-results.js`, `src/bot-progress.js`, `src/bot-memory.js` | отправка в Telegram, сообщения владельца, кнопки, доставка ответов, прогресс, карточка памяти |
+| `src/web.js`, `src/router.js`, `src/routes/` | веб-сервер, вход и API по разделам |
+| `public/glass/` | веб-пульт: `app.js` подключает модули `views/`, `drawers/` и общие части |
 | `src/memory.js`, `src/recall.js` | память и поиск по истории |
 | `src/mkt.js`, модули в `personal/` | маркетинг, контент и подключаемые соцсети |
 | `src/finance.js`, `src/finance-parse.js` | финансы |
@@ -127,6 +130,8 @@ bash <(curl -fsSL https://github.com/qlmsv/mainframe/raw/main/scripts/install-ma
 | `src/inbox-rules.js` | правила входящих словами |
 | `src/modules.js` | свои модули из `personal/` и `modules/` |
 | `src/scheduler.js` | расписание |
+| `src/config.js`, `src/db.js`, `src/migrations.js`, `src/kv-keys.js` | настройки, база, миграции, реестр ключей kv |
+| `src/oops.js`, `src/sys.js`, `src/heartbeat.js` | журнал некритичных сбоев, системные хелперы, внешний пинг живости |
 | `scripts/install-server.sh`, `scripts/install-mac.sh` | установка |
 
 Telegram-аккаунт подключается через [chigwell/telegram-mcp](https://github.com/chigwell/telegram-mcp), приложения Apple через [macos-apps-mcp](https://github.com/elfensky/macos-apps-mcp).

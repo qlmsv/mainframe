@@ -5,13 +5,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import webpush from 'web-push';
-import { ROOT, config } from './config.js';
+import { DATA_DIR, ROOT, config } from './config.js';
 import { get, kvGet, kvSet, addLog } from './db.js';
 import { bus } from './bus.js';
 import { onRunFinished } from './agent.js';
 import { onInboxUpdate } from './dispatcher.js';
 
-const KEY_FILE = path.join(ROOT, 'data', 'push-vapid.secret');
+// The key lives in DATA_DIR. Older installs kept it in ROOT/data whatever DATA_DIR said: keep using that
+// file, or every subscribed device would stop getting pushes.
+const LEGACY_KEY_FILE = path.join(ROOT, 'data', 'push-vapid.secret');
+const KEY_FILE = fs.existsSync(LEGACY_KEY_FILE) ? LEGACY_KEY_FILE : path.join(DATA_DIR, 'push-vapid.secret');
 const SUBS = 'push_subs';
 
 // What can ring, with the default for a new device. The pult shows the same list as switches.

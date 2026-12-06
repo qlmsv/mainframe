@@ -1,59 +1,48 @@
-import { authorized, browserSession, cookies, isLocal, safeEq, sameOrigin } from './web-auth.js';
-import { fixedWindow, requestPeer } from './web-rate-limit.js';
-import { z } from 'zod';
-import { dashboardMetadata } from './dashboard-config.js';
-import { resolveUncertainSend } from './outbox.js';
-import { createSession, listSessions, revokeSession } from './web-sessions.js';
-import { staticPublic, resolveStatic } from './webstatic.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { authorized, browserSession, cookies, isLocal, safeEq, sameOrigin } from './web-auth.js';
+import { fixedWindow, requestPeer } from './web-rate-limit.js';
+import { createSession } from './web-sessions.js';
+import { staticPublic, resolveStatic } from './webstatic.js';
 import { ROOT, config } from './config.js';
-import { all, get, run, now, kvGet, addLog, kvSet } from './db.js';
+import { get, addLog } from './db.js';
 import { bus } from './bus.js';
-import { startRun, stopRun, stopAll, resumeAll, isPaused, activeRuns, claudeSessions, pastMessages, requestNewSession } from './agent.js';
-import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply } from './dispatcher.js';
-import { createTask, updateTask, deleteTask, fireTask, nextRuns, validateCron } from './scheduler.js';
-import { mcpSummary } from './mcp.js';
-import { healthState } from './limits.js';
-import { bridgeStates } from './bridges.js';
-import { listWork } from './worklog.js';
-import * as mkt from './mkt.js';
-import { tgState } from './telegram-mcp.js';
-import { botState, ownerId } from './bot.js';
-import { tunnelState } from './tunnel.js';
-import { voiceState } from './voice.js';
-import { mailState } from './mail.js';
-import { financeSummary, addExpense, deleteExpense, rates } from './finance.js';
-import { clientModules, clientFile, modules } from './modules.js';
-import { modelState, saveModelSettings, testModel } from './models.js';
-import * as memory from './memory.js';
-import { recallHybrid, recallOpen, recallStats } from './recall.js';
-import { saveUpload } from './uploads.js';
-import { agenda, upcomingReminders, completeReminder, createReminder, createEvent, notesList, noteBody, createNote } from './apple.js';
-
+import { ownerId } from './bot.js';
+import { clientFile } from './modules.js';
 import { verifyInitData, miniPage, miniCsp } from './miniapp.js';
 import { widgetHtml, miniQuery } from './widgets.js';
 import * as setup from './setup.js';
 import * as modes from './modes.js';
 import * as mailbox from './mailbox.js';
 import * as google from './google.js';
-import * as push from './push.js';
-import { photosOf, stripPhotos, TYPE as PHOTO_TYPE } from './photos.js';
-const PUBLIC = path.join(ROOT, 'public');
+import { photosOf, TYPE as PHOTO_TYPE } from './photos.js';
+import { findRoute } from './router.js';
+// The API: each file registers its routes when loaded.
+import './routes/state.js';
+import './routes/marketing.js';
+import './routes/inbox.js';
+import './routes/projects.js';
+import './routes/home.js';
+import './routes/settings.js';
+import './routes/personal.js';
+import './routes/tasks.js';
+import { baseUrl, connectState, saveMail } from './routes/settings.js';
+
+export const PUBLIC = path.join(ROOT, 'public');
 // The owner's own public pages (kept out of git), served over public/ (src/webstatic.js).
-const PERSONAL_PUBLIC = path.join(ROOT, 'personal', 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+export const PERSONAL_PUBLIC = path.join(ROOT, 'personal', 'public');
+export const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 // ---------- helpers ----------
-function send(res, code, body, headers = {}) {
+export function send(res, code, body, headers = {}) {
   const isStr = typeof body === 'string' || Buffer.isBuffer(body);
   res.writeHead(code, { 'content-type': isStr ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
   res.end(isStr ? body : JSON.stringify(body));
 }
 
-async function readBody(req, max = 1_000_000) {
+export async function readBody(req, max = 1_000_000) {
   let size = 0;
   const chunks = [];
   for await (const c of req) {
@@ -65,334 +54,8 @@ async function readBody(req, max = 1_000_000) {
   return raw ? JSON.parse(raw) : {};
 }
 
-// Today's spend: runs started since local midnight (their own share, not the conversation's total).
-// Short service calls (dispatcher, drafts, digests of memory) are not in runs and not counted.
-function usageToday() {
-  const d = new Date(); d.setHours(0, 0, 0, 0);
-  const x = get("SELECT COUNT(*) n, SUM(COALESCE(tokens_in,0) + COALESCE(tokens_out,0) + COALESCE(tokens_cache_read,0) + COALESCE(tokens_cache_write,0)) tokens, SUM(COALESCE(tokens_out,0)) out, SUM(COALESCE(cost,0)) cost FROM runs WHERE started_at >= ? AND status NOT IN ('queued')", d.getTime());
-  return { runs: x.n || 0, tokens: x.tokens || 0, out: x.out || 0, cost: Math.round((x.cost || 0) * 100) / 100 };
-}
-
-function state(req) {
-  const local = isLocal(req);
-  return {
-    paused: isPaused(),
-    authError: kvGet('auth_error', null),
-    usage: usageToday(),
-    claude: healthState(),
-    bridges: bridgeStates(),
-    running: activeRuns(),
-    counts: {
-      inbox: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','send_uncertain')").c,
-      projects: get('SELECT COUNT(*) c FROM projects').c,
-      tasks: get('SELECT COUNT(*) c FROM tasks WHERE enabled = 1').c,
-    },
-    telegram: { enabled: config.tg.enabled, ...tgState },
-    bot: { configured: Boolean(config.botToken), owner: Boolean(ownerId()), ...botState },
-    tunnel: tunnelState,
-    voice: { ...voiceState, language: config.whisper.language || 'ru' },
-    mail: { ...mailState, enabled: config.mail.enabled },
-    mcp: mcpSummary(),
-    workspace: config.workspaceDir,
-    // Secrets are shown only on the Mac itself.
-    pairingCode: local && !ownerId() ? config.pairingCode : null,
-    offerUrl: config.owner.siteUrl || null,
-    postUrl: config.owner.postUrl || null,
-    owner: config.owner.name,
-    timezone: config.timezone,
-    publicUrl: config.publicUrl || null,
-    currency: config.currency,
-    model: modelState(),
-    modules: clientModules(),
-    dashboard: dashboardMetadata(ROOT, config, modules.map((m) => m.name)),
-  };
-}
-
-const projectWithStatus = (p) => ({
-  ...p,
-  running: Boolean(get("SELECT id FROM runs WHERE project_id = ? AND status IN ('running','queued') LIMIT 1", p.id)),
-  last: get('SELECT id, status, prompt, result, finished_at, started_at FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 1', p.id) || null,
-});
-
-// ---------- routes ----------
-const routes = [];
-export const route = (method, pattern, handler, schema = null) => {
-  const keys = [];
-  const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; })}$`);
-  routes.push({ method, re, keys, handler, schema });
-};
-
-route('GET', '/api/state', ({ req }) => state(req));
-route('GET', '/api/sessions', ({ req }) => ({ sessions: listSessions(browserSession(req)) }));
-route('GET', '/api/outbox/uncertain', () => all("SELECT id, channel, target, created_at FROM outbox WHERE status='uncertain' AND kind!='inbox_reply' ORDER BY created_at DESC LIMIT 40"));
-route('POST', '/api/outbox/:id/reconcile', ({ p, body }) => {
-  if (!get("SELECT id FROM outbox WHERE id=? AND kind!='inbox_reply'", Number(p.id))) return { ok:false, error:'Открой отправку во «Входящих»' };
-  return { ok:resolveUncertainSend(Number(p.id), body.delivered) };
-});
-route('DELETE', '/api/sessions/:id', ({ p }) => ({ ok: revokeSession(String(p.id)) }));
-route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
-// Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
-route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
-route('POST', '/api/mkt/tasks', ({ body }) => mkt.addTask({ dept: body.dept, title: body.title, owner: body.owner || '', note: body.note || '', status: body.status, by: config.owner.name }));
-route('PATCH', '/api/mkt/tasks/:id', ({ p, body }) => mkt.updateTask(p.id, { status: body.status, title: body.title, owner: body.owner, note: body.note }));
-route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
-
-route('GET', '/api/inbox', ({ url }) => {
-  const filter = url.searchParams.get('filter') || 'open';
-  // The pult feed asks for everything (quiet items too, they are most of the inbox), up to 300.
-  const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit')) || 100));
-  const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded','send_uncertain')" : '';
-  const rows = all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
-  // lite=1 (the pult feed): 300 rows were 625 KB on every page load (audit 28.11.2026). The list gets the
-  // first 400 characters and the meta without the chat context; GET /api/inbox/:id gives the whole message.
-  if (url.searchParams.get('lite') !== '1') return rows;
-  return rows.map((i) => {
-    let meta = i.meta;
-    try { const m = JSON.parse(i.meta || '{}'); delete m.before; delete m.samples; meta = JSON.stringify(m); } catch { /* keep as is */ }
-    const text = String(i.text || '');
-    return { ...i, meta, text: text.slice(0, 400), cut: text.length > 400, draft: i.draft ? String(i.draft).slice(0, 400) : i.draft, decision: i.decision ? { action: i.decision.action, summary: i.decision.summary, auto: i.decision.auto, rule: i.decision.rule } : null };
-  });
-});
-route('GET', '/api/inbox/:id', ({ p }) => { const i = getItem(Number(p.id)); if (!i) throw new Error('Сообщение не найдено'); return { ...i, decision: i.decision ? JSON.parse(i.decision) : null }; });
-route('GET', '/api/inbox-rules', async () => (await import('./inbox-rules.js')).listRules());
-route('DELETE', '/api/inbox-rules/:id', async ({ p }) => (await import('./inbox-rules.js')).deleteRule(Number(p.id)));
-route('POST', '/api/inbox/:id/forward', async ({ p, body }) => ({ runId: await forwardItem(Number(p.id), { projectId: body.project_id, task: typeof body.task === 'string' ? body.task.trim() : undefined }) }));
-route('POST', '/api/inbox/:id/restore', ({ p }) => restoreItem(Number(p.id)));
-route('GET', '/api/inbox/:id/history', async ({ p }) => chatHistory(Number(p.id)));
-route('POST', '/api/inbox/:id/suggest', async ({ p, body }) => suggestReply(Number(p.id), String(body.hint || '').slice(0, 1000)));
-route('POST', '/api/inbox/:id/reply', async ({ p, body }) => replyItem(Number(p.id), { text: body.text }));
-route('POST', '/api/inbox/:id/reconcile', ({ p, body }) => resolveUncertainReply(Number(p.id), body.delivered));
-route('POST', '/api/inbox/:id/ignore', ({ p }) => ignoreItem(Number(p.id)));
-route('POST', '/api/inbox/:id/reclassify', async ({ p }) => { await classify(Number(p.id)); return { ok: true }; });
-
-route('GET', '/api/projects', () => all('SELECT * FROM projects ORDER BY is_default DESC, name').map(projectWithStatus));
-route('POST', '/api/projects', ({ body }) => {
-  if (!body.name?.trim()) throw new Error('Нужно название');
-  if (body.cwd?.trim()) { checkCwd(body.cwd); body.cwd = body.cwd.trim().replace(/^~(?=\/)/, process.env.HOME); }
-  const cwd = body.cwd?.trim() || path.join(config.workspaceDir, body.name.trim());
-  const res = run('INSERT INTO projects (name, cwd, session_id, description, keywords, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    body.name.trim(), cwd, body.session_id || null, body.description || '', body.keywords || '', now());
-  addLog('system', `Новый проект «${body.name.trim()}»`);
-  bus.change('project');
-  return { id: Number(res.lastInsertRowid) };
-});
-const checkCwd = (cwd) => {
-  if (cwd !== undefined && !path.isAbsolute(String(cwd).trim().replace(/^~(?=\/)/, process.env.HOME))) throw new Error('Папка должна быть полным путём, например /Users/… или ~/…');
-};
-const projectId = z.string().regex(/^[1-9][0-9]*$/).refine((s) => Number.isSafeInteger(Number(s)));
-const projectPatch = z.strictObject({ name:z.string().trim().min(1).max(240).optional(), cwd:z.string().optional(), description:z.string().optional(), keywords:z.string().optional(), session_id:z.string().nullable().optional() });
-route('PATCH', '/api/projects/:id', ({ p, body }) => {
-  checkCwd(body.cwd);
-  if (body.cwd) body.cwd = String(body.cwd).trim().replace(/^~(?=\/)/, process.env.HOME);
-  const keys = ['name', 'cwd', 'description', 'keywords', 'session_id'].filter((k) => k in body);
-  if (keys.length) run(`UPDATE projects SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => body[k] || (k === 'session_id' ? null : '')), Number(p.id));
-  bus.change('project', Number(p.id));
-  return { ok: true };
-}, { p:z.object({id:projectId}), body:projectPatch });
-route('DELETE', '/api/projects/:id', ({ p }) => {
-  const pr = get('SELECT * FROM projects WHERE id = ?', Number(p.id));
-  if (pr?.is_default) throw new Error('Общий проект удалить нельзя');
-  run('DELETE FROM projects WHERE id = ?', Number(p.id));
-  // Its name and role in the pult go with it.
-  const tm = kvGet('team_meta', {}); if (tm[Number(p.id)]) { delete tm[Number(p.id)]; kvSet('team_meta', tm); }
-  bus.change('project');
-  return { ok: true };
-});
-// What the owner calls each agent and what it answers for (the pult shows it; the project's own name stays the
-// same for the sessions and tasks that address it). kind: agent | project; archived: hidden, history kept.
-route('GET', '/api/team', () => kvGet('team_meta', {}));
-route('POST', '/api/team/:id', ({ p, body }) => {
-  const id = Number(p.id);
-  if (!get('SELECT id FROM projects WHERE id = ?', id)) throw new Error('Нет такого агента');
-  const all0 = kvGet('team_meta', {}), cur = all0[id] || {};
-  const str = (v, n) => String(v ?? '').trim().slice(0, n);
-  for (const [k, n] of [['nick', 40], ['role', 40], ['job', 120], ['place', 20], ['kind', 10]]) if (k in body) cur[k] = str(body[k], n);
-  if ('archived' in body) cur.archived = Boolean(body.archived);
-  if (cur.kind && !['agent', 'project'].includes(cur.kind)) throw new Error('Тип: агент или проект');
-  if (cur.place && !['marketing', 'crm', 'finance', 'other'].includes(cur.place)) throw new Error('Нет такого отдела');
-  all0[id] = cur;
-  kvSet('team_meta', all0);
-  bus.change('project', id);
-  return cur;
-});
-route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui' }) }));
-route('POST', '/api/projects/:id/new-session', ({ p }) => {
-  requestNewSession(Number(p.id)); // the next message starts it, with a handoff from this one
-  bus.change('project', Number(p.id));
-  return { ok: true };
-});
-route('GET', '/api/projects/:id/timeline', ({ p }) => {
-  const runs = all('SELECT * FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 15', Number(p.id)).reverse();
-  return runs.map((r) => ({ ...r, events: all('SELECT id, kind, content, created_at FROM run_events WHERE run_id = ? ORDER BY id', r.id) }));
-});
-// Reading a session's history from disk takes 1-2 s: keep it until the next run in that project.
-const pastCache = new Map(); // `${id}:${limit}` -> { session, out }
-bus.on('change', (e) => { if (e.type === 'run' || e.type === 'project') pastCache.clear(); });
-route('GET', '/api/projects/:id/past', async ({ p, url }) => {
-  const project = get('SELECT * FROM projects WHERE id = ?', Number(p.id));
-  const limit = Math.min(200, Number(url.searchParams.get('limit')) || 60);
-  const key = `${p.id}:${limit}`;
-  const hit = pastCache.get(key);
-  if (hit && hit.session === project?.session_id) return hit.out;
-  const out = await pastMessages(project, limit);
-  pastCache.set(key, { session: project?.session_id, out });
-  return out;
-});
-route('POST', '/api/runs/:id/stop', ({ p }) => ({ ok: stopRun(Number(p.id)) }));
-
-// A screenshot or file for a session: base64 in, saved path out.
-route('POST', '/api/upload', ({ body }) => {
-  const data = String(body.data || '').replace(/^data:[^,]*,/, '');
-  if (!data) throw new Error('Пустой файл');
-  return { path: saveUpload(body.name || 'file', Buffer.from(data, 'base64')) };
-});
-route('GET', '/api/claude-sessions', ({ url }) => claudeSessions(Math.min(1000, Number(url.searchParams.get('limit')) || 60)));
-route('POST', '/api/claude-sessions/attach', ({ body }) => {
-  checkCwd(body.cwd);
-  const existing = get('SELECT id FROM projects WHERE session_id = ?', body.sessionId);
-  if (existing) return { id: existing.id };
-  const res = run('INSERT INTO projects (name, cwd, session_id, created_at) VALUES (?, ?, ?, ?)', (body.name || 'Сессия').slice(0, 60), body.cwd?.trim().replace(/^~(?=\/)/, process.env.HOME) || config.workspaceDir, body.sessionId, now());
-  bus.change('project');
-  return { id: Number(res.lastInsertRowid) };
-}, { body:z.strictObject({ sessionId:z.string().trim().min(1).max(240), name:z.string().trim().max(240).optional(), cwd:z.string().optional() }) });
-
-// Finance: expenses from bank mails, receipts and manual entries.
-route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
-
-// The home screen in one request: money, what runs now (with progress), what waits for the owner.
-const PROGRESS_RE = /(\d+)\s*\/\s*(\d+)\s*(готов|сделан|done)?/i;
-function runProgress(runId) {
-  // The session reports «N/M готово» through notify_owner: the latest such message is the progress.
-  const ev = all("SELECT content FROM run_events WHERE run_id = ? AND kind = 'tool' AND content LIKE '%notify_owner%' ORDER BY id DESC LIMIT 20", runId);
-  for (const e of ev) {
-    let text = '';
-    try { text = JSON.parse(e.content).input || ''; } catch { text = e.content; }
-    const m = PROGRESS_RE.exec(text);
-    if (m && Number(m[2]) > 1 && Number(m[1]) <= Number(m[2])) return { n: Number(m[1]), m: Number(m[2]), text: text.replace(/[*_#`]/g, '').replace(/\s+/g, ' ').slice(0, 140) };
-  }
-  const steps = get("SELECT COUNT(*) c FROM run_events WHERE run_id = ? AND kind = 'tool'", runId).c;
-  // A background run's last held message (notify_owner kept for the end) shows as its stage.
-  const held = get("SELECT content FROM run_events WHERE run_id = ? AND kind = 'notify' ORDER BY id DESC LIMIT 1", runId)?.content;
-  return held ? { steps, text: held.replace(/\[\[[^\]]*\]\]/g, '').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) } : { steps };
-}
-// Model provider (src/models.js): the key is written to .env and never sent back.
-route('GET', '/api/model', () => modelState());
-route('POST', '/api/model', ({ body }) => saveModelSettings({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
-route('POST', '/api/model/test', ({ body }) => testModel({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
-route('GET', '/api/home', async () => {
-  const running = all(`SELECT r.id, r.status, r.prompt, r.origin, r.started_at, p.name project, p.id project_id FROM runs r JOIN projects p ON p.id = r.project_id
-    WHERE r.status IN ('running', 'queued') ORDER BY r.status = 'running' DESC, r.id`).map((r) => ({
-    ...r, prompt: /^\[Задача по расписанию «(.+?)»\]/.test(r.prompt || '') ? `⏰ ${/^\[Задача по расписанию «(.+?)»\]/.exec(r.prompt)[1]}` : String(r.prompt || '').replace(/^\[[^\]]*\]\s*/, '').replace(/^Фоновая задача[^:]*:\s*/i, '').replace(/\s+/g, ' ').slice(0, 160), progress: runProgress(r.id),
-  }));
-  // Answers that ended with buttons and got no reply in that project afterwards (24 hours).
-  const asked = all(`SELECT r.id, r.result, r.finished_at, p.name project, p.id project_id FROM runs r JOIN projects p ON p.id = r.project_id
-    WHERE r.status = 'done' AND r.finished_at > ? AND r.result LIKE '%[[кнопки:%' ORDER BY r.id DESC LIMIT 20`, Date.now() - 86400000)
-    .filter((r) => !get("SELECT id FROM runs WHERE project_id = ? AND id > ? AND origin IN ('bot', 'ui') LIMIT 1", r.project_id, r.id))
-    .map((r) => {
-      const body = stripPhotos(String(r.result || '')).split('\n').filter((l) => l.trim() && !/^\[\[/.test(l.trim()));
-      const choices = (/\[\[кнопки:\s*(.+?)\]\]/.exec(r.result || '')?.[1] || '').split('|').map((x) => x.trim()).filter(Boolean).slice(0, 4);
-      const full = stripPhotos(String(r.result || '')).split('\n').filter((l) => !/^\s*\[\[/.test(l)).join('\n').trim().slice(0, 6000);
-      return { id: r.id, project: r.project, project_id: r.project_id, at: r.finished_at, title: (body[0] || '').replace(/[*_#`=]/g, '').slice(0, 140), question: (body[body.length - 1] || '').replace(/[*_#`=]/g, '').slice(0, 160), choices, text: full, photos: photosOf(r.result).length };
-    });
-  // Just finished (20 minutes): the home screen shows them as done or failed for a while.
-  const recent = all(`SELECT r.id, r.status, r.prompt, r.started_at, r.finished_at, p.name project, p.id project_id FROM runs r JOIN projects p ON p.id = r.project_id
-    WHERE r.status IN ('done', 'error') AND r.finished_at > ? AND r.origin != 'inbox' ORDER BY r.finished_at DESC LIMIT 3`, Date.now() - 20 * 60000)
-    .map((r) => ({ ...r, prompt: /^\[Задача по расписанию «(.+?)»\]/.test(r.prompt || '') ? `⏰ ${/^\[Задача по расписанию «(.+?)»\]/.exec(r.prompt)[1]}` : String(r.prompt || '').replace(/^\[[^\]]*\]\s*/, '').replace(/\s+/g, ' ').slice(0, 160), progress: {} }));
-  return {
-    running, asked, recent,
-    pendingMemory: memory.listPending().map((n) => ({ name: n.name, title: n.title })),
-    inboxOpen: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','done','send_uncertain')").c,
-  };
-});
-route('POST', '/api/finance', ({ body }) => {
-  if (!(Number(body.amount) > 0)) throw new Error('Нужна сумма');
-  return addExpense({ amount: Number(body.amount), currency: body.currency || config.currency, merchant: String(body.merchant || '').slice(0, 120), category: body.category || undefined, note: String(body.note || '').slice(0, 300), at: body.at ? Date.parse(body.at) : undefined, source: 'вручную' });
-});
-route('DELETE', '/api/finance/:id', ({ p }) => deleteExpense(Number(p.id)));
-
-// Day view and notes (Apple apps through macos-apps-mcp).
-route('GET', '/api/agenda', () => agenda());
-// Web push for the installed pult: the device subscribes, picks what rings, and can send itself a test.
-route('GET', '/api/push/feed', () => ({ items: push.feed() }));
-route('GET', '/api/push/status', ({ url }) => push.status(url.searchParams.get('endpoint') || ''));
-route('POST', '/api/push/subscribe', ({ body }) => push.subscribe({ sub: body.sub, prefs: body.prefs, device: body.device }));
-route('POST', '/api/push/unsubscribe', ({ body }) => push.unsubscribe(String(body.endpoint || '')));
-route('POST', '/api/push/remove', ({ body }) => push.remove(String(body.id || '')));
-route('POST', '/api/push/test', async () => ({ ok: true, sent: await push.test() }));
-route('GET', '/api/reminders', () => upcomingReminders());
-route('POST', '/api/reminders', ({ body }) => {
-  if (!String(body.title || '').trim()) throw new Error('Пустое напоминание');
-  return createReminder({ title: String(body.title).trim().slice(0, 300), due: body.due || undefined });
-});
-route('POST', '/api/reminders/complete', ({ body }) => completeReminder(String(body.id)));
-route('POST', '/api/events', ({ body }) => {
-  if (!body.title || !body.start || !body.end) throw new Error('Нужны название, начало и конец');
-  return createEvent({ title: String(body.title).slice(0, 200), start: body.start, end: body.end, location: body.location });
-});
-// Memory tab: shared notes, the approval queue, history, and search over all history.
-route('GET', '/api/memory', () => ({ notes: memory.listMemory(), pending: memory.listPending(), types: memory.MEMORY_TYPES, stats: recallStats(), dir: memory.MEMORY_DIR }));
-route('PUT', '/api/memory/:name', ({ p, body }) => memory.saveMemory({ name: decodeURIComponent(p.name), title: body.title, description: body.description, type: body.type, body: body.body }));
-route('DELETE', '/api/memory/:name', ({ p }) => memory.deleteMemory(p.name, { ownerAction:true }));
-route('GET', '/api/memory/:name/history', ({ p }) => memory.memoryHistory(decodeURIComponent(p.name)));
-route('POST', '/api/memory/pending/:name/approve', ({ p }) => memory.approvePending(p.name));
-route('DELETE', '/api/memory/pending/:name', ({ p }) => memory.rejectPending(p.name));
-route('GET', '/api/recall', ({ url }) => recallHybrid({ query: url.searchParams.get('q'), kind: url.searchParams.get('kind') || null, limit: 20 }));
-route('GET', '/api/recall/open', ({ url }) => recallOpen(String(url.searchParams.get('ref') || '')));
-route('GET', '/api/notes', ({ url }) => notesList(String(url.searchParams.get('q') || '').slice(0, 100)));
-route('GET', '/api/notes/body', ({ url }) => noteBody(String(url.searchParams.get('id') || '')));
-route('POST', '/api/notes', ({ body }) => {
-  if (!String(body.title || '').trim()) throw new Error('Нужен заголовок');
-  return createNote({ title: String(body.title).slice(0, 200), body: String(body.body || '').slice(0, 20000) });
-});
-
-route('GET', '/api/tasks', () => {
-  const next = nextRuns();
-  return all('SELECT * FROM tasks ORDER BY id').map((t) => ({ ...t, next_run: next[t.id] ?? null }));
-});
-route('POST', '/api/tasks', ({ body }) => ({ id: createTask(body) }));
-route('POST', '/api/tasks/validate', ({ body }) => ({ next: validateCron(body.cron) }));
-route('PATCH', '/api/tasks/:id', ({ p, body }) => { updateTask(p.id, body); return { ok: true }; });
-route('DELETE', '/api/tasks/:id', ({ p }) => { deleteTask(p.id); return { ok: true }; });
-route('POST', '/api/tasks/:id/run', ({ p }) => ({ runId: fireTask(p.id, true) }));
-
-route('GET', '/api/contacts', () => all('SELECT * FROM contacts ORDER BY updated_at DESC'));
-route('PATCH', '/api/contacts/:id', ({ p, body }) => {
-  if (body.mode && !['ask', 'auto', 'ignore'].includes(body.mode)) throw new Error('Неверный режим');
-  if (body.mode) run('UPDATE contacts SET mode = ?, updated_at = ? WHERE chat_id = ?', body.mode, now(), p.id);
-  if ('project_id' in body) run('UPDATE contacts SET project_id = ?, updated_at = ? WHERE chat_id = ?', body.project_id || null, now(), p.id);
-  bus.change('contact');
-  return { ok: true };
-});
-
-route('GET', '/api/log', () => all('SELECT * FROM log ORDER BY id DESC LIMIT 200'));
-route('POST', '/api/stop-all', () => { stopAll(); return { ok: true }; });
-route('POST', '/api/resume', () => { resumeAll(); return { ok: true }; });
-
-// ---------- where it works, the computer bridge, mail and Google (any model) ----------
-const baseUrl = (req) => config.publicUrl || `${isLocal(req) ? 'http' : 'https'}://${req.headers.host}`;
-export function connectState() {
-  const m = mailbox.mailboxState();
-  return { ...modes.modeState(), mail: m, mailPreset: mailbox.presetFor(m.address), google: google.googleState() };
-}
-async function saveMail(body) {
-  const t = await mailbox.testMailbox(body);
-  if (!t.ok) throw new Error(`Почта не подключилась: ${t.error}`);
-  mailbox.saveMailbox(body);
-  return { ...connectState(), test: t };
-}
-route('GET', '/api/connect', () => connectState());
-route('POST', '/api/connect/mode', ({ body }) => { modes.saveMode(body.mode); return connectState(); });
-route('POST', '/api/connect/bridge', ({ req }) => modes.bridgeCommands(baseUrl(req)));
-route('POST', '/api/connect/mail', ({ body }) => saveMail(body));
-route('POST', '/api/connect/mail/preset', ({ body }) => ({ preset: mailbox.presetFor(body.address) }));
-route('POST', '/api/connect/mail/forget', () => { mailbox.forgetMailbox(); return connectState(); });
-route('POST', '/api/connect/google/client', ({ body }) => { google.saveGoogleClient(body); return connectState(); });
-route('POST', '/api/connect/google/start', ({ body }) => google.googleStart(body));
-route('POST', '/api/connect/google/finish', async ({ body }) => { await google.googleFinish(body); return connectState(); });
-route('POST', '/api/connect/google/forget', () => { google.googleForget(); return connectState(); });
-
 // ---------- server ----------
-const CSP = [
+export const CSP = [
   "default-src 'self'",
   "script-src 'self' https://telegram.org",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -403,13 +66,13 @@ const CSP = [
   "form-action 'self'",
 ].join('; ');
 
-function staticOwner(req) {
+export function staticOwner(req) {
   const host = (req.headers.host || '').split(':')[0];
   if (isLocal(req) && ['127.0.0.1', 'localhost'].includes(host)) return true;
   return Boolean(browserSession(req));
 }
 
-function serveStatic(res, pathname, req = null) {
+export function serveStatic(res, pathname, req = null) {
   // personal/public/ first (the owner's own public pages), then public/.
   const normalized = path.posix.normalize(decodeURIComponent(pathname));
   const roots = normalized === '/glass/presets.js' ? [PUBLIC] : [PERSONAL_PUBLIC, PUBLIC];
@@ -432,10 +95,10 @@ function serveStatic(res, pathname, req = null) {
   fs.createReadStream(file).pipe(res);
 }
 
-const eventStreams = new Set();
+export const eventStreams = new Set();
 export function closeEventStreams() { for (const res of eventStreams) res.end(); }
 
-function sse(req, res, who) {
+export function sse(req, res, who) {
   eventStreams.add(res);
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   res.write('retry: 3000\n\n');
@@ -452,7 +115,7 @@ function sse(req, res, who) {
 }
 
 // ---------- first-run wizard (src/setup.js) ----------
-const SETUP_API = {
+export const SETUP_API = {
   'GET state': () => setup.setupState(),
   'POST profile': (b) => setup.saveProfile(b),
   'POST bot': (b) => setup.saveBot(b),
@@ -475,7 +138,7 @@ const SETUP_API = {
     return { ...out, bridge, dashboard: makeLoginLink() };
   },
 };
-async function handleSetup(req, res, url) {
+export async function handleSetup(req, res, url) {
   if (!setup.setupOpen()) {
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Настройка уже завершена' });
     return send(res, 404, 'Настройка уже завершена. Пульт открывается по ссылке из бота.');
@@ -498,12 +161,12 @@ async function handleSetup(req, res, url) {
 // Sign-in from a plain browser. The page asks, the bot shows the owner «Пустить этот браузер?» with a
 // button, and the waiting page gets the long-lived cookie on its next poll. Works on any device: no link
 // to open in the right browser. /login in the bot still gives a one-time link (10 minutes) as a fallback.
-const loginCodes = new Map();
-const pendingLogins = new Map();
-const loginGlobal = fixedWindow({limit:4, interval:15*60_000});
-const loginPeer = fixedWindow({limit:2, interval:10*60_000});
-const bridgeGlobal = fixedWindow({limit:40, interval:60_000});
-const bridgePeer = fixedWindow({limit:12, interval:60_000});
+export const loginCodes = new Map();
+export const pendingLogins = new Map();
+export const loginGlobal = fixedWindow({limit:4, interval:15*60_000});
+export const loginPeer = fixedWindow({limit:2, interval:10*60_000});
+export const bridgeGlobal = fixedWindow({limit:40, interval:60_000});
+export const bridgePeer = fixedWindow({limit:12, interval:60_000});
 export function makeLoginLink() {
   const base = config.publicUrl;
   if (!base?.startsWith('https://')) return null;
@@ -513,7 +176,7 @@ export function makeLoginLink() {
   return `${base.replace(/\/$/, '')}/?login=${code}`;
 }
 // A short name of the device for the owner's question: «Mac, Chrome».
-function deviceOf(req) {
+export function deviceOf(req) {
   const ua = String(req.headers['user-agent'] || '');
   const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'устройство';
   const br = /Telegram/.test(ua) ? 'Telegram' : /YaBrowser/.test(ua) ? 'Яндекс Браузер' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'браузер';
@@ -525,7 +188,7 @@ export function approveLogin(id) {
   p.approved = true;
   return true;
 }
-async function requestLogin(req) {
+export async function requestLogin(req) {
   for (const [k, p] of pendingLogins) if (p.exp < Date.now()) pendingLogins.delete(k);
   const id = crypto.randomBytes(16).toString('base64url');
   pendingLogins.set(id, { exp: Date.now() + 10 * 60_000, approved: false });
@@ -535,7 +198,7 @@ async function requestLogin(req) {
   addLog('system', `Пульт: запрос на вход (${where})`);
   return { ok: true, id };
 }
-const tokenCookie = (req) => {
+export const tokenCookie = (req) => {
   const s = createSession(deviceOf(req), config.dashboardToken);
   return `mf_token=${s.cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${s.maxAge}${isLocal(req) ? '' : '; Secure'}`;
 };
@@ -632,10 +295,9 @@ export function startWeb() {
         res.writeHead(200, { 'content-type': PHOTO_TYPE[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
         return fs.createReadStream(file).pipe(res);
       }
-      const r = routes.find((x) => x.method === req.method && x.re.test(url.pathname));
+      const r = findRoute(req.method, url.pathname);
       if (!r) return send(res, 404, { error: 'Нет такого метода' });
-      const m = url.pathname.match(r.re);
-      const p = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+      const { p } = r;
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readBody(req, req.url.startsWith('/api/upload') ? 30_000_000 : 1_000_000) : {};
       const validated = {};
       for (const [key, value] of Object.entries({p, body, query:Object.fromEntries(url.searchParams)})) {
