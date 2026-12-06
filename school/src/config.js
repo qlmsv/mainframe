@@ -37,6 +37,8 @@ export function loadConfig(env = process.env) {
       subscriptionIds: list(env.TRIBUTE_SUBSCRIPTION_IDS).map(Number).filter(Number.isSafeInteger),
     },
     curator: {
+      // claude: the server's Claude login (the mainframe's), api: ANTHROPIC_API_KEY, off. Empty: api if a key is set.
+      engine: env.CURATOR_ENGINE || '',
       apiKey: env.ANTHROPIC_API_KEY || '',
       model: env.CURATOR_MODEL || 'claude-opus-5-5',
       effort: env.CURATOR_EFFORT || 'low',

@@ -2,6 +2,7 @@
 import { loadConfig } from './config.js';
 import { syncContent } from './content.js';
 import { createCurator } from './curator.js';
+import { pickEngine } from './engines.js';
 import { openDb } from './db.js';
 import { createServer } from './server.js';
 import { createStore } from './store.js';
@@ -19,7 +20,8 @@ const store = createStore(db);
 const synced = syncContent(store, config.contentDir);
 log(`content: ${synced.rubrics} rubrics, ${synced.posts} post files, ${synced.changed} updated, ${synced.removed} removed`);
 
-const curator = createCurator({ config, store });
+const engine = pickEngine(config);
+const curator = createCurator({ config, store, engine });
 const school = createBot({ config, store, curator, log });
 const server = createServer({
   config, store, log,
@@ -34,7 +36,7 @@ school.bot.start({ drop_pending_updates: false, onStart: (me) => log(`bot @${me.
   .catch((e) => { log('bot stopped:', e?.message || e); process.exit(1); });
 
 const reminders = setInterval(() => school.remindEnding().catch((e) => log('reminders failed:', e?.message)), 60 * 60 * 1000);
-if (!config.curator.apiKey) log('ANTHROPIC_API_KEY not set: the curator is off');
+log(`curator: ${engine ? engine.name : 'off'}`);
 if (!config.tribute.apiKey) log('TRIBUTE_API_KEY not set: payments will not be accepted');
 
 let stopping = false;

@@ -1,5 +1,5 @@
-// The AI curator: answers members' questions from the school's posts, on the Claude API.
-import Anthropic from '@anthropic-ai/sdk';
+// The AI curator: answers members' questions from the school's posts. The model call itself is an
+// engine (src/engines.js): the Claude login the mainframe uses, or a Claude API key.
 
 const DAY = 24 * 60 * 60 * 1000;
 // Below this much text the whole school goes into the prompt (cached); above it, the posts that
@@ -47,12 +47,11 @@ export function systemPrompt(schoolName) {
 
 /**
  * @param {{ config: import('./config.js').Config, store: import('./store.js').Store,
- *   client?: { beta: { messages: { create: Function } } }, now?: () => number }} deps
+ *   engine: import('./engines.js').Engine | null, now?: () => number }} deps
  */
-export function createCurator({ config, store, client, now = () => Date.now() }) {
+export function createCurator({ config, store, engine, now = () => Date.now() }) {
   const { curator, school } = config;
-  const api = client ?? (curator.apiKey ? new Anthropic({ apiKey: curator.apiKey, maxRetries: 2 }) : null);
-  const enabled = Boolean(api);
+  const enabled = Boolean(engine);
 
   function remainingToday(tgId) {
     if (config.ownerIds.includes(tgId)) return Infinity;
@@ -81,26 +80,18 @@ export function createCurator({ config, store, client, now = () => Date.now() })
    * @returns {Promise<{ text: string, posts: Array<{ id: number, title: string }> }>}
    */
   async function ask(tgId, question) {
-    if (!api) throw new Error('curator is not configured');
+    if (!engine) throw new Error('curator is not configured');
     const { posts, stable, picked } = context(question);
-    const history = store.curatorHistory(tgId, curator.historyTurns);
-    const response = await api.beta.messages.create({
-      model: curator.model,
-      max_tokens: 4000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: curator.effort },
-      system: [
-        { type: 'text', text: systemPrompt(school.name) },
-        // The posts change rarely, so they sit in the cached prefix.
-        { type: 'text', text: stable, cache_control: { type: 'ephemeral', ttl: '1h' } },
-      ],
-      messages: [...history, { role: 'user', content: `${picked}${question}` }],
+    const reply = await engine.complete({
+      system: systemPrompt(school.name),
+      // The posts change rarely, so they sit in the cached part of the prompt.
+      knowledge: stable,
+      history: store.curatorHistory(tgId, curator.historyTurns),
+      question: `${picked}${question}`,
     });
-    let text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-    if (response.stop_reason === 'refusal' || !text) {
-      text = 'На этот вопрос я не смогу ответить. Попробуй переформулировать или спроси о другом.';
-    }
+    const text = reply.refused || !reply.text.trim()
+      ? 'На этот вопрос я не смогу ответить. Попробуй переформулировать или спроси о другом.'
+      : reply.text.trim();
     store.saveCuratorTurn(tgId, question, text);
     const lower = text.toLowerCase();
     const mentioned = posts.filter((p) => p.title.length >= 4 && lower.includes(p.title.toLowerCase())).slice(0, 3);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBot } from '../src/bot.js';
 import { createCurator } from '../src/curator.js';
+import { apiEngine } from '../src/engines.js';
 import { OWNER, seedPosts, setup } from './helpers.js';
 
 const botInfo = { id: 1, is_bot: true, first_name: 'School', username: 'school_bot', can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false };
@@ -11,7 +12,7 @@ function harness(env = {}) {
   seedPosts(ctx.store);
   const asked = [];
   const client = { beta: { messages: { create: async (req) => { asked.push(req); return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Открой «Первые клиенты».' }] }; } } } };
-  const curator = createCurator({ config: ctx.config, store: ctx.store, client });
+  const curator = createCurator({ config: ctx.config, store: ctx.store, engine: apiEngine(ctx.config, client) });
   const school = createBot({ config: ctx.config, store: ctx.store, curator, botInfo, log: () => {} });
   const calls = [];
   school.bot.api.config.use(async (prev, method, payload) => {
