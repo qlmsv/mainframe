@@ -1,0 +1,16 @@
+{
+  // Type checking without a build: JS stays JS, JSDoc carries the types.
+  // Only files that start with `// @ts-check` are checked; add the line to a file once it passes.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.js"]
+}

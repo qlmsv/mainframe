@@ -1,3 +1,4 @@
+// @ts-check
 // SQLite schema history. The two unversioned releases (8ab6f70 and 51d2a27)
 // built their schema incrementally on import. Adopt those databases in place:
 // only add missing objects or columns and keep the old binaries able to read them.

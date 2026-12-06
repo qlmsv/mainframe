@@ -1,3 +1,4 @@
+// @ts-check
 // Errors that must not stop the caller but must not vanish either (audit 6.12.2026: ~50 `.catch(() => {})`
 // hid failed Telegram sends, bridge repairs and listeners). Kind 'warn' shows in the journal without
 // feeding the error alerts (src/alerts.js); each place writes at most once per 10 minutes.

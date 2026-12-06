@@ -1,3 +1,4 @@
+// @ts-check
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR, config, SECRET_LITERALS } from './config.js';
@@ -28,16 +29,31 @@ function stmt(sql) {
   }
   return s;
 }
+/** @typedef {import('node:sqlite').SQLInputValue} SqlArg */
+/** @type {(sql: string, ...args: SqlArg[]) => Record<string, any>[]} */
 export const all = (sql, ...args) => stmt(sql).all(...args);
+/** @type {(sql: string, ...args: SqlArg[]) => Record<string, any> | undefined} */
 export const get = (sql, ...args) => stmt(sql).get(...args);
+/** @type {(sql: string, ...args: SqlArg[]) => import('node:sqlite').StatementResultingChanges} */
 export const run = (sql, ...args) => stmt(sql).run(...args);
 export const transaction = (fn) => withTransaction(db, fn);
 
+/**
+ * Reads a JSON value from kv (keys: src/kv-keys.js).
+ * @template T
+ * @param {string} key
+ * @param {T} [fallback]
+ * @returns {any}
+ */
 export function kvGet(key, fallback = null) {
   const row = get('SELECT value FROM kv WHERE key = ?', key);
   if (typeof row?.value !== 'string') return fallback;
   try { return JSON.parse(row.value); } catch { return fallback; }
 }
+/**
+ * @param {string} key one of src/kv-keys.js
+ * @param {unknown} value stored as JSON
+ */
 export function kvSet(key, value) {
   const encoded = JSON.stringify(value);
   if (encoded === undefined) throw new TypeError('KV values must be JSON-serializable');
@@ -45,6 +61,12 @@ export function kvSet(key, value) {
   bus.change('kv', key);
 }
 
+/**
+ * One journal line; secrets are masked, never throws.
+ * @param {string} kind error | warn | system | run | ...
+ * @param {unknown} message
+ * @param {number | null} [runId]
+ */
 export function addLog(kind, message, runId = null) {
   const text = redact(String(message)).slice(0, 2000);
   // The journal must never take the process down (it is called from the crash handlers too).

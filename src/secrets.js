@@ -1,3 +1,4 @@
+// @ts-check
 // Keys and tokens never get stored: chats with BotFather, pasted configs and tool output are copied
 // into the history, so they are masked on the way in. The tests and the scrub script
 // (scripts/scrub-secrets.mjs) use the same rules as the mainframe.
@@ -61,9 +62,13 @@ export function collectLiterals({ envText = '', mcpText = '' } = {}) {
   return out;
 }
 
+/**
+ * @param {Iterable<string>} [literals] exact values to mask; SECRET_LITERALS stays live as it grows
+ * @returns {(s: any) => any}
+ */
 export function makeRedactor(literals = []) {
   const snapshot = () => [...literals].filter((v) => typeof v === 'string' && v.length >= 8).sort((a, b) => b.length - a.length);
-  const live = literals === SECRET_LITERALS;
+  const live = /** @type {unknown} */ (literals) === SECRET_LITERALS;
   let list = snapshot();
   let size = SECRET_LITERALS.size;
   return (s) => {

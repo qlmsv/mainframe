@@ -1,3 +1,4 @@
+// @ts-check
 import net from 'node:net';
 
 export function fixedWindow({ limit, interval, capacity = 512, clock = Date.now }) {

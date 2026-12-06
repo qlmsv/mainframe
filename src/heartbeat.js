@@ -1,3 +1,4 @@
+// @ts-check
 // "I am alive" for an outside watcher (healthchecks.io, Uptime Kuma push, Better Stack heartbeat):
 // when the whole server or the process is down, the bot cannot say so itself. HEARTBEAT_URL gets a GET
 // every 5 minutes while the process runs and the database takes writes; on a broken database it gets

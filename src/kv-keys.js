@@ -1,3 +1,4 @@
+// @ts-check
 // Every key the core keeps in the kv table, with what it holds. kv is a JSON blob store without a
 // schema: this list is the schema's stand-in. test/kv-keys.test.js fails when src/ uses a key that
 // is not listed here. Optional modules (personal/, modules/) keep their own keys and are not checked.

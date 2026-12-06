@@ -1,3 +1,4 @@
+// @ts-check
 // Sends to the outside world that the mainframe makes itself (a letter after «Отправить», a reply
 // from «Входящие», a post «Сейчас»):
 //   - a repeat key: hash(channel, recipient, text) + run id. The same key within 24 hours is not sent
