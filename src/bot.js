@@ -1,105 +1,53 @@
 import { Bot, InlineKeyboard, InputFile, API_CONSTANTS } from 'grammy';
+
 import { photosOf, PHOTO_LINE } from './photos.js';
+
 import * as widgets from './widgets.js';
+
 import { LiveSticker, ensureStickerSet } from './stickers.js';
+
 import { config } from './config.js';
+
 import { all, get, run, now, kvGet, kvSet, addLog } from './db.js';
+
 import { bus } from './bus.js';
+
 import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, addEvent, requestNewSession, activeInfo } from './agent.js';
-import { onInboxUpdate, forwardItem, replyItem, queueInboxReply, ignoreItem, getItem } from './dispatcher.js';
-import { fireTask, updateTask } from './scheduler.js';
+
+import { onInboxUpdate, getItem } from './dispatcher.js';
 import { alertsDigest } from './alerts.js';
+
 import { setMainframeHandlers } from './mcp.js';
+
 import { transcribeAudio, voiceEnabled } from './voice.js';
-import { setMailApprover, decideSend } from './mailbox.js';
+
+import { setMailApprover } from './mailbox.js';
 import * as chatsetup from './chatsetup.js';
+
 import { quickFor } from './quickbuttons.js';
+
 import * as topics from './topics.js';
+
 import { saveUpload, withAttachments } from './uploads.js';
-import { completeReminder } from './apple.js';
-import { cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
-import { modelState, saveModelSettings } from './models.js';
-import { listMemory, listPending, approvePending, rejectPending, markAnnounced, announced } from './memory.js';
-import {
-  activityOf, esc, body, answer, dur, tok, untok, menuFor, mainKeyboard, currentProject,
-  inboxCard, screen, projectScreen, progressText,
-} from './botui.js';
+
+import { attachMessage, onSendDone } from './outbox.js';
+import { modelState } from './models.js';
+import { listMemory, listPending, markAnnounced, announced } from './memory.js';
+import { activityOf, esc, body, answer, dur, tok, menuFor, mainKeyboard, currentProject, inboxCard, screen, progressText } from './botui.js';
+import { ownerId, cut, HTML, remember, withRetry, send, sendOwner, forChat, setApi, flooded, noteFlood } from './bot-send.js';
+
+export { ownerId, sendOwner };
 import { cosmetic, logged } from './oops.js';
+
+import { registerButtons } from './bot-buttons.js';
+
 
 export const botState = { status: 'off', username: null, error: null };
 let bot = null;
 
-export const ownerId = () => config.ownerTgId || kvGet('owner_tg_id', null);
-const cut = (s, n = 3800) => (s && s.length > n ? `${s.slice(0, n)}…` : s || '');
-const HTML = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
 const EFFECT_DONE = '5046509860389126442'; // 🎉
-const INBOX_BUTTONS = new Set(['c', 'f', 'pick', 'tk', 'r', 'i']);
-const PROJECT_BUTTONS = new Set(['s', 'sel', 'p', 'ns', 'f']);
-const TASK_BUTTONS = new Set(['t', 'tt']);
 
-// Bot message -> what replying to it should do. Old links are pruned after 30 days.
-function remember(msg, { inboxId = null, projectId = null }) {
-  if (!msg?.message_id) return;
-  run('INSERT OR REPLACE INTO bot_msgs (message_id, inbox_id, project_id, created_at) VALUES (?, ?, ?, ?)', msg.message_id, inboxId, projectId, now());
-  run('DELETE FROM bot_msgs WHERE created_at < ?', now() - 30 * 86400000);
-}
 
-// A network blip or a short flood wait should not lose a message: retry 3 times (2, 5, 15 s)
-// or after the wait Telegram asks for, up to 2 minutes.
-// One flood wait for the whole bot: when Telegram says «retry after N», every status edit stops
-// until then (the answers wait their turn), instead of each tracker hammering on its own.
-let floodUntil = 0;
-const noteFlood = (e) => { const ra = Number(e?.parameters?.retry_after || String(e?.message || "").match(/retry after (\d+)/)?.[1] || 0); if (ra) floodUntil = Math.max(floodUntil, Date.now() + ra * 1000); return ra; };
-async function withRetry(fn) {
-  const waits = [2000, 5000, 15000];
-  for (let i = 0; ; i++) {
-    if (floodUntil > Date.now()) await new Promise((r) => setTimeout(r, Math.min(floodUntil - Date.now() + 300, 180000)));
-    try { return await fn(); } catch (e) {
-      const ra = noteFlood(e);
-      const net = /Network request|ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|socket hang up/i.test(e.message);
-      if (i >= waits.length || (!net && !ra) || ra > 180) throw e;
-      await new Promise((r) => setTimeout(r, ra ? ra * 1000 + 500 : waits[i]));
-    }
-  }
-}
-
-// HTML first; if Telegram rejects the markup (or the effect), send it again plainly.
-async function send(chatId, html, extra = {}) {
-  try {
-    return await withRetry(() => bot.api.sendMessage(chatId, html, { ...HTML, ...extra }));
-  } catch (e) {
-    if (extra.message_effect_id && /effect/i.test(e.message)) {
-      const { message_effect_id, ...rest } = extra;
-      return send(chatId, html, rest);
-    }
-    if (/parse entities|can't parse|unsupported start tag|Unexpected end tag/i.test(e.message)) {
-      const plain = html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-      return bot.api.sendMessage(chatId, cut(plain), { ...extra, parse_mode: undefined, message_effect_id: undefined });
-    }
-    throw e;
-  }
-}
-
-export async function sendOwner(html, extra = {}) {
-  // The owner's channel can be MAX instead of Telegram (src/max.js).
-  if (config.channel === 'max') { const { maxSendOwner } = await import('./max.js'); return maxSendOwner(html, extra); }
-  const id = ownerId();
-  if (!bot || !id) throw new Error('Бот не подключён или владелец не привязан');
-  // extra.topic: inbox | summary | todos → that topic of the owner's group (src/topics.js), if there is one.
-  const { topic, ...rest } = extra;
-  return send((topic && topics.destFor(topic)) || id, html, rest);
-}
-
-async function edit(ctx, { text, kb: kb0 }) {
-  const kb = forChat(ctx, kb0);
-  try {
-    await ctx.editMessageText(text, { ...HTML, reply_markup: kb });
-  } catch (e) {
-    if (/message is not modified/i.test(e.message)) return;
-    if (/can't be edited|message to edit not found/i.test(e.message)) { await ctx.reply(text, { ...HTML, reply_markup: kb }); return; }
-    throw e;
-  }
-}
 
 export async function updateMenuButton() {
   const id = ownerId();
@@ -118,11 +66,6 @@ async function sendMenu(chatId, note) {
   await bot.api.sendMessage(chatId, note || `🎯 Команды идут в <b>${esc(p.name)}</b>`, { ...HTML, reply_markup: mainKeyboard(p) });
 }
 
-// Telegram accepts web_app buttons only in the private chat: in a group (a topic) those buttons go.
-const forChat = (ctx, kb) => {
-  if (!kb || ctx.chat?.type === 'private') return kb;
-  return { inline_keyboard: (kb.inline_keyboard || []).map((r) => r.filter((b) => !b.web_app)).filter((r) => r.length) };
-};
 async function showScreen(ctx, name, arg) {
   const s = await screen(name, arg);
   return ctx.reply(s.text, { ...HTML, reply_markup: forChat(ctx, s.kb) });
@@ -142,7 +85,7 @@ const REACT_RE = /^\s*\[\[(?:реакция|react):\s*(.+?)\]\]\s*$/i;
 // (Telegram's message drafts made the iPhone app lift the chat and leave an empty area.)
 async function pushDraft(runId) {
   const t = live.get(runId);
-  if (!t || t.done || !t.msgId || Date.now() < (t.pauseUntil || 0) || Date.now() < floodUntil) return;
+  if (!t || t.done || !t.msgId || Date.now() < (t.pauseUntil || 0) || flooded()) return;
   // Long work does not need a fresh status every 3 s: 3 s for the first minute, then 10 s, after 5 minutes 30 s.
   const age = Date.now() - (t.started || Date.now());
   const gap = age < 60000 ? 3000 : age < 300000 ? 10000 : 30000;
@@ -440,6 +383,7 @@ export function startBot() {
   }
   // TELEGRAM_API_ROOT: a relay to api.telegram.org (where Telegram is blocked) or a test stub.
   bot = new Bot(config.botToken, config.telegramApiCustom ? { client: { apiRoot: config.telegramApiRoot } } : undefined);
+  setApi(bot.api);
   // «chatId#threadId» anywhere a chat id goes: the call lands in that topic of the owner's group.
   bot.api.config.use(topics.topicTransformer);
   // A letter from a session leaves only after the owner's button (src/mailbox.js).
@@ -743,164 +687,7 @@ export function startBot() {
     albums.set(group, a);
   });
 
-  const askTaps = new Map(); // answer-button taps: chat:message → time
-  bot.on('callback_query:data', async (ctx) => {
-    const [kind, a, b, targetState] = ctx.callbackQuery.data.split(':');
-    let toast;
-    try {
-      const modButton = (await import('./modules.js')).buttonHandler(kind);
-      if (modButton) {
-        const text = await modButton(a, b, ctx);
-        await ctx.answerCallbackQuery(text ? { text } : undefined);
-        return;
-      }
-      // A button may outlive the record it was made for. Refresh that list, without
-      // mutating the current project or silently applying an action to a different item.
-      const item = INBOX_BUTTONS.has(kind) ? getItem(Number(a)) : null;
-      const project = PROJECT_BUTTONS.has(kind)
-        ? get('SELECT * FROM projects WHERE id = ?', Number(kind === 'f' ? b : a)) : null;
-      const task = TASK_BUTTONS.has(kind) ? get('SELECT id, enabled FROM tasks WHERE id = ?', Number(a)) : null;
-      if (INBOX_BUTTONS.has(kind) && !item) {
-        toast = 'Сообщение удалено из входящих';
-        await edit(ctx, await screen('inbox'));
-      } else if (PROJECT_BUTTONS.has(kind) && !project) {
-        toast = 'Сессия больше не существует';
-        await edit(ctx, item ? inboxCard(item, 'view') : await screen('sess'));
-      } else if (TASK_BUTTONS.has(kind) && !task) {
-        toast = 'Задача больше не существует';
-        await edit(ctx, await screen('sched', b));
-      } else if (kind === 'wg') {
-        toast = await widgets.cardButton(ctx.chat.id, ctx.callbackQuery.message.message_id, ctx.callbackQuery.data);
-      } else if (kind === 'wo') {
-        await openWidget(ctx.chat.id, a);
-      } else if (kind === 'n') {
-        await edit(ctx, await screen(a, b));
-      } else if (kind === 'c') {
-        await edit(ctx, inboxCard(item, 'view'));
-      } else if (kind === 's') {
-        await edit(ctx, projectScreen(project.id));
-      } else if (kind === 'sel' || kind === 'p') {
-        kvSet('bot_project', project.id);
-        toast = `Команды идут в «${project.name}»`;
-        if (kind === 'sel' && ctx.callbackQuery.message?.text?.startsWith('🧠')) await edit(ctx, projectScreen(project.id));
-        await sendMenu(ctx.chat.id);
-      } else if (kind === 'ns') {
-        const scheduled = requestNewSession(project.id);
-        if (scheduled) bus.change('project', project.id);
-        toast = scheduled ? 'Следующее сообщение начнёт новую сессию с передачей дел' : 'Сессия и так новая';
-      } else if (kind === 'f') {
-        await forwardItem(item.id, { projectId: project.id });
-        toast = `Отправил в «${project.name}»`;
-        const fresh = getItem(item.id);
-        await edit(ctx, fresh ? inboxCard(fresh, 'view') : await screen('inbox'));
-      } else if (kind === 'pick') {
-        const kb = new InlineKeyboard();
-        for (const p of all('SELECT id, name FROM projects ORDER BY is_default DESC, name')) kb.text(p.name.slice(0, 30), `f:${a}:${p.id}`).row();
-        kb.text('← Назад', `c:${a}`);
-        await ctx.editMessageReplyMarkup({ reply_markup: kb });
-      } else if (kind === 'tk') {
-        // The swipe text is an instruction about this item, for the current project.
-        if (!item.draft?.trim()) throw new Error('Черновик уже обработан или пуст');
-        const p = currentProject();
-        const prompt = `Владелец написал про ${item.source === 'mail' ? 'письмо' : 'сообщение'} от ${item.name}${item.username ? ` (${item.username})` : ''}:\n«${item.draft || ''}»\n\nСамо ${item.source === 'mail' ? 'письмо' : 'сообщение'}:\n"""\n${String(item.text || '').slice(0, 2000)}\n"""\n\nЭто указание тебе, а не ответ отправителю. Отправителю ничего не пиши.`;
-        run('UPDATE inbox SET draft = NULL WHERE id = ?', item.id);
-        const runId = startRun({ projectId: p.id, prompt, origin: 'bot' });
-        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
-        await trackRun(runId, chatKey(ctx), ctx.callbackQuery.message?.message_id, p);
-        toast = `Задача ушла в «${p.name}»`;
-      } else if (kind === 'r') {
-        const text = String(item.draft || '').trim();
-        if (config.sendUndoSec > 0 && text) {
-          const q = queueInboxReply(item.id, { text });
-          toast = await undoMessage(ctx, q, `ответ ${item.name}`);
-        } else {
-          const sent = await replyItem(item.id);
-          toast = `Ответил ${item.name}`;
-          await edit(ctx, sent ? inboxCard(sent, 'view') : await screen('inbox'));
-        }
-      } else if (kind === 'i') {
-        await edit(ctx, inboxCard(ignoreItem(item.id), 'view'));
-      } else if (kind === 'ms') {
-        const { sent, queued, m } = await decideSend(a, b === '1');
-        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
-        if (queued) toast = await undoMessage(ctx, queued, `письмо ${m.to}, «${m.subject}»`);
-        else {
-          toast = sent ? `Отправил: ${m.to}` : 'Письмо не отправлено';
-          await ctx.reply(sent ? `📤 Отправлено: ${esc(m.to)}, «${esc(m.subject)}»` : '🗑 Письмо отменено', HTML);
-        }
-      } else if (kind === 'ox') {
-        const row = getSend(a);
-        toast = cancelSend(a) ? 'Отменено, не отправил' : row?.status === 'sent' ? 'Уже отправлено' : row?.status === 'uncertain' ? 'Доставка не подтверждена' : 'Уже не отменить';
-        const what = undoLabels.get(Number(a)) || row?.target || '';
-        await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : row?.status === 'uncertain' ? '⚠️ Доставка не подтверждена' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(cosmetic('Бот: правка карточки'));
-      } else if (kind === 'x') {
-        toast = stopRun(Number(a)) ? 'Остановлено' : 'Запуск уже завершён или удалён';
-        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
-      } else if (kind === 't') {
-        fireTask(task.id, true);
-        toast = 'Запустил, итог пришлю';
-      } else if (kind === 'tt') {
-        // Older buttons were toggles. New buttons carry the desired state, so two
-        // taps or two open screens do not unexpectedly undo the first change.
-        const enabled = targetState === '0' || targetState === '1' ? Number(targetState) : (task.enabled ? 0 : 1);
-        if (enabled !== task.enabled) updateTask(task.id, { enabled });
-        await edit(ctx, await screen('sched', b));
-      } else if (kind === 'rc') {
-        const id = untok(a);
-        if (!id) throw new Error('Кнопка устарела, открой «Сегодня» заново');
-        await completeReminder(id);
-        toast = 'Выполнено';
-        await edit(ctx, await screen('today'));
-      } else if (kind === 'ask') {
-        // An answer button from before tokens were stored: its own text on the message is the answer.
-        const btn = (ctx.callbackQuery.message?.reply_markup?.inline_keyboard || []).flat().find((b) => b.callback_data === ctx.callbackQuery.data);
-        const v = untok(a) || (btn?.text ? { text: btn.text, projectId: currentProject().id } : null);
-        if (!v) throw new Error('Кнопка устарела, напиши ответ текстом');
-        const p = get('SELECT * FROM projects WHERE id = ?', v.projectId);
-        if (!p) throw new Error('Сессия больше не существует. Напиши ответ в нужную сессию');
-        // A second tap before the buttons are gone (two «Да, выкладывай» in a row): one answer only.
-        const key = `${ctx.chat?.id}:${ctx.callbackQuery.message?.message_id}`;
-        if (Date.now() - (askTaps.get(key) || 0) < 120000) { await ctx.answerCallbackQuery({ text: 'Уже принято' }).catch(cosmetic('Бот: ответ на кнопку')); return; }
-        askTaps.set(key, Date.now());
-        for (const [k, t] of askTaps) if (Date.now() - t > 600000) askTaps.delete(k);
-        await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
-        const runId = startRun({ projectId: p.id, prompt: v.text, origin: 'bot' });
-        await trackRun(runId, chatKey(ctx), null, p);
-        toast = `Ответ: ${v.text}`.slice(0, 190);
-      } else if (kind === 'mem' && (a === 'y' || a === 'n')) {
-        const v = untok(b) || {};
-        const resolved = { ...v.resolved };
-        try {
-          (a === 'y' ? approvePending : rejectPending)(v.f);
-          resolved[v.f] = a;
-          toast = a === 'y' ? 'Запомнил' : 'Не запоминаю';
-        } catch (e) { toast = cut(e.message, 120); }
-        if (v.files) {
-          const { text, kb } = pendingCard(v.files, resolved);
-          await ctx.editMessageText(text, { ...HTML, reply_markup: kb }).catch(cosmetic('Бот: правка карточки'));
-        } else await edit(ctx, memoryScreen());
-      } else if (kind === 'mem') {
-        // Legacy bulk buttons do not approve proposals that were not reviewed individually.
-        toast = 'Эта кнопка устарела. Проверь заметки по одной.';
-        await edit(ctx, memoryScreen());
-      } else if (kind === 'mdl') {
-        const cur = modelState();
-        if (a !== 'claude' && a !== cur.provider && !cur.keySet) throw new Error('Сначала введи ключ этого провайдера в пульте: Система → Модель');
-        saveModelSettings({ provider: a });
-        const m = modelScreen();
-        toast = a === 'claude' ? 'Модель: Claude' : 'Провайдер сменён. Проверь ключ кнопкой «Проверить» в пульте';
-        await ctx.editMessageText(m.text, { ...HTML, reply_markup: m.kb }).catch(cosmetic('Бот: правка карточки'));
-      } else if (kind === 'sys') {
-        if (a === 'stop') { stopAll(); toast = 'Всё остановлено'; }
-        else if (a === 'resume') { resumeAll(); toast = 'Автоматика включена'; }
-        else throw new Error('Кнопка устарела, открой «Система» заново');
-        await edit(ctx, await screen('sys'));
-      }
-      await ctx.answerCallbackQuery(toast ? { text: toast } : undefined);
-    } catch (e) {
-      await ctx.answerCallbackQuery({ text: cut(e.message, 190), show_alert: true }).catch(cosmetic('Бот: ответ на кнопку'));
-    }
-  });
+  registerButtons(bot, { sendMenu, trackRun, memoryScreen, pendingCard, undoMessage, undoLabels, openWidget, chatKey, modelScreen });
 
   bot.catch((e) => {
     botState.error = e.message;
