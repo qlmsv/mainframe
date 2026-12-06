@@ -7,18 +7,21 @@ import { S } from '../state.js';
 import { appPanels, outboxPanel, sessionPanel } from './install.js';
 
 /* ================= Система ================= */
+// Service states as words, never raw codes (not_configured, off…).
+const ST_RU = { running:'работает', up:'работает', static:'работает', off:'выключен', down:'не работает', stopped:'остановлен', starting:'запускается', connecting:'подключается', error:'ошибка', not_configured:'не настроен', missing:'не настроен', unauthorized:'нет доступа', conflict:'запущен в другом месте' };
+const stRu = (v) => ST_RU[v] || String(v || '').replace(/_/g, ' ');
 export function lampsList(st) {
   const L = [];
   const lim = st.claude?.limitUntil && st.claude.limitUntil > Date.now();
   L.push([st.authError ? 'bad' : lim || st.claude?.breaker ? 'wait' : 'ok', 'Claude', st.authError ? 'нужен вход' : lim ? `лимит до ${hm(st.claude.limitUntil)}` : st.claude?.breaker ? 'пауза после ошибки' : txt(st.model?.name) || 'работает']);
   if (st.paused) L.push(['wait', 'Автоматика', 'на паузе']);
   L.push([st.telegram?.client === 'connected' ? 'ok' : st.telegram?.enabled ? 'bad' : 'free', 'Telegram', esc(st.telegram?.account || st.telegram?.client || 'выключен')]);
-  L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(st.bot?.status || '')]);
-  if (st.mail) L.push([st.mail.error ? 'bad' : st.mail.status === 'running' ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : esc(st.mail.status || '')]);
+  L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(stRu(st.bot?.status))]);
+  if (st.mail) L.push([st.mail.error ? 'bad' : st.mail.status === 'running' ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : esc(stRu(st.mail.status))]);
   if (st.voice) L.push([st.voice.status === 'running' ? 'ok' : 'free', 'Голос', st.voice.status === 'running' ? 'работает' : 'выключен']);
   const BR = { apple:'Почта и календарь Apple', computer:'Управление Mac', chrome:'Браузер', jev:'Подбор инструментов', cua:'Управление экраном' };
   for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', BR[k] || txt(k), b.up ? 'на связи' : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
-  if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Пульт из интернета', ['static', 'running', 'up'].includes(st.tunnel.status) ? 'открывается' : esc(st.tunnel.status || '')]);
+  if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Пульт из интернета', ['static', 'running', 'up'].includes(st.tunnel.status) ? 'открывается' : esc(stRu(st.tunnel.status))]);
   return L;
 }
 // The owner needs one answer: does everything work, and if not, what broke.

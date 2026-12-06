@@ -1,4 +1,6 @@
 // Pure metrics: explicit source and qualification rules, no inferred paid revenue.
+// CRM dates come as ms or ISO strings.
+const ts = (v) => (typeof v === 'number' ? v : Date.parse(v));
 export const targetValue = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null;
 export function marketingMetrics(overview, plan = {}, crm = null) {
   const active = plan.period === overview?.period;
@@ -10,7 +12,7 @@ export function marketingMetrics(overview, plan = {}, crm = null) {
   const spend = groups.find((g) => g.currency === currency);
   const badMoney = groups.some((g) => !/^[A-Z]{3}$/.test(g.currency) || !Number.isFinite(g.amount) || g.amount < 0);
   const rows = Array.isArray(crm?.clients) ? crm.clients : null;
-  const cohort = rows && overview ? rows.filter((c) => Number(c.created_at) >= overview.from && Number(c.created_at) < overview.to && sources.includes(c.source) && c.stage !== 'dup') : null;
+  const cohort = rows && overview ? rows.filter((c) => ts(c.created_at) >= overview.from && ts(c.created_at) < overview.to && sources.includes(c.source) && c.stage !== 'dup') : null;
   const validStages = qualifiedStages.length && (!Array.isArray(crm?.stageList) || qualifiedStages.every((id) => crm.stageList.some((s) => s.id === id)));
   const qualified = cohort && sources.length && validStages ? cohort.filter((c) => qualifiedStages.includes(c.stage)).length : null;
   return { active, currency, groups, cohort, qualified,

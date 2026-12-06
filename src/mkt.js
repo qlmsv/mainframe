@@ -170,6 +170,7 @@ export function addPost({ network, text, style_id = null, topic = '', top_id = n
 }
 // Время выхода: число (мс), строка даты или «сейчас» при переходе в «вышел».
 const when = (v) => { if (v == null || v === '') return null; const t = typeof v === 'number' ? v : Date.parse(String(v)); if (!Number.isFinite(t) || t <= 0) throw new Error('Не понял время выхода'); return t; };
+export const postById = (id) => get('SELECT * FROM mkt_posts WHERE id = ?', Number(id));
 export function updatePost(id, { status, text, url, views, reactions, leads, published_at } = {}) {
   const row = get('SELECT * FROM mkt_posts WHERE id = ?', Number(id));
   if (!row) throw new Error('Нет такого поста');

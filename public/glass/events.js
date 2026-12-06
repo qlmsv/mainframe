@@ -139,6 +139,7 @@ document.addEventListener('click', async (e) => {
     await act(() => api('/api/sessions/' + encodeURIComponent(seEnd.dataset.sessionEnd), {method:'DELETE'}), 'Сессия завершена', ['sessions']); return;
   }
   const prm = t.closest('[data-push-rm]'); if (prm) { const id = prm.dataset.pushRm; await once(`[data-push-rm="${CSS.escape(id)}"]`, () => act(() => api('/api/push/remove', { method:'POST', body:{ id } }), 'Устройство убрано')); return pushStatus(); }
+  const mkn = t.closest('[data-mknet]'); if (mkn) { S.ui.mknet = mkn.dataset.mknet; return render({ calm:true }); }
   const mt = t.closest('[data-mtype]'); if (mt) { S.ui.mtype = mt.dataset.mtype; return render({ calm:true }); }
   const nt = t.closest('[data-note]'); if (nt) return openDrawer({ type:'note', id: nt.dataset.note });
   const rc = t.closest('[data-recall]'); if (rc) return openRecall(rc.dataset.recall);
@@ -190,6 +191,12 @@ document.addEventListener('submit', async (e) => {
       const title = str(fd.title); if (!title) return;
       const owner = str(fd.owner), dept = id === 'head' ? ((mktStaff().find(([n]) => n === owner) || [])[1] || 'head') : id;
       await act(() => api('/api/mkt/tasks', { method:'POST', body:{ dept, title, owner } }), 'Задача добавлена', ['mkt'], clear);
+    } else if (kind === 'mkt-post-edit') {
+      const text = str(fd.text), approve = e.submitter?.value === 'одобрен'; if (!text) return;
+      await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ text, ...(approve ? { status:'одобрен' } : {}) } }), approve ? 'Сохранено и одобрено' : 'Текст сохранён', ['mkt']);
+    } else if (kind === 'mkt-post-stats') {
+      const n = (v) => (str(v) === '' ? undefined : Number(v));
+      await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ status:'вышел', url: str(fd.url) || undefined, views: n(fd.views), reactions: n(fd.reactions), leads: n(fd.leads) } }), 'Пост отмечен вышедшим', ['mkt']);
     } else if (kind === 'ask') {
       const prompt = str(fd.prompt), a = asked().find((x) => String(x.id) === String(id)); if (!prompt || !a) return;
       clear(); sendLater(a, prompt);

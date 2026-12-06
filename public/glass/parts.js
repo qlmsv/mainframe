@@ -12,6 +12,7 @@ export function tile(o) {
   return `<${tag} class="tile ${o.dark ? 'dark' : ''} ${o.nav ? 'link' : ''}" ${o.nav ? `href="#${o.nav}" data-nav="${o.nav}"` : ''}>
     <div class="t-h">${o.ic && !o.icr ? `<span class="t-ic" style="--c:${o.c}">${I(o.ic, 12)}</span>` : ''}<span>${o.lab}</span>${o.icr ? `<span class="t-icr">${I(o.ic, 13)}</span>` : ''}</div>
     <div class="t-v">${o.val}</div>
+    ${o.meter != null ? `<div class="meter" role="progressbar" aria-label="${esc(String(o.lab).replace(/<[^>]*>/g, ''))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${o.meter}"><i style="width:${o.meter}%"></i></div>` : ''}
     <div class="t-c">${o.cap}</div>
     ${o.spark ? `<div class="t-sp">${lineSvg(o.spark, { w:100, h:30, color:o.c || '#fff', fill:.25, sw:1.6 })}</div>` : ''}
   </${tag}>`;
@@ -54,7 +55,9 @@ export function teamChip(p) {
 }
 export function teamStrip(ps, label, all = true) {
   const sk = `<div class="tstrip">${[...Array(4)].map(() => '<div class="sk" style="height:48px;width:170px;border-radius:999px;flex:none"></div>').join('')}</div>`;
-  return `<section class="team-row" aria-label="${label}"><div class="tstrip">${need(['projects'], () => (ps().length ? ps().map(teamChip).join('') : '<span class="muted">Сотрудников нет</span>'), sk)}${all ? `<button class="pill-sm tch-all" type="button" data-nav="team">Вся команда ${I('chevR', 12)}</button>` : ''}</div></section>`;
+  // Nobody assigned to the section: no strip at all, not a «Сотрудников нет» line (audit 6.12.2026).
+  if (S.data.projects && !ps().length) return '';
+  return `<section class="team-row" aria-label="${label}"><div class="tstrip">${need(['projects'], () => ps().map(teamChip).join(''), sk)}${all ? `<button class="pill-sm tch-all" type="button" data-nav="team">Вся команда ${I('chevR', 12)}</button>` : ''}</div></section>`;
 }
 export const teamRow = (place) => teamStrip(() => {
   const names = listOf(dashboard().rows?.[place]), staff = teamOf(place);

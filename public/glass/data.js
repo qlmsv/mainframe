@@ -107,9 +107,11 @@ export function teamEntry(p) {
   if (!def && !Object.keys(own).length) return null;
   return { place:'other', ...(def || {}), ...own };
 }
-export const placeOfAgent = (p) => teamEntry(p)?.place || 'other';
+// The department: the preset, then the agent's own card, then the marketing staff list.
+export const placeOfAgent = (p) => teamEntry(p)?.place || (DEPT_NAMES[teamMeta(p).dept] && teamMeta(p).dept)
+  || (listOf(dashboard().marketingStaff).some((e) => sameName(e?.name, p?.name) || sameName(e?.name, teamMeta(p).nick)) ? 'marketing' : 'other');
 export function roleOf(p) {
-  if (isNekit(p)) { const m = teamMeta(p); return m.role || m.job ? `${m.role || 'Главный помощник'}: ${m.job || ASSISTANT_JOB.split(': ')[1]}` : ASSISTANT_JOB; }
+  if (isNekit(p)) { const m = teamMeta(p), r = m.role || 'Главный помощник', j = m.job || ASSISTANT_JOB.split(': ')[1]; return m.role || m.job ? (sameName(r, j) ? r : `${r}: ${j}`) : ASSISTANT_JOB; }
   if (isProject(p)) return projectOf(p).about;
   const e = teamEntry(p);
   if (e?.role || e?.job) return [e.role, e.job].filter(Boolean).join(': ');
