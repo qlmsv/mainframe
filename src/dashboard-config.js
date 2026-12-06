@@ -13,6 +13,7 @@ export function dashboardMetadata(root, config, available = []) {
     rows: local.rows && typeof local.rows === 'object' ? local.rows : {},
     marketingStaff: Array.isArray(local.marketingStaff) ? local.marketingStaff : [],
     marketingSchedule: local.marketingSchedule && typeof local.marketingSchedule === 'object' ? local.marketingSchedule : {},
+    marketingPlan: local.marketingPlan && typeof local.marketingPlan === 'object' ? local.marketingPlan : {},
     videoProject: typeof local.videoProject === 'string' ? local.videoProject : '',
     assistantName: config.assistantName,
     features: { crm:available.includes('crm'), trading:available.includes('trading'), whatsapp:available.includes('whatsapp'),

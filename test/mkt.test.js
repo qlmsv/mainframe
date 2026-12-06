@@ -95,3 +95,21 @@ test('styles: one day, a different style for each network; video keeps format an
   const row = m.videos().find((x) => x.id === v.id);
   assert.equal(row.format, 'скринкаст'); assert.match(row.script, /0–3 с/);
 });
+
+test('marketing overview aggregates full tagged expenses and bounds next seven days', async () => {
+  const { run } = await import('../src/db.js');
+  const at = new Date(2026, 11, 6, 12).getTime();
+  const from = new Date(2026, 11, 1).getTime();
+  for (let i = 0; i < 305; i++) run("INSERT INTO expenses (at, amount, currency, category, direction, created_at) VALUES (?, 1, 'RUB', 'маркетинг', 'out', ?)", at, at);
+  run("INSERT INTO expenses (at, amount, currency, category, direction, created_at) VALUES (?, 9, 'USD', 'маркетинг', 'out', ?)", at, at);
+  run("INSERT INTO expenses (at, amount, currency, category, direction, created_at) VALUES (?, 900, 'RUB', 'еда', 'out', ?)", at, at);
+  run("INSERT INTO expenses (at, amount, currency, category, direction, created_at) VALUES (?, 900, 'RUB', 'маркетинг', 'in', ?)", at, at);
+  run("INSERT INTO expenses (at, amount, currency, category, direction, created_at) VALUES (?, 900, 'RUB', 'маркетинг', 'out', ?)", from - 1, at);
+  m.addPost({ network:'blog', text:'План будущего', day:'2026-12-12' });
+  m.addPost({ network:'blog', text:'Вне недели', day:'2026-12-13' });
+  const result = m.marketingOverview(at);
+  assert.equal(result.groups.find((g) => g.currency === 'RUB').amount, 305);
+  assert.equal(result.groups.find((g) => g.currency === 'USD').amount, 9);
+  assert.ok(result.launches.some((p) => p.text === 'План будущего'));
+  assert.ok(!result.launches.some((p) => p.text === 'Вне недели'));
+});

@@ -3,6 +3,8 @@ import { D, dashboard, empName, listOf, optionalAvailable, ownerName, sameName, 
 import { dShort, esc, hm, plural, toTs, txt, txtLines } from '../format.js';
 import { I } from '../icons.js';
 import { btn, emptyBox, need, ph, subnav } from '../parts.js';
+import { renderMarketingOverview } from './marketing-overview.js';
+import { S } from '../state.js';
 import { rvSrc } from './crm.js';
 
 export const MKT = [
@@ -93,7 +95,7 @@ export const MKT_GOALS = {
   product: (f) => ({ big: `${f.won} из ${f.held}`, label: 'проведённых созвонов стали оплатой', p: f.held ? (f.won / f.held) * 100 : 0 }),
   growth: (f, v) => { const g = v?.funnel?.[0]?.n || 0; return { big: g ? `${f.n} из ${g}` : String(f.n), label: 'заявок к цели плана', p: g ? (f.n / g) * 100 : 0, extra: f.n ? `${f.won} из ${f.n} стали покупателями` : '' }; },
   content: (f) => ({ big: String(f.content), label: 'заявок с контента: Instagram, Threads, YouTube, LinkedIn, Telegram', p: null }),
-  crm: (f) => ({ big: `${f.called} из ${f.n}`, label: 'заявок дошли до созвона, цель плана: каждая вторая', p: f.n ? (f.called / f.n) * 100 : 0, extra: `оплат ${f.won}` }),
+  crm: (f) => ({ big: `${f.called} из ${f.n}`, label: 'заявок сейчас на этапе созвона или дальше', p: f.n ? (f.called / f.n) * 100 : 0, extra: `оплат ${f.won}` }),
   analytics: (f) => ({ big: `${f.known} из ${f.n}`, label: 'заявок с известным источником', p: f.n ? (f.known / f.n) * 100 : 0 }),
 };
 export const MKT_PLAN_NAME = { product: 'Продуктовый', growth: 'Привлечение', content: 'Контент', crm: 'CRM', analytics: 'Аналитика' };
@@ -158,7 +160,7 @@ export function renderMktPage(dept) {
     const mine = { ...b, tasks: (b.tasks || []).filter((t) => t.dept === dept), reports: (b.reports || []).filter((r) => r.dept === dept) };
     const c = b.content || {};
     const extra = dept === 'crm' && optionalAvailable('crm') ? mktCrmSteps(f, v) : dept === 'content' ? mktTop(c) + mktPosts(c) + mktVideos(c) + mktStyles(c) : dept === 'product' ? mktTop(c) : '';
-    return `<div class="mk">${mktGoalBox(MKT_GOALS[dept](f, v), f, v)}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
+    return `<div class="mk">${optionalAvailable('crm') && D.crm ? mktGoalBox(MKT_GOALS[dept](f, v), f, v) : mkSec('goal', 'Факт', '<p class="muted">Нет данных: CRM не подключена.</p>')}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
   });
 }
 export function renderMktHead() {
@@ -166,9 +168,6 @@ export function renderMktHead() {
   const p = lead ? mktProj(lead[0]) : null;
   const head = `${ph('Руководитель маркетинга', p ? `Ведёт ${esc(empName(p))}` : 'Агент не запущен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
   return head + need(['projects', 'memory', 'mkt', ...(optionalAvailable('crm') ? ['crm'] : [])], () => {
-    const note = (D.memory?.notes || []).find((n) => n.name === 'marketing-plan');
-    const v = note ? mktPlan(note.body) : null;
-    const fact = mktFacts(v);
-    return `<div class="mk">${mktGoal(v, fact)}${mktPlanSec(v, fact)}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
+    return `<div class="mk">${renderMarketingOverview(D.mkt?.overview, dashboard().marketingPlan, optionalAvailable('crm') ? D.crm : null, D.mkt?.tasks || [], mktStaff(), { showMoney:S.money, text:txt })}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
   });
 }

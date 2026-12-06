@@ -35,6 +35,11 @@ try {
   server = await listening;
   assert.equal(server.address()?.address, '127.0.0.1');
   assert.equal((await readLocalHealth(server.address().port, { idle: true })).running, 0);
+  const marketing = await fetch(`http://127.0.0.1:${server.address().port}/api/mkt`, { headers:{ 'x-mf-client':'1' }, signal:AbortSignal.timeout(2500) });
+  assert.equal(marketing.status, 200);
+  const board = await marketing.json();
+  assert.ok(Array.isArray(board.tasks) && Array.isArray(board.overview.groups) && Array.isArray(board.overview.launches));
+  assert.match(board.overview.period, /^\d{4}-\d{2}$/);
   const rejected = await fetch(`http://127.0.0.1:${server.address().port}/api/state`, { signal: AbortSignal.timeout(2500) });
   assert.equal(rejected.status, 401);
   await rejected.body?.cancel();

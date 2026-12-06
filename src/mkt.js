@@ -47,7 +47,7 @@ export function board({ dept = 'head', days = 3 } = {}) {
   const args = all_ ? [] : [d];
   const tasks = all(`SELECT * FROM mkt_tasks WHERE ${where}(status != 'готово' OR updated_at > ?) ORDER BY updated_at DESC LIMIT 300`, ...args, Date.now() - 7 * 86400000);
   const reports = all(`SELECT * FROM mkt_reports WHERE ${where}at > ? ORDER BY at DESC LIMIT 100`, ...args, Date.now() - days * 86400000);
-  return { dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product'].includes(d) ? { content: contentBoard() } : {}) };
+  return { overview: marketingOverview(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product'].includes(d) ? { content: contentBoard() } : {}) };
 }
 
 // Для агента: открытые задачи коротким списком.
@@ -205,4 +205,15 @@ export function contentBoard() {
   let top = topOf(d), topDay = d;
   if (!top.length) { const last = get('SELECT MAX(day) d FROM mkt_top'); if (last?.d) { topDay = last.d; top = topOf(last.d); } }
   return { topDay, top, posts: postsOf({ days: 3 }), videos: videos(), styles: styles({ kind: 'текст' }).rows };
+}
+
+// Full-period expense aggregation, independent of the finance feed's display limit.
+// Only an explicit category is attributed; generic personal expenses are excluded.
+export function marketingOverview(at = Date.now()) {
+  const d = new Date(at), from = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const to = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7).getTime();
+  const groups = all("SELECT currency, SUM(amount) amount, COUNT(*) n FROM expenses WHERE at >= ? AND at < ? AND COALESCE(direction, 'out') = 'out' AND category = 'маркетинг' GROUP BY currency", from, to);
+  const launches = all("SELECT id, day, network, text, status FROM mkt_posts WHERE day >= ? AND day < ? AND status IN ('черновик', 'ждёт Кая') ORDER BY day, id", today(at), today(end));
+  return { from, to, period: today(from).slice(0, 7), groups, launches, at };
 }
