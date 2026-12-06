@@ -274,6 +274,8 @@ CREATE TABLE IF NOT EXISTS dashboard_sessions (
   addColumns(db, 'inbox', { urgency: 'TEXT', rule_id: 'INTEGER' });
   addColumns(db, 'expenses', { direction: "TEXT DEFAULT 'out'" });
   addColumns(db, 'mkt_video', { format: "TEXT DEFAULT ''", script: "TEXT DEFAULT ''" });
+  // Kai 6.12.2026: когда пост одобрен и когда вышел (воронка, лучшее время).
+  addColumns(db, 'mkt_posts', { approved_at: 'INTEGER', published_at: 'INTEGER' });
 }
 
 function migrateRecall(db) {

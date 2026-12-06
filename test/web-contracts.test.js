@@ -21,3 +21,18 @@ test('project HTTP contracts validate IDs, working directory and trimmed name', 
   assert.equal((await call('/api/claude-sessions/attach','POST',{sessionId:'mock-session',cwd:'relative/project'})).status,400);
   assert.equal((await call('/api/projects/1','PATCH',{name:' A valid name '})).status,200);
 });
+test('the pult approves or rejects a marketing post, nothing else', async (t) => {
+  const mkt = await import('../src/mkt.js');
+  const server = await startWeb();
+  t.after(() => new Promise((done) => server.close(done)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = (route, body) => fetch(base + route,{method:'PATCH',headers:{'x-mf-client':'1','content-type':'application/json'},body:JSON.stringify(body)});
+  const p = mkt.addPost({ network:'threads', text:'На одобрение' });
+  mkt.updatePost(p.id, { status:'ждёт Кая' });
+  assert.equal((await call(`/api/mkt/posts/${p.id}`, { status:'вышел' })).status, 400);
+  const ok = await call(`/api/mkt/posts/${p.id}`, { status:'одобрен' });
+  assert.equal(ok.status, 200);
+  const row = await ok.json();
+  assert.equal(row.status, 'одобрен');
+  assert.ok(row.approved_at);
+});

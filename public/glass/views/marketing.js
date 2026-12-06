@@ -146,6 +146,34 @@ export function mktStyles(c) {
   const rows = c.styles || [];
   return mkSec('styles', 'Стили текстов', rows.length ? `<table class="mk-t"><thead><tr><th>Стиль</th><th class="n">Постов</th><th class="n">Вышло</th><th class="n">Просмотры</th><th class="n">Реакции</th><th class="n">Заявки</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.name)}</td><td class="n">${r.posts || 0}</td><td class="n">${r.out || 0}</td><td class="n">${nf(r.views)}</td><td class="n">${nf(r.reactions)}</td><td class="n">${r.leads || 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Стилей пока нет. Сравнение появится, когда будут опубликованы посты.</p>', 'средние у вышедших');
 }
+// Пульс отдела (6.12.2026): воронка контента неделя к неделе, что застряло, лучшие посты, лучшее время.
+const FUNNEL = [['ideas', 'Идеи из топа конкурентов'], ['drafted', 'Черновики'], ['approved', 'Одобрено'], ['published', 'Вышло'], ['measured', 'С цифрами'], ['views', 'Просмотры'], ['reactions', 'Реакции'], ['leads', 'Заявки'], ['videos', 'Идеи для видео'], ['shot', 'Снято видео']];
+export function mktFunnel(pl) {
+  const f = pl?.funnel;
+  if (!f) return '';
+  const trend = (a, b) => (a === b ? '' : `<small class="${a > b ? 'up' : 'down'}">${a > b ? '+' : '−'}${nf(Math.abs(a - b))}</small>`);
+  const rows = FUNNEL.map(([k, lab]) => `<tr><td>${lab}</td><td class="n">${nf(f.cur[k])}${trend(f.cur[k], f.prev[k])}</td><td class="n muted">${nf(f.prev[k])}</td></tr>`).join('');
+  const now = [f.waiting && `ждут тебя ${f.waiting}`, f.queue && `одобрены и ждут выхода ${f.queue}`].filter(Boolean).join(' · ');
+  return mkSec('funnel', 'Воронка контента', `<table class="mk-t mk-fn"><thead><tr><th>Шаг</th><th class="n">7 дней</th><th class="n">Неделей раньше</th></tr></thead><tbody>${rows}</tbody></table>${now ? `<div class="mk-meta"><span>Сейчас: ${now}</span></div>` : ''}`);
+}
+// Тревоги отдела строками: руководитель видит все, отдел свои.
+export const mktAlertsOf = (pl, dept) => (pl?.alerts || []).filter((a) => dept === 'head' || a.dept === dept);
+export function mktAlerts(pl, dept) {
+  const list = mktAlertsOf(pl, dept);
+  return list.length ? mkSec('alerts', 'Застряло', `<ul class="mk-al">${list.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ul>`) : '';
+}
+export function mktWaiting(c) {
+  const rows = c.waiting || [];
+  if (!rows.length) return '';
+  const one = (r) => `<li class="mk-vi"><div class="mk-vh"><b>${esc(MKT_NET[r.network] || r.network)}</b><span class="mk-k">${esc(r.style || 'без стиля')}</span><span class="muted">· ${esc(dayRu(r.day))}</span></div><p>${txtLines(r.text)}</p><div class="mk-va"><button type="button" class="btn sm pri" data-mkt-post="${r.id}" data-to="одобрен">Одобрить</button><button type="button" class="btn sm" data-mkt-post="${r.id}" data-to="отказ">Отклонить</button></div></li>`;
+  return mkSec('wait', 'Ждут твоего «да»', `<ul class="mk-vl">${rows.map(one).join('')}</ul>`, String(rows.length));
+}
+export function mktBest(pl) {
+  const best = pl?.best || [], times = pl?.times || [];
+  const table = best.length ? `<table class="mk-t"><thead><tr><th>Пост</th><th class="n">Просмотры</th><th class="n">Реакции</th><th class="n">Заявки</th></tr></thead><tbody>${best.map((r) => `<tr><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${txt(clipT(r.text, 110))}</a>` : txt(clipT(r.text, 110))}<small class="muted">${esc(MKT_NET[r.network] || r.network)} · ${esc(r.style || 'без стиля')} · ${esc(dayRu(r.day))}</small></td><td class="n">${nf(r.views)}</td><td class="n">${nf(r.reactions)}<small class="muted">${r.er}%</small></td><td class="n">${r.leads || 0}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Появятся, когда у вышедших постов будут цифры из Metricool.</p>';
+  const when = times.length ? `<dl class="mk-rows">${times.map((t) => `<dt>${esc(MKT_NET[t.network] || t.network)}</dt><dd>лучше всего в ${t.best.hour}:00, в среднем ${nf(t.best.views)} просмотров (постов ${t.best.posts} из ${t.posts})</dd>`).join('')}</dl>` : '<p class="muted">Лучшее время посчитается, когда в сети будет хотя бы 4 вышедших поста с цифрами.</p>';
+  return mkSec('best', 'Лучшие посты', table, 'за 30 дней') + mkSec('time', 'Лучшее время выхода', when, 'по просмотрам');
+}
 export function renderMktPage(dept) {
   const name = (MKT.find(([x]) => MKT_DEPT[x] === dept) || [])[1] || 'Маркетинг';
   if (!optionalAvailable('mkt')) return ph(name, '') + emptyBox('megaphone', 'Маркетинг не подключён', 'Этот раздел появится после подключения модуля.');
@@ -159,8 +187,11 @@ export function renderMktPage(dept) {
     const f = mktFacts(v), b = D.mkt || {};
     const mine = { ...b, tasks: (b.tasks || []).filter((t) => t.dept === dept), reports: (b.reports || []).filter((r) => r.dept === dept) };
     const c = b.content || {};
-    const extra = dept === 'crm' && optionalAvailable('crm') ? mktCrmSteps(f, v) : dept === 'content' ? mktTop(c) + mktPosts(c) + mktVideos(c) + mktStyles(c) : dept === 'product' ? mktTop(c) : '';
-    return `<div class="mk">${optionalAvailable('crm') && D.crm ? mktGoalBox(MKT_GOALS[dept](f, v), f, v) : mkSec('goal', 'Факт', '<p class="muted">Нет данных: CRM не подключена.</p>')}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
+    const pl = b.pulse;
+    const extra = dept === 'crm' && optionalAvailable('crm') ? mktCrmSteps(f, v)
+      : dept === 'content' ? mktWaiting(c) + mktFunnel(pl) + mktTop(c) + mktPosts(c) + mktBest(pl) + mktVideos(c) + mktStyles(c)
+        : dept === 'analytics' ? mktFunnel(pl) + mktBest(pl) : dept === 'product' ? mktTop(c) : '';
+    return `<div class="mk">${mktAlerts(pl, dept)}${optionalAvailable('crm') && D.crm ? mktGoalBox(MKT_GOALS[dept](f, v), f, v) : mkSec('goal', 'Факт', '<p class="muted">Нет данных: CRM не подключена.</p>')}${mktDeptPlan(dept, v)}${extra}${mktKanban(mine, dept)}${mktFeed(mine)}</div>`;
   });
 }
 export function renderMktHead() {
@@ -168,6 +199,7 @@ export function renderMktHead() {
   const p = lead ? mktProj(lead[0]) : null;
   const head = `${ph('Руководитель маркетинга', p ? `Ведёт ${esc(empName(p))}` : 'Агент не запущен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true, true) : '')}${subnav()}`;
   return head + need(['projects', 'memory', 'mkt', ...(optionalAvailable('crm') ? ['crm'] : [])], () => {
-    return `<div class="mk">${renderMarketingOverview(D.mkt?.overview, dashboard().marketingPlan, optionalAvailable('crm') ? D.crm : null, D.mkt?.tasks || [], mktStaff(), { showMoney:S.money, text:txt })}${mktKanban(D.mkt || {}, 'head')}${mktFeed(D.mkt || {})}</div>`;
+    const b = D.mkt || {}, alerts = mktAlertsOf(b.pulse, 'head').map((a) => `${a.text} Отдел: ${b.depts?.[a.dept] || a.dept}.`);
+    return `<div class="mk">${renderMarketingOverview(b.overview, dashboard().marketingPlan, optionalAvailable('crm') ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, alerts })}${mktWaiting(b.content || {})}${mktFunnel(b.pulse)}${mktKanban(b, 'head')}${mktFeed(b)}</div>`;
   });
 }

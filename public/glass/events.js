@@ -22,6 +22,7 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   if (t.closest('[data-undo]')) return undoLater();
+  const mpo = t.closest('[data-mkt-post]'); if (mpo) { await act(() => api(`/api/mkt/posts/${mpo.dataset.mktPost}`, { method:'PATCH', body:{ status: mpo.dataset.to } }), mpo.dataset.to === 'одобрен' ? 'Одобрено' : 'Отклонено', ['mkt']); return; }
   const mvd = t.closest('[data-mkt-vid]'); if (mvd) { await act(() => api(`/api/mkt/video/${mvd.dataset.mktVid}`, { method:'PATCH', body:{ status: mvd.dataset.to } }), '', ['mkt']); return; }
   const mkv = t.closest('[data-mkt-mv]'); if (mkv) { await act(() => api(`/api/mkt/tasks/${mkv.dataset.mktMv}`, { method:'PATCH', body:{ status: mkv.dataset.to } }), '', ['mkt']); return; }
   const pr2 = t.closest('[data-post-raw]'); if (pr2) { S.ui.postRaw = Number(pr2.dataset.postRaw) || pr2.dataset.postRaw; return renderDrawer(); }

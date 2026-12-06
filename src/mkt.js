@@ -47,7 +47,7 @@ export function board({ dept = 'head', days = 3 } = {}) {
   const args = all_ ? [] : [d];
   const tasks = all(`SELECT * FROM mkt_tasks WHERE ${where}(status != 'готово' OR updated_at > ?) ORDER BY updated_at DESC LIMIT 300`, ...args, Date.now() - 7 * 86400000);
   const reports = all(`SELECT * FROM mkt_reports WHERE ${where}at > ? ORDER BY at DESC LIMIT 100`, ...args, Date.now() - days * 86400000);
-  return { overview: marketingOverview(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product'].includes(d) ? { content: contentBoard() } : {}) };
+  return { overview: marketingOverview(), pulse: pulse(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product'].includes(d) ? { content: contentBoard() } : {}) };
 }
 
 // Для агента: открытые задачи коротким списком.
@@ -61,7 +61,8 @@ export function tasksText({ dept = 'head', owner = '' } = {}) {
 // (mkt_posts), стили идут по кругу (mkt_styles), SEO-автор пишет статью в блог. Из топа растёт банк идей
 // для видео с набросками сценариев (mkt_video). 19:00 считается, какой стиль заходит лучше.
 export const NETWORKS = ['threads', 'linkedin', 'telegram', 'blog', 'instagram', 'youtube'];
-export const POST_ST = ['черновик', 'ждёт Кая', 'вышел', 'отказ'];
+// черновик → ждёт Кая → одобрен (Кай сказал «да», можно ставить в Metricool) → вышел; или отказ.
+export const POST_ST = ['черновик', 'ждёт Кая', 'одобрен', 'вышел', 'отказ'];
 export const VIDEO_ST = ['новая', 'снять', 'снято', 'отказ'];
 export const STYLE_KINDS = ['текст', 'статья', 'карусель', 'видео'];
 
@@ -167,13 +168,19 @@ export function addPost({ network, text, style_id = null, topic = '', top_id = n
   bus.change('mkt');
   return get('SELECT * FROM mkt_posts WHERE id = ?', Number(r.lastInsertRowid));
 }
-export function updatePost(id, { status, text, url, views, reactions, leads } = {}) {
+// Время выхода: число (мс), строка даты или «сейчас» при переходе в «вышел».
+const when = (v) => { if (v == null || v === '') return null; const t = typeof v === 'number' ? v : Date.parse(String(v)); if (!Number.isFinite(t) || t <= 0) throw new Error('Не понял время выхода'); return t; };
+export function updatePost(id, { status, text, url, views, reactions, leads, published_at } = {}) {
   const row = get('SELECT * FROM mkt_posts WHERE id = ?', Number(id));
   if (!row) throw new Error('Нет такого поста');
   if (status != null) oneOf(status, POST_ST, 'Статусы');
-  run('UPDATE mkt_posts SET status = ?, text = ?, url = ?, views = ?, reactions = ?, leads = ?, updated_at = ? WHERE id = ?',
-    status ?? row.status, text ? clip(text, 12000) : row.text, url != null ? clip(url, 300) : row.url,
-    views != null ? int(views) : row.views, reactions != null ? int(reactions) : row.reactions, leads != null ? int(leads) : row.leads, now(), row.id);
+  const st = status ?? row.status, t = now();
+  const approved = st === 'одобрен' && row.status !== 'одобрен' ? t : row.approved_at;
+  const published = when(published_at) ?? (st === 'вышел' ? row.published_at || t : row.published_at);
+  run('UPDATE mkt_posts SET status = ?, text = ?, url = ?, views = ?, reactions = ?, leads = ?, approved_at = ?, published_at = ?, updated_at = ? WHERE id = ?',
+    st, text ? clip(text, 12000) : row.text, url != null ? clip(url, 300) : row.url,
+    views != null ? int(views) : row.views, reactions != null ? int(reactions) : row.reactions, leads != null ? int(leads) : row.leads,
+    approved ?? null, published ?? null, t, row.id);
   bus.change('mkt');
   return get('SELECT * FROM mkt_posts WHERE id = ?', row.id);
 }
@@ -204,7 +211,8 @@ export function contentBoard() {
   const d = today();
   let top = topOf(d), topDay = d;
   if (!top.length) { const last = get('SELECT MAX(day) d FROM mkt_top'); if (last?.d) { topDay = last.d; top = topOf(last.d); } }
-  return { topDay, top, posts: postsOf({ days: 3 }), videos: videos(), styles: styles({ kind: 'текст' }).rows };
+  // Посты на одобрение видны все, сколько бы ни ждали: иначе старые выпадают из трёхдневной таблицы.
+  return { topDay, top, posts: postsOf({ days: 3 }), waiting: postsOf({ status: 'ждёт Кая', days: 60 }), videos: videos(), styles: styles({ kind: 'текст' }).rows };
 }
 
 // Full-period expense aggregation, independent of the finance feed's display limit.
@@ -214,6 +222,107 @@ export function marketingOverview(at = Date.now()) {
   const to = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
   const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7).getTime();
   const groups = all("SELECT currency, SUM(amount) amount, COUNT(*) n FROM expenses WHERE at >= ? AND at < ? AND COALESCE(direction, 'out') = 'out' AND category = 'маркетинг' GROUP BY currency", from, to);
-  const launches = all("SELECT id, day, network, text, status FROM mkt_posts WHERE day >= ? AND day < ? AND status IN ('черновик', 'ждёт Кая') ORDER BY day, id", today(at), today(end));
+  const launches = all("SELECT id, day, network, text, status FROM mkt_posts WHERE day >= ? AND day < ? AND status IN ('черновик', 'ждёт Кая', 'одобрен') ORDER BY day, id", today(at), today(end));
   return { from, to, period: today(from).slice(0, 7), groups, launches, at };
+}
+
+// Пульс отдела (Kai 6.12.2026): воронка контента неделя к неделе, что застряло, лучшие посты и лучшее
+// время. Видят Кай (пульт) и агенты (mkt_pulse): Глеб начинает с этого утреннее собрание.
+const DAY = 86400000;
+const outAt = 'COALESCE(published_at, updated_at)'; // посты, вышедшие до 6.12, без времени выхода
+function funnelOf(from, to) {
+  const one = (sql, ...a) => get(sql, ...a)?.n || 0;
+  const pub = get(`SELECT COUNT(*) n, COUNT(views) measured, SUM(views) views, SUM(reactions) reactions, SUM(leads) leads FROM mkt_posts WHERE status = 'вышел' AND ${outAt} >= ? AND ${outAt} < ?`, from, to) || {};
+  return {
+    ideas: one('SELECT COUNT(*) n FROM mkt_top WHERE at >= ? AND at < ?', from, to),
+    drafted: one('SELECT COUNT(*) n FROM mkt_posts WHERE at >= ? AND at < ?', from, to),
+    approved: one('SELECT COUNT(*) n FROM mkt_posts WHERE approved_at >= ? AND approved_at < ?', from, to),
+    published: pub.n || 0, measured: pub.measured || 0, views: pub.views || 0, reactions: pub.reactions || 0, leads: pub.leads || 0,
+    rejected: one("SELECT COUNT(*) n FROM mkt_posts WHERE status = 'отказ' AND updated_at >= ? AND updated_at < ?", from, to),
+    videos: one('SELECT COUNT(*) n FROM mkt_video WHERE at >= ? AND at < ?', from, to),
+    shot: one("SELECT COUNT(*) n FROM mkt_video WHERE status = 'снято' AND updated_at >= ? AND updated_at < ?", from, to),
+  };
+}
+export function funnel({ days = 7, at = Date.now() } = {}) {
+  const span = days * DAY;
+  const n = (st) => get('SELECT COUNT(*) n FROM mkt_posts WHERE status = ?', st)?.n || 0;
+  return { days, cur: funnelOf(at - span, at + 1), prev: funnelOf(at - 2 * span, at - span), waiting: n('ждёт Кая'), queue: n('одобрен') };
+}
+
+// Лучшие вышедшие посты: сначала заявки, потом реакции, потом просмотры. Доля реакций (er, %) для сравнения
+// маленьких и больших охватов, но не для порядка: иначе пост на 20 просмотров обгонял бы хит.
+export function bestPosts({ days = 30, limit = 5, at = Date.now() } = {}) {
+  return all(`SELECT p.id, p.day, p.network, p.text, p.url, p.views, p.reactions, p.leads, s.name style FROM mkt_posts p LEFT JOIN mkt_styles s ON s.id = p.style_id
+      WHERE p.status = 'вышел' AND p.views > 0 AND COALESCE(p.published_at, p.updated_at) > ?`, at - days * DAY)
+    .map((p) => ({ ...p, er: Math.round(((p.reactions || 0) / p.views) * 1000) / 10 }))
+    .sort((a, b) => (b.leads || 0) - (a.leads || 0) || (b.reactions || 0) - (a.reactions || 0) || b.views - a.views)
+    .slice(0, limit);
+}
+
+// Лучший час выхода по каждой сети: средние просмотры по часу публикации (время владельца). Считается,
+// когда в сети есть хотя бы 4 поста с цифрами и в лучшем часе хотя бы 2, иначе это случайность.
+export function bestTimes({ days = 90, at = Date.now() } = {}) {
+  const rows = all("SELECT network, published_at, views FROM mkt_posts WHERE status = 'вышел' AND published_at > ? AND views IS NOT NULL", at - days * DAY);
+  const by = new Map();
+  for (const r of rows) {
+    const h = new Date(r.published_at).getHours();
+    const net = by.get(r.network) || { n: 0, hours: new Map() };
+    const x = net.hours.get(h) || { n: 0, sum: 0 };
+    x.n++; x.sum += r.views; net.n++;
+    net.hours.set(h, x); by.set(r.network, net);
+  }
+  const out = [];
+  for (const [network, net] of by) {
+    if (net.n < 4) continue;
+    const hours = [...net.hours].filter(([, x]) => x.n >= 2).map(([hour, x]) => ({ hour, posts: x.n, views: Math.round(x.sum / x.n) })).sort((a, b) => b.views - a.views);
+    if (hours.length) out.push({ network, posts: net.n, best: hours[0], hours });
+  }
+  return out.sort((a, b) => b.posts - a.posts);
+}
+
+// Что застряло. dept: чей это вопрос (head: решение Кая). Пороги мягкие: тревога только когда конвейер
+// уже работал на этой неделе, иначе пустой отдел засыпал бы предупреждениями.
+export function alerts(at = Date.now()) {
+  const out = [], add = (dept, text) => out.push({ dept, text });
+  const cnt = (sql, ...a) => get(sql, ...a)?.n || 0;
+  const h = new Date(at).getHours(), d = today(at), week = at - 7 * DAY;
+  const sg = (n) => n % 10 === 1 && n % 100 !== 11; // «1 пост ждёт», «21 пост ждёт», но «11 постов ждут»
+  const posts = (n) => `${n} ${sg(n) ? 'пост' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'поста' : 'постов'}`;
+  if (h >= 9 && cnt('SELECT COUNT(*) n FROM mkt_top WHERE at > ?', week) && !cnt('SELECT COUNT(*) n FROM mkt_top WHERE day = ?', d)) add('content', 'Топа конкурентов за сегодня нет, обычно он готов к 7:00.');
+  if (h >= 10 && cnt('SELECT COUNT(*) n FROM mkt_posts WHERE at > ?', week) && !cnt('SELECT COUNT(*) n FROM mkt_posts WHERE day = ?', d)) add('content', 'Сегодня ещё нет постов, обычно они готовы к 8:00.');
+  const wait = cnt("SELECT COUNT(*) n FROM mkt_posts WHERE status = 'ждёт Кая' AND updated_at < ?", at - DAY);
+  if (wait) add('head', `${posts(wait)} ${sg(wait) ? 'ждёт' : 'ждут'} твоего «да» больше суток.`);
+  const queue = cnt("SELECT COUNT(*) n FROM mkt_posts WHERE status = 'одобрен' AND COALESCE(approved_at, updated_at) < ?", at - DAY);
+  if (queue) add('content', `${posts(queue)} ${sg(queue) ? 'одобрен, но не вышел' : 'одобрены, но не вышли'} больше суток.`);
+  const stale = cnt("SELECT COUNT(*) n FROM mkt_posts WHERE status = 'черновик' AND day < ?", today(at - 2 * DAY));
+  if (stale) add('content', `${posts(stale)} ${sg(stale) ? 'лежит черновиком' : 'лежат черновиками'} дольше двух дней: отправить на одобрение или убрать.`);
+  const blind = cnt(`SELECT COUNT(*) n FROM mkt_posts WHERE status = 'вышел' AND views IS NULL AND ${outAt} < ? AND ${outAt} > ?`, at - 2 * DAY, at - 14 * DAY);
+  if (blind) add('analytics', `Вышли больше двух суток назад и до сих пор без цифр: ${posts(blind)}. Подтянуть просмотры из Metricool.`);
+  for (const r of all("SELECT dept, COUNT(*) n FROM mkt_tasks WHERE status = 'в работе' AND updated_at < ? GROUP BY dept", at - 3 * DAY)) add(r.dept, `«В работе» без движения больше трёх дней: ${r.n}.`);
+  const ask = cnt("SELECT COUNT(*) n FROM mkt_tasks WHERE status = 'ждёт Кая' AND updated_at < ?", at - 2 * DAY);
+  if (ask) add('head', `Задачи ждут твоего ответа больше двух дней: ${ask}.`);
+  const film = cnt("SELECT COUNT(*) n FROM mkt_video WHERE status = 'снять' AND updated_at < ?", at - 7 * DAY);
+  if (film) add('content', `Отобраны к съёмке больше недели назад и не сняты: ${film} видео.`);
+  if (cnt('SELECT COUNT(*) n FROM mkt_reports WHERE at > ?', week) && !cnt('SELECT COUNT(*) n FROM mkt_reports WHERE at > ?', at - 26 * 3600000)) add('head', 'Отдел молчит больше суток: ни одного отчёта.');
+  const f = funnel({ at });
+  if (f.prev.published >= 4 && f.cur.published <= f.prev.published / 2) add('analytics', `Постов выходит вдвое меньше: ${f.cur.published} за неделю против ${f.prev.published} неделей раньше.`);
+  return out;
+}
+
+export const pulse = (at = Date.now()) => ({ funnel: funnel({ at }), best: bestPosts({ at }), times: bestTimes({ at }), alerts: alerts(at) });
+
+// Для агентов: коротко и с цифрами, чтобы решения опирались на факт, а не на ощущение.
+export function pulseText(at = Date.now()) {
+  const { funnel: f, best, times, alerts: al } = pulse(at);
+  const delta = (k) => { const a = f.cur[k], b = f.prev[k]; return `${a}${b !== a ? ` (неделей раньше ${b})` : ''}`; };
+  const rate = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+  const lines = [
+    `Воронка за 7 дней: идеи из топа ${delta('ideas')} → черновики ${delta('drafted')} → одобрено ${delta('approved')} → вышло ${delta('published')} → с цифрами ${delta('measured')}.`,
+    `Отказы ${delta('rejected')}. Видео: идей ${delta('videos')}, снято ${delta('shot')}. Сейчас ждут Кая ${f.waiting}, одобрены и ждут выхода ${f.queue}.`,
+    `Итог вышедших: просмотры ${delta('views')}, реакции ${delta('reactions')}, заявки ${delta('leads')}. Доля черновиков, дошедших до выхода: ${rate(f.cur.published, f.cur.drafted)}.`,
+  ];
+  lines.push(al.length ? `Застряло:\n${al.map((a) => `- [${DEPTS[a.dept] || a.dept}] ${a.text}`).join('\n')}` : 'Застрявшего нет.');
+  if (best.length) lines.push(`Лучшие посты за 30 дней:\n${best.map((p) => `- #${p.id} ${p.network}, стиль «${p.style || '–'}»: просмотры ${p.views}, реакции ${p.reactions || 0} (${p.er}%), заявки ${p.leads || 0}. ${clip(String(p.text).replace(/\s+/g, ' '), 90)}`).join('\n')}`);
+  lines.push(times.length ? `Лучшее время выхода: ${times.map((t) => `${t.network} в ${t.best.hour}:00 (в среднем ${t.best.views} просмотров, постов ${t.best.posts})`).join('; ')}.` : 'Лучшее время пока не посчитать: нужно хотя бы 4 вышедших поста с цифрами и временем выхода в одной сети.');
+  return lines.join('\n');
 }

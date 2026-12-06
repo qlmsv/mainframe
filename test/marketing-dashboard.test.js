@@ -52,3 +52,10 @@ test('money privacy hides values, targets and currency alerts', () => {
   assert.match(html, /•••/);
   assert.equal(marketingMetrics(overview, plan, { clients:[], stageList:[{ id:'new' }] }).qualified, null);
 });
+
+test('stuck pipeline work from the department pulse joins the attention list, escaped', () => {
+  const html = renderMarketingOverview(overview, plan, null, [], [], { alerts:['1 пост ждёт твоего «да» больше суток. <img>'] });
+  assert.match(html, /1 пост ждёт твоего «да» больше суток/);
+  assert.match(html, /&lt;img&gt;/);
+  assert.doesNotMatch(html, /<img>/);
+});

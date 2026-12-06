@@ -113,3 +113,68 @@ test('marketing overview aggregates full tagged expenses and bounds next seven d
   assert.ok(result.launches.some((p) => p.text === 'План будущего'));
   assert.ok(!result.launches.some((p) => p.text === 'Вне недели'));
 });
+
+test('pulse: content funnel week over week, approval timestamps, stuck work, best posts and best hour', async () => {
+  const { run } = await import('../src/db.js');
+  for (const t of ['mkt_posts', 'mkt_top', 'mkt_video', 'mkt_reports', 'mkt_tasks']) run(`DELETE FROM ${t}`);
+  const H = 3600000, D = 24 * H, at = new Date(2026, 11, 6, 12).getTime(), day = m.today(at);
+  // Неделей раньше вышло 4 поста, на этой неделе 1: тревога аналитике.
+  for (let i = 0; i < 4; i++) {
+    const p = m.addPost({ network: 'threads', text: `Старый ${i}`, day: m.today(at - 9 * D) });
+    m.updatePost(p.id, { status: 'вышел', published_at: new Date(2026, 10, 27, 9 + (i % 2) * 9).getTime(), views: i % 2 ? 100 : 900, reactions: 9 });
+  }
+  const fresh = m.addPost({ network: 'threads', text: 'Свежий', day });
+  m.updatePost(fresh.id, { status: 'одобрен' });
+  const out = m.updatePost(fresh.id, { status: 'вышел' });
+  assert.ok(out.approved_at && out.published_at);
+  assert.equal(m.updatePost(fresh.id, { views: 50 }).published_at, out.published_at, 'время выхода не сдвигается при обновлении цифр');
+  assert.throws(() => m.updatePost(fresh.id, { published_at: 'вчера' }));
+  run('UPDATE mkt_posts SET at = ?, updated_at = ?, approved_at = ?, published_at = ? WHERE id = ?', at - H, at - H, at - 2 * H, at - H, fresh.id);
+  const wait = m.addPost({ network: 'linkedin', text: 'Ждёт', day: m.today(at - 2 * D) });
+  m.updatePost(wait.id, { status: 'ждёт Кая' });
+  run('UPDATE mkt_posts SET updated_at = ? WHERE id = ?', at - 30 * H, wait.id);
+  m.addPost({ network: 'blog', text: 'Забытый черновик', day: m.today(at - 4 * D) });
+  run("UPDATE mkt_posts SET at = ? WHERE text = 'Забытый черновик'", at - 4 * D);
+  const blind = m.addPost({ network: 'telegram', text: 'Без цифр', day: m.today(at - 3 * D) });
+  m.updatePost(blind.id, { status: 'вышел', published_at: at - 3 * D });
+  m.addTop({ source: '@x', title: 'Вчерашний хит', day: m.today(at - D) });
+  run('UPDATE mkt_top SET at = ?', at - D);
+  const t = m.addTask({ dept: 'growth', title: 'Запустить рекламу' });
+  m.updateTask(t.id, { status: 'в работе' });
+  run('UPDATE mkt_tasks SET updated_at = ? WHERE id = ?', at - 4 * D, t.id);
+
+  const f = m.funnel({ at });
+  assert.equal(f.prev.published, 4);
+  assert.equal(f.cur.published, 2);
+  assert.equal(f.cur.approved, 1);
+  assert.equal(f.cur.ideas, 1);
+  assert.equal(f.waiting, 1);
+  assert.equal(f.cur.views, 50);
+
+  const al = m.alerts(at);
+  const has = (dept, re) => al.some((a) => a.dept === dept && re.test(a.text));
+  assert.ok(has('content', /Топа конкурентов за сегодня нет/));
+  assert.ok(has('content', /Сегодня ещё нет постов/) === false, 'свежий пост сегодня есть');
+  assert.ok(has('head', /^1 пост ждёт твоего «да»/));
+  assert.ok(has('content', /1 пост лежит черновиком/));
+  assert.ok(has('analytics', /без цифр: 1 пост/));
+  assert.ok(has('growth', /без движения больше трёх дней: 1/));
+  assert.ok(has('analytics', /выходит вдвое меньше: 2 за неделю против 4/));
+  // Пустой отдел не тревожит: нет работы на неделе — нет предупреждений про топ и посты.
+  assert.ok(!m.alerts(at + 30 * D).some((a) => /Топа конкурентов|ещё нет постов/.test(a.text)));
+
+  const best = m.bestPosts({ at });
+  assert.equal(best[0].views, 900);
+  assert.equal(best[0].er, 1);
+  const times = m.bestTimes({ at });
+  assert.equal(times.length, 1);
+  assert.equal(times[0].network, 'threads');
+  assert.equal(times[0].best.hour, 9);
+  assert.equal(times[0].best.views, 900);
+
+  const txt = m.pulseText(at);
+  assert.match(txt, /Воронка за 7 дней: идеи из топа 1 \(неделей раньше 0\)/);
+  assert.match(txt, /Застряло:/);
+  assert.match(txt, /threads в 9:00/);
+  assert.ok(m.board({ dept: 'content' }).content.waiting.some((p) => p.id === wait.id));
+});

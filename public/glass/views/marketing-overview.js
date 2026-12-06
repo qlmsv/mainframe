@@ -3,7 +3,7 @@ const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
 
 const value = (n, currency = '') => n == null ? 'нет данных' : `${n.toLocaleString('ru-RU', { maximumFractionDigits:2 })}${currency ? ` ${esc(currency)}` : ''}`;
 const section = (title, body) => `<section class="mk-sec"><h2 class="mk-h">${title}</h2>${body}</section>`;
-export function renderMarketingOverview(overview, plan, crm, tasks, staff, { showMoney = false, text = esc } = {}) {
+export function renderMarketingOverview(overview, plan, crm, tasks, staff, { showMoney = false, text = esc, alerts: extra = [] } = {}) {
   const display = (n, cur) => n == null ? 'нет данных' : cur && !showMoney ? '•••' : value(n, cur);
   const m = marketingMetrics(overview, plan, crm);
   const owner = (dept) => staff.find(([, d]) => d === dept)?.[0] || 'не назначен';
@@ -27,6 +27,7 @@ export function renderMarketingOverview(overview, plan, crm, tasks, staff, { sho
   if (waiting.length) alerts.push(`Ждут решения: ${waiting.length}. См. доску ниже.`);
   const unowned = tasks.filter((t) => t.status !== 'готово' && !t.owner);
   if (unowned.length) alerts.push(`Без ответственного: ${unowned.length} открытых задач.`);
+  alerts.push(...extra); // пульс отдела: что застряло в конвейере (src/mkt.js alerts)
   const launches = overview?.launches || [];
   const launchHtml = launches.length ? `<ul class="mk-launches">${launches.map((p) => `<li><time>${esc(p.day)}</time><a href="#marketing/content" data-nav="marketing/content">${esc(p.network)} · ${text(String(p.text || '').slice(0, 100) || `Публикация #${p.id}`)}</a><span>${esc(p.status)} · ответственный: ${esc(owner('content'))}</span></li>`).join('')}</ul>` : '<p class="muted">Нет данных о запусках на ближайшие 7 календарных дней. У задач нет дат запуска; рекламный календарь не подключён.</p>';
   const crmLink = crm ? '<a class="btn sm" href="#crm" data-nav="crm">Открыть CRM</a>' : '';
