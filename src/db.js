@@ -16,9 +16,21 @@ export const now = () => Date.now();
 // copied into the history, so they are masked on the way in (src/secrets.js).
 export const redact = makeRedactor(SECRET_LITERALS);
 
-export const all = (sql, ...args) => db.prepare(sql).all(...args);
-export const get = (sql, ...args) => db.prepare(sql).get(...args);
-export const run = (sql, ...args) => db.prepare(sql).run(...args);
+// Prepared statements are reused: the same few hundred SQL strings run thousands of times a day.
+const statements = new Map();
+const MAX_STATEMENTS = 500;
+function stmt(sql) {
+  let s = statements.get(sql);
+  if (!s) {
+    if (statements.size >= MAX_STATEMENTS) statements.delete(statements.keys().next().value);
+    s = db.prepare(sql);
+    statements.set(sql, s);
+  }
+  return s;
+}
+export const all = (sql, ...args) => stmt(sql).all(...args);
+export const get = (sql, ...args) => stmt(sql).get(...args);
+export const run = (sql, ...args) => stmt(sql).run(...args);
 export const transaction = (fn) => withTransaction(db, fn);
 
 export function kvGet(key, fallback = null) {

@@ -5,7 +5,7 @@
 // Telegram chats day by day (people and watched groups, the owner's own messages included) and the
 // shared memory notes.
 import { config } from './config.js';
-import { all, get, run, kvGet, kvSet, addLog, redact } from './db.js';
+import { all, get, run, kvGet, kvSet, addLog, redact, transaction } from './db.js';
 import { tgCall, tgState } from './telegram-mcp.js';
 import { listMemory, MEMORY_DIR } from './memory.js';
 import { watchedGroups } from './groups.js';
@@ -27,11 +27,14 @@ function indexRuns() {
   const last = kvGet('recall_run_last', 0);
   const rows = all(`SELECT r.id, r.prompt, r.result, r.origin, r.started_at, p.name FROM runs r JOIN projects p ON p.id = r.project_id
     WHERE r.id > ? AND r.status IN ('done', 'error', 'stopped') ORDER BY r.id LIMIT 500`, last);
-  for (const r of rows) {
-    upsert({ ref: `run:${r.id}`, kind: 'session', chat: r.name, who: r.origin === 'cron' ? 'расписание' : config.owner.name, at: r.started_at, title: `Сессия «${r.name}»`,
-      body: `Запрос: ${String(r.prompt || '').slice(0, 6000)}\n\nОтвет: ${String(r.result || '').slice(0, 12000)}` });
-  }
-  if (rows.length) kvSet('recall_run_last', rows[rows.length - 1].id);
+  // One transaction per batch: hundreds of rows in one write instead of one fsync each.
+  transaction(() => {
+    for (const r of rows) {
+      upsert({ ref: `run:${r.id}`, kind: 'session', chat: r.name, who: r.origin === 'cron' ? 'расписание' : config.owner.name, at: r.started_at, title: `Сессия «${r.name}»`,
+        body: `Запрос: ${String(r.prompt || '').slice(0, 6000)}\n\nОтвет: ${String(r.result || '').slice(0, 12000)}` });
+    }
+    if (rows.length) kvSet('recall_run_last', rows[rows.length - 1].id);
+  });
   // Runs still in progress get picked up next time: the cursor only passes finished ones.
   return rows.length;
 }
@@ -39,24 +42,29 @@ function indexRuns() {
 function indexInbox() {
   const last = kvGet('recall_inbox_last', 0);
   const rows = all('SELECT id, source, chat_id, name, text, meta, created_at FROM inbox WHERE id > ? ORDER BY id LIMIT 1000', last);
-  for (const r of rows) {
-    let meta = {}; try { meta = JSON.parse(r.meta || '{}'); } catch { /* old rows */ }
-    upsert({ ref: `inbox:${r.id}`, kind: r.source === 'mail' ? 'mail' : r.source === 'group' ? 'group' : 'telegram', chat: meta.title || r.name, who: r.name, at: r.created_at,
-      title: meta.subject || meta.title || r.name, body: r.text });
-  }
-  if (rows.length) kvSet('recall_inbox_last', rows[rows.length - 1].id);
+  transaction(() => {
+    for (const r of rows) {
+      let meta = {}; try { meta = JSON.parse(r.meta || '{}'); } catch { /* old rows */ }
+      upsert({ ref: `inbox:${r.id}`, kind: r.source === 'mail' ? 'mail' : r.source === 'group' ? 'group' : 'telegram', chat: meta.title || r.name, who: r.name, at: r.created_at,
+        title: meta.subject || meta.title || r.name, body: r.text });
+    }
+    if (rows.length) kvSet('recall_inbox_last', rows[rows.length - 1].id);
+  });
   return rows.length;
 }
 
 function indexMemory() {
   let n = 0;
   const seen = new Set();
-  for (const m of listMemory()) {
-    seen.add(`mem:${m.file}`);
-    upsert({ ref: `mem:${m.file}`, kind: 'memory', chat: m.type, who: 'память', at: Date.parse(m.updated) || Date.now(), title: m.title, body: `${m.description}\n${m.body}` });
-    n++;
-  }
-  for (const d of all("SELECT ref FROM recall_docs WHERE kind = 'memory'")) if (!seen.has(d.ref)) run('DELETE FROM recall_docs WHERE ref = ?', d.ref);
+  const notes = listMemory();
+  transaction(() => {
+    for (const m of notes) {
+      seen.add(`mem:${m.file}`);
+      upsert({ ref: `mem:${m.file}`, kind: 'memory', chat: m.type, who: 'память', at: Date.parse(m.updated) || Date.now(), title: m.title, body: `${m.description}\n${m.body}` });
+      n++;
+    }
+    for (const d of all("SELECT ref FROM recall_docs WHERE kind = 'memory'")) if (!seen.has(d.ref)) run('DELETE FROM recall_docs WHERE ref = ?', d.ref);
+  });
   return n;
 }
 
@@ -96,18 +104,20 @@ async function indexTelegram(maxChats = 8) {
       const fresh = msgs.filter((m) => m.id && (m.text || m.transcript));
       if (!fresh.length) { if (!cursor[key] && msgs.length) cursor[key] = Math.max(...msgs.map((m) => m.id)); continue; }
       const days = new Set();
-      for (const m of fresh) {
-        const at = Date.parse(m.date) || Date.now();
-        run('INSERT OR IGNORE INTO recall_tg (chat, msg_id, at, who, text) VALUES (?, ?, ?, ?, ?)', key, m.id, at,
-          m.out ? config.owner.name : (m.sender || 'без имени'), redact(String(m.text || (m.transcript ? `🎤 ${m.transcript}` : '')).slice(0, 4000)));
-        days.add(dayOf(at));
-      }
-      for (const d of days) {
-        const from = new Date(`${d}T00:00:00`).getTime();
-        const rows = all('SELECT at, who, text FROM recall_tg WHERE chat = ? AND at >= ? AND at < ? ORDER BY at', key, from, from + 86400000);
-        upsert({ ref: `tg:${key}:${d}`, kind: 'chat', chat: c.title, who: [...new Set(rows.map((r) => r.who))].join(', '), at: rows[0]?.at || from, title: `Переписка: ${c.title}, ${d}`,
-          body: rows.map((r) => `${new Date(r.at).toTimeString().slice(0, 5)} ${r.who}: ${r.text}`).join('\n') });
-      }
+      transaction(() => {
+        for (const m of fresh) {
+          const at = Date.parse(m.date) || Date.now();
+          run('INSERT OR IGNORE INTO recall_tg (chat, msg_id, at, who, text) VALUES (?, ?, ?, ?, ?)', key, m.id, at,
+            m.out ? config.owner.name : (m.sender || 'без имени'), redact(String(m.text || (m.transcript ? `🎤 ${m.transcript}` : '')).slice(0, 4000)));
+          days.add(dayOf(at));
+        }
+        for (const d of days) {
+          const from = new Date(`${d}T00:00:00`).getTime();
+          const rows = all('SELECT at, who, text FROM recall_tg WHERE chat = ? AND at >= ? AND at < ? ORDER BY at', key, from, from + 86400000);
+          upsert({ ref: `tg:${key}:${d}`, kind: 'chat', chat: c.title, who: [...new Set(rows.map((r) => r.who))].join(', '), at: rows[0]?.at || from, title: `Переписка: ${c.title}, ${d}`,
+            body: rows.map((r) => `${new Date(r.at).toTimeString().slice(0, 5)} ${r.who}: ${r.text}`).join('\n') });
+        }
+      });
       cursor[key] = Math.max(cursor[key] || 0, ...fresh.map((m) => m.id));
       added += fresh.length;
     }

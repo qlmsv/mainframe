@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { all, get, run, addLog, kvGet, kvSet } from './db.js';
+import { all, get, run, addLog, kvGet, kvSet, transaction } from './db.js';
 import { DATA_DIR } from './config.js';
 import { logged } from './oops.js';
 
@@ -162,9 +162,12 @@ export async function indexVectors({ maxDocs = 60 } = {}) {
       if (stopping) break;
       const still = get('SELECT body, title FROM recall_docs WHERE id = ?', d.id);
       if (!still || still.body !== d.body || still.title !== d.title) continue;
-      run('DELETE FROM recall_vec WHERE doc_id = ?', d.id);
-      vecs.forEach((v, i) => run('INSERT INTO recall_vec (doc_id, chunk, vec) VALUES (?, ?, ?)', d.id, i, Buffer.from(v.buffer)));
-      run('INSERT OR IGNORE INTO recall_vec_done (doc_id) VALUES (?)', d.id);
+      // A document's vectors are replaced all at once: a crash midway must not leave half of them.
+      transaction(() => {
+        run('DELETE FROM recall_vec WHERE doc_id = ?', d.id);
+        vecs.forEach((v, i) => run('INSERT INTO recall_vec (doc_id, chunk, vec) VALUES (?, ?, ?)', d.id, i, Buffer.from(v.buffer)));
+        run('INSERT OR IGNORE INTO recall_vec_done (doc_id) VALUES (?)', d.id);
+      });
       if (cache) cache.set(d.id, vecs.map((vec, chunk) => ({ chunk, vec })));
       done++;
     }
