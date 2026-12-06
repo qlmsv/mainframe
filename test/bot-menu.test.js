@@ -237,7 +237,12 @@ test('an owner message runs in the session and its answer comes back to the chat
       && /проверил фикстуру/.test(x.text || x.rich_message?.markdown || '');
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline && !calls.slice(first).some(delivered)) await delay(25);
-    assert.ok(calls.slice(first).some(delivered), 'ответ не дошёл до чата');
+    const why = () => JSON.stringify({
+      runs: db.all('SELECT id, status, origin, substr(result, 1, 200) AS result FROM runs ORDER BY id DESC LIMIT 3'),
+      log: db.all('SELECT kind, substr(message, 1, 200) AS message FROM log ORDER BY id DESC LIMIT 8'),
+      calls: calls.slice(first).map((x) => `${x.method}: ${String(x.text || x.rich_message?.markdown || '').slice(0, 80)}`),
+    });
+    assert.ok(calls.slice(first).some(delivered), `ответ не дошёл до чата: ${why()}`);
   } finally {
     agent.setQueryForTests(null);
   }
