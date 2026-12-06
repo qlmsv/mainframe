@@ -1,6 +1,5 @@
 import { config } from './config.js';
 import { addLog, all, get, run, recoverInterrupted, kvGet } from './db.js';
-const interrupted = recoverInterrupted();
 import { startWeb, route } from './web.js';
 import { loadModules, registerRoutes, startModules } from './modules.js';
 import { startBot, stopBot, updateMenuButton } from './bot.js';
@@ -13,7 +12,7 @@ import { startRecall } from './recall.js';
 import { startMemory } from './memory.js';
 import { startMemoryExtract } from './memory-extract.js';
 import { addExpense, listExpenses, financeSummary, rescanInbox, setBalance } from './finance.js';
-import { reloadTasks, createTask } from './scheduler.js';
+import { reloadTasks, createTask, resetInterruptedTasks } from './scheduler.js';
 import { setMainframeHandlers } from './mcp.js';
 import { activeRuns, onRunFinished, startRun, startDeferred, structured, isMacProject } from './agent.js';
 import { startBreakerProbe, onClaudeRecovered } from './limits.js';
@@ -54,6 +53,8 @@ try {
     : `Не удалось запустить веб-сервер: ${e.message}`);
   process.exit(1);
 }
+const interrupted = recoverInterrupted();
+resetInterruptedTasks();
 registerRoutes(route);
 try { ensureMemorySleepTask(); } catch (e) { addLog('error', `Ночная уборка памяти: ${e.message}`); }
 reloadTasks();
@@ -79,6 +80,19 @@ startTunnel(() => updateMenuButton());
 import('./modes.js').then(({ watchBridge }) => watchBridge());
 import('./macwatch.js').then(({ watchMacTunnel }) => { if (process.env.MAC_RUNNER) watchMacTunnel(); });
 
+// Tasks cut off by the last stop continue by themselves, once (25.11.2026: the owner wants long
+// work finished without «продолжай»). A chat message older than 2 hours is not repeated: he moved on.
+const RESUME = '(Мейнфрейм перезапустился посреди этой задачи. Продолжи с того места, где остановился, сделанное не повторяй. Проверь git status и файлы, прежде чем менять.)';
+for (const r of interrupted) {
+  if (!['ui', 'cron', 'bot', 'system'].includes(r.origin) || String(r.prompt).startsWith(RESUME)) continue;
+  if (r.origin === 'bot' && Date.now() - (r.started_at || 0) > 2 * 3600000) continue;
+  try {
+    const prompt = r.status === 'queued' ? r.prompt : `${RESUME}\n\n${r.prompt}`;
+    startRun({ projectId: r.project_id, prompt, origin: r.origin, inboxId: r.inbox_id });
+    addLog('system', `Задача №${r.id} продолжена после перезапуска`);
+  } catch (e) { addLog('error', `Продолжить задачу №${r.id}: ${e.message}`); }
+}
+
 if (config.tg.enabled) {
   startTelegramMcp();
   watchFeed(async (event) => {
@@ -86,18 +100,6 @@ if (config.tg.enabled) {
     await handleFeedEvent(event);
   });
   startRecall();
-  // Tasks cut off by the last stop continue by themselves, once (25.11.2026: the owner wants long
-  // work finished without «продолжай»). A chat message older than 2 hours is not repeated: he moved on.
-  const RESUME = '(Мейнфрейм перезапустился посреди этой задачи. Продолжи с того места, где остановился, сделанное не повторяй. Проверь git status и файлы, прежде чем менять.)';
-  for (const r of interrupted) {
-    if (!['ui', 'cron', 'bot', 'system'].includes(r.origin) || String(r.prompt).startsWith(RESUME)) continue;
-    if (r.origin === 'bot' && Date.now() - (r.started_at || 0) > 2 * 3600000) continue;
-    try {
-      const prompt = r.status === 'queued' ? r.prompt : `${RESUME}\n\n${r.prompt}`;
-      startRun({ projectId: r.project_id, prompt, origin: r.origin, inboxId: r.inbox_id });
-      addLog('system', `Задача №${r.id} продолжена после перезапуска`);
-    } catch (e) { addLog('error', `Продолжить задачу №${r.id}: ${e.message}`); }
-  }
   startMemory();
   startMemoryExtract();
   watchGroups(async (batch) => { await handleGroupBatch(batch); });

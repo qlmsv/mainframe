@@ -222,9 +222,8 @@ StandardError=append:$DIR/data/logs/mainframe.log
 [Install]
 WantedBy=multi-user.target
 EOF
-mkdir -p data/logs data/backups
+mkdir -p data/logs
 sudo systemctl daemon-reload && sudo systemctl enable --now "$SERVICE" >/dev/null 2>&1
-(crontab -l 2>/dev/null | grep -v "$DIR/scripts/backup.sh"; echo "30 3 * * * MAINFRAME_DIR=$DIR $DIR/scripts/backup.sh >> $DIR/data/logs/backup.log 2>&1") | crontab -
 for i in $(seq 1 30); do curl -fs -o /dev/null -H 'x-mf-client: 1' "http://127.0.0.1:$PORT/api/state" && break; sleep 2; done
 
 # The wizard is already open while the voice part builds (it takes a few minutes).

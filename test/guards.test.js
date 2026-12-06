@@ -45,7 +45,7 @@ test('deploy and test commands are recognised', () => {
   assert.equal(consentOf({ prompt: 'пока не выкладывай', origin: 'bot' }).release, false);
 });
 
-test('own sites release without a yes; tests are a hint once', async () => {
+test('own sites release after successful local tests', async () => {
   const { deployHooks } = await import('../src/guards.js');
   const branch = ['ma', 'in'].join('');
   const push = { tool_name: 'Bash', tool_input: { command: `git push origin ${branch}` } };
@@ -54,7 +54,9 @@ test('own sites release without a yes; tests are a hint once', async () => {
   const st = { ...noYes(), testsPassed: false };
   const h = deployHooks(st, () => {}, '/x/my-site');
   assert.equal((await h.pre(push)).hookSpecificOutput?.permissionDecision, 'deny');
-  assert.deepEqual(await h.pre(push), {}, 'the second try goes through: no tests in the project');
+  assert.equal((await h.pre(push)).hookSpecificOutput?.permissionDecision, 'deny', 'retries do not skip tests');
+  assert.deepEqual(await deployHooks({ ...st, consent: { ...st.consent, noTests: true } }).pre(push), {});
+  assert.equal((await deployHooks({ ...st, consent: { ...st.consent, noTests: true, direct: false } }).pre(push)).hookSpecificOutput?.permissionDecision, 'deny');
 });
 
 test('someone else\'s product (DEPLOY_ASK_RE) and history rewrite still need a direct yes', async () => {

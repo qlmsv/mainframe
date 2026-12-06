@@ -5,7 +5,7 @@ import { startRun, isPaused, onRunFinished } from './agent.js';
 import { config } from './config.js';
 import { kvGet, kvSet } from './db.js';
 import { breakerOpen } from './limits.js';
-import { backupMemory, MEMORY_DIR } from './memory.js';
+import { MEMORY_DIR } from './memory.js';
 
 const jobs = new Map();
 
@@ -34,13 +34,6 @@ export function fireTask(id, manual = false) {
     addLog('cron', `Пропуск «${t.name}»: подписка Claude не работает, фоновые задачи на паузе`);
     return null;
   }
-  // The nightly memory cleanup changes notes: a copy of the folder first, or no cleanup.
-  if (Number(kvGet('memory_sleep_task', 0)) === t.id) {
-    try { backupMemory(); } catch (e) {
-      addLog('error', `Память: резервная копия не сделана, уборка пропущена: ${e.message.slice(0, 160)}`);
-      return null;
-    }
-  }
   // The previous run of this task is still going: don't pile up a queue of copies.
   const busy = all("SELECT key FROM kv WHERE key LIKE 'task_run_%' AND value = ?", String(t.id))
     .some((k) => get("SELECT id FROM runs WHERE id = ? AND status IN ('queued', 'running')", Number(k.key.slice(9))));
@@ -58,8 +51,10 @@ export function fireTask(id, manual = false) {
 }
 
 // Runs cut off by a restart never report back: their tasks would show "running" forever.
-run("UPDATE tasks SET last_status = 'stopped' WHERE last_status = 'running'");
-run("DELETE FROM kv WHERE key LIKE 'task_run_%'");
+export function resetInterruptedTasks() {
+  run("UPDATE tasks SET last_status = 'stopped' WHERE last_status = 'running'");
+  run("DELETE FROM kv WHERE key LIKE 'task_run_%'");
+}
 
 // A task on a fixed date («0 10 27 11 *») has done its job once it ran: without this it fires again in a year
 // (audit 28.11.2026). An hour after its run it is removed.
@@ -123,7 +118,7 @@ onRunFinished((r) => {
 });
 
 // ---------- the nightly memory cleanup («сон») ----------
-export const MEMORY_SLEEP_PROMPT = `Ночная уборка общей памяти владельца. Мейнфрейм уже сделал резервную копию папки памяти (data/backups/memory-ГГГГММДД.tar.gz), заметки можно править.
+export const MEMORY_SLEEP_PROMPT = `Ночная уборка общей памяти владельца. Автоматических резервных копий нет; не удаляй заметки.
 Папка памяти: ${MEMORY_DIR}
 1. Посмотри оглавление (mainframe memory_list) и что было за последние сутки: mainframe recall с days: 1 (разговоры, решения, ответы владельца), при необходимости recall_open.
 2. Сверь заметки с историей суток: новые решения владельца, отменённые договорённости, изменившиеся цены, сроки и статусы. Исправь заметку или сохрани новую через memory_save с replaces: [старая].
@@ -138,7 +133,10 @@ export const MEMORY_SLEEP_PROMPT = `Ночная уборка общей пам�
 export function ensureMemorySleepTask() {
   if (!config.memorySleep.on) return null;
   const id = Number(kvGet('memory_sleep_task', 0));
-  if (id && get('SELECT id FROM tasks WHERE id = ?', id)) return id;
+  if (id && get('SELECT id FROM tasks WHERE id = ?', id)) {
+    run('UPDATE tasks SET prompt = ? WHERE id = ? AND instr(prompt, ?) > 0', MEMORY_SLEEP_PROMPT, id, 'Мейнфрейм уже сделал резервную копию');
+    return id;
+  }
   if (id) return null; // the owner deleted it: don't bring it back
   const newId = createTask({ name: 'Ночная уборка памяти', cron: config.memorySleep.cron, prompt: MEMORY_SLEEP_PROMPT, project_id: defaultProject().id });
   kvSet('memory_sleep_task', newId);

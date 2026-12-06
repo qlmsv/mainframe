@@ -1,6 +1,5 @@
 // Safe releases (25.11.2026: the owner wants no stops for his own sites). A push to main/master or a
-// production deploy goes by itself once the tests ran in this run: without a test run the command is
-// refused once with a hint to run them, and goes through on the next try (no tests in the project).
+// production deploy requires successful local tests, unless the owner directly authorizes skipping them.
 // The owner's «да» is needed only where a mistake cannot be undone or the product is not his:
 // DEPLOY_ASK_RE (someone else's product, set in .env) and rewriting git history (force push, filter-repo).
 // DEPLOY_GUARD=block (default) refuses the command and tells the model why; warn lets it through and
@@ -25,7 +24,7 @@ export function consentOf({ prompt, origin, prevResult = '' }) {
   const p = String(prompt || '').replace(/<mainframe-[a-z]+>[\s\S]*?<\/mainframe-[a-z]+>/g, '').replace(/<handoff>[\s\S]*?<\/handoff>/g, '');
   const release = !NEG_RE.test(p) && (CONSENT_RE.test(p) || (YES_RE.test(p) && p.length < 200 && CONSENT_RE.test(String(prevResult).slice(-1500))));
   // direct: the owner's own words, not a task another session wrote (needed for DEPLOY_ASK_RE).
-  return { release, noTests: NO_TESTS_RE.test(p), direct: ['bot', 'ui'].includes(origin) };
+  return { release, noTests: !NEG_RE.test(p) && NO_TESTS_RE.test(p) && ['bot', 'ui'].includes(origin), direct: ['bot', 'ui'].includes(origin) };
 }
 
 // state: { consent, testsPassed, warnings: [] }, one per run.
@@ -40,12 +39,10 @@ export function deployHooks(state, onEvent = () => {}, cwd = '') {
     const ask = config.deployAsk;
     const needsYes = force || (!!ask && (ask.test(cmd) || ask.test(String(cwd))));
     if (needsYes && !(state.consent.release && state.consent.direct !== false)) missing.push(force ? 'переписывание истории git (force push) только после прямого «да» владельца: спроси его' : `это ${config.deployAskNote || 'чужой продукт (DEPLOY_ASK_RE)'}: нужно прямое «да» владельца на выкладку, спроси его`);
-    // Tests: a hint once, never a question to the owner.
-    if (!force && !state.testsPassed && !state.consent.noTests && !state.testsHinted) {
-      state.testsHinted = true;
-      missing.push('в этой задаче ещё не было успешного прогона тестов: запусти тесты проекта сам; если тестов в проекте нет, проверь сборку и повтори команду, после выкладки открой сайт и проверь. Владельца не спрашивай');
+    if (!force && !state.testsPassed && !(state.consent.noTests && state.consent.direct)) {
+      missing.push('в этой задаче ещё не было успешного прогона тестов: запусти локальные тесты; если их нет, согласуй с владельцем выкладку без тестов');
     }
-    if (!missing.length) { onEvent(`Выкладка разрешена: тесты ${state.testsPassed ? 'прошли' : 'не найдены, проверено иначе'}${needsYes ? ', есть согласие' : ''}`); return {}; }
+    if (!missing.length) { onEvent(`Выкладка разрешена: тесты ${state.testsPassed ? 'прошли' : 'пропущены по прямому запросу'}${needsYes ? ', есть согласие' : ''}`); return {}; }
     const why = `Защита выкладки: ${missing.join('; ')}.`;
     if (config.deployGuard === 'warn') {
       state.warnings.push(why);
