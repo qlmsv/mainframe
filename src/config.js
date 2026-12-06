@@ -58,6 +58,7 @@ export function validateConfigEnv(values) {
   for (const key of ['PUBLIC_URL', 'TG_MCP_URL', 'MODEL_BASE_URL', 'TELEGRAM_API_ROOT', 'MAX_API_URL']) url(key);
   for (const provider of Object.keys(PROVIDERS)) url(`MODEL_BASE_${provider.toUpperCase()}`);
   url('WHISPER_URL', ['off', 'none', '0']);
+  url('HEARTBEAT_URL');
   if (get('OWNER_TZ')) {
     try { assertOwnerTimezone(get('OWNER_TZ')); } catch (e) { errors.push(`OWNER_TZ: ${e.message}`); }
   }
@@ -152,6 +153,16 @@ registerSecretLiterals(config.dashboardToken, config.pairingCode);
 // Server mode: projects outside SERVER_DIRS live on the owner's Mac and run there through MAC_RUNNER
 // (scripts/mac-claude.sh over the SSH tunnel). Empty on the Mac itself: everything is local.
 config.macRunner = env('MAC_RUNNER');
+// Settings read once at start (they used to be read from process.env in each module).
+config.telegramApiRoot = (env('TELEGRAM_API_ROOT') || 'https://api.telegram.org').replace(/\/$/, '');
+config.telegramApiCustom = Boolean(env('TELEGRAM_API_ROOT'));
+config.maxApiUrl = (env('MAX_API_URL') || 'https://platform-api2.max.ru').replace(/\/$/, '');
+config.macSshPort = Number(env('MAC_SSH_PORT', '2222'));
+config.portShift = Number(env('MF_PORT_SHIFT')) || 0;
+config.memoryDirName = env('MEMORY_DIR_NAME') || 'Память';
+config.fastProjects = env('FAST_PROJECTS').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+config.heartbeatUrl = env('HEARTBEAT_URL');
+config.logMaxBytes = (Number(env('LOG_MAX_MB')) || 10) * 1048576;
 config.serverDirs = env('SERVER_DIRS').split(',').map((d) => d.trim()).filter(Boolean);
 // LinkedIn app (self-serve products): see src/linkedin.js.
 config.linkedin = { clientId: env('LINKEDIN_CLIENT_ID'), clientSecret: env('LINKEDIN_CLIENT_SECRET') };

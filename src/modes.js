@@ -8,15 +8,15 @@
 import { writeEnv } from './env.js';
 import fs from 'node:fs';
 import os from 'node:os';
-import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { portOpen } from './sys.js';
 import { ROOT, DATA_DIR, config } from './config.js';
 import { kvGet, kvSet, addLog } from './db.js';
 
 // MF_PORT_SHIFT moves them all (a test copy next to a working bridge).
-const SHIFT = Number(process.env.MF_PORT_SHIFT) || 0;
+const SHIFT = config.portShift;
 export const BRIDGE_PORTS = Object.fromEntries(Object.entries({ apple: 8801, computer: 8802, chrome: 8803, whisper: 8178, ssh: 2222 }).map(([k, p]) => [k, p + SHIFT]));
 const env = (k) => String(process.env[k] ?? '').trim();
 
@@ -60,13 +60,7 @@ export function saveMode(mode) {
 
 // ---------- is the bridge alive (cached, checked in the background) ----------
 const alive = {};
-const probe = (port) => new Promise((res) => {
-  const s = net.connect({ host: '127.0.0.1', port });
-  const end = (v) => { s.destroy(); res(v); };
-  s.setTimeout(2000, () => end(false));
-  s.once('connect', () => end(true));
-  s.once('error', () => end(false));
-});
+const probe = (port) => portOpen(port, { timeout: 2000 });
 async function refresh() { for (const [k, p] of Object.entries(BRIDGE_PORTS)) alive[k] = await probe(p); }
 let started = false;
 export function watchBridge() {

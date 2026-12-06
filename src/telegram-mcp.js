@@ -22,7 +22,7 @@ function setState(patch) {
 
 // Keep the server's log small: over LOG_MAX_MB (default 10) the current text moves to .1 (one old copy).
 let rotateTimer = null;
-function rotateLog(file, maxBytes = (Number(process.env.LOG_MAX_MB) || 10) * 1048576) {
+function rotateLog(file, maxBytes = config.logMaxBytes) {
   try {
     if (!fs.existsSync(file) || fs.statSync(file).size < maxBytes) return;
     fs.copyFileSync(file, `${file}.1`);

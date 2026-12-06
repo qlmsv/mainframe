@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { run } from './sys.js';
 import { config, ROOT, DATA_DIR } from './config.js';
 
 export const voiceEnabled = () => Boolean(config.whisper.url);
@@ -47,7 +47,7 @@ export async function transcribeAudio(bytes, filename = 'voice.ogg') {
 const LOCAL_BIN = path.join(ROOT, 'vendor/whisper.cpp/build/bin/whisper-cli');
 const model = (name) => path.join(DATA_DIR, 'models', `ggml-${name}-q5_1.bin`);
 export const localWhisperReady = () => fs.existsSync(LOCAL_BIN) && (fs.existsSync(model('small')) || fs.existsSync(model('base')));
-const sh = (cmd, args, timeout) => new Promise((res, rej) => execFile(cmd, args, { timeout, maxBuffer: 4 << 20 }, (e, out, err) => (e ? rej(new Error(String(err || e.message).slice(-300))) : res(String(out)))));
+const sh = async (cmd, args, timeout) => { const r = await run(cmd, args, { timeout }); if (!r.ok) throw new Error(r.err.slice(-300)); return r.out; };
 let localBusy = Promise.resolve();
 
 function freeMb() {

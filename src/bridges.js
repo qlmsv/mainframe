@@ -4,8 +4,7 @@
 // on the Mac, or the tunnel when the bridge answers on the Mac but not here); after BRIDGE_ALERT_MIN
 // minutes in the daytime the owner gets one message per outage. Sessions that need the Mac get a
 // short line about what is down, so the model says so instead of waiting on dead tools.
-import net from 'node:net';
-import { execFile } from 'node:child_process';
+import { portOpen, run } from './sys.js';
 import { config } from './config.js';
 import { kvGet, kvSet, addLog } from './db.js';
 import { readMcpConfig } from './mcp.js';
@@ -21,7 +20,7 @@ const portNumber = (value) => {
   const port = Number(value);
   return port >= 1 && port <= 65535 ? port : null;
 };
-const macPort = () => portNumber(process.env.MAC_SSH_PORT || 2222);
+const macPort = () => portNumber(config.macSshPort);
 
 export function bridgePorts(servers = readMcpConfig()) {
   const out = [];
@@ -39,17 +38,7 @@ export function bridgePorts(servers = readMcpConfig()) {
   return Object.fromEntries(out);
 }
 
-const probe = (port, signal) => new Promise((res) => {
-  if (!port || signal.aborted) return res(false);
-  const socket = net.connect({ host: '127.0.0.1', port });
-  const end = (up) => { signal.removeEventListener('abort', abort); socket.destroy(); res(up); };
-  const abort = () => end(false);
-  signal.addEventListener('abort', abort, { once: true });
-  socket.setTimeout(2500, () => end(false));
-  socket.once('connect', () => end(true));
-  socket.once('error', () => end(false));
-  socket.once('close', () => end(false));
-});
+const probe = (port, signal) => portOpen(port, { timeout: 2500, signal });
 
 function macSsh(port) {
   const user = process.env.MAC_USER || process.env.USER;
@@ -59,8 +48,7 @@ function macSsh(port) {
     '-p', String(port), `${user}@127.0.0.1`,
   ];
 }
-const sh = (args, signal) => new Promise((res) => execFile('ssh', args, { timeout: 25000, signal },
-  (e, out, err) => res({ ok: !e, out: String(out || '').trim(), err: String(err || e?.message || '') })));
+const sh = (args, signal) => run('ssh', args, { timeout: 25000, signal });
 
 // One restart attempt: only a matching, unambiguous launchd label on the forwarded Mac.
 async function repair(name, port, busyMac, signal) {

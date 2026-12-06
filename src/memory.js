@@ -11,7 +11,7 @@ import { config, DATA_DIR } from './config.js';
 import { addLog, kvGet, kvSet, redact } from './db.js';
 import { bus } from './bus.js';
 
-export const MEMORY_DIR = path.join(config.workspaceDir, process.env.MEMORY_DIR_NAME || 'Память');
+export const MEMORY_DIR = path.join(config.workspaceDir, config.memoryDirName);
 const INDEX = 'MEMORY.md';
 const TYPES = { user: 'Обо мне', feedback: 'Правила работы', project: 'Проекты и решения', reference: 'Ссылки и где что лежит', people: 'Люди' };
 const MAX_FULL = 6000; // the «always» notes: rules, not facts

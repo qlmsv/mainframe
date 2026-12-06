@@ -15,7 +15,7 @@ import { saveUpload, withAttachments } from './uploads.js';
 import { transcribeAudio, voiceEnabled } from './voice.js';
 import { cosmetic } from './oops.js';
 
-const API = (process.env.MAX_API_URL || 'https://platform-api2.max.ru').replace(/\/$/, '');
+const API = config.maxApiUrl;
 const token = () => String(process.env.MAX_TOKEN || '').trim();
 export const maxState = { status: 'off', error: null, me: null };
 export const maxOwnerId = () => kvGet('owner_max_id', null);

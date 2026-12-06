@@ -439,7 +439,7 @@ export function startBot() {
     return;
   }
   // TELEGRAM_API_ROOT: a relay to api.telegram.org (where Telegram is blocked) or a test stub.
-  bot = new Bot(config.botToken, process.env.TELEGRAM_API_ROOT ? { client: { apiRoot: process.env.TELEGRAM_API_ROOT.replace(/\/$/, '') } } : undefined);
+  bot = new Bot(config.botToken, config.telegramApiCustom ? { client: { apiRoot: config.telegramApiRoot } } : undefined);
   // «chatId#threadId» anywhere a chat id goes: the call lands in that topic of the owner's group.
   bot.api.config.use(topics.topicTransformer);
   // A letter from a session leaves only after the owner's button (src/mailbox.js).
@@ -689,7 +689,7 @@ export function startBot() {
     try {
       await ctx.replyWithChatAction('typing');
       const file = await ctx.getFile();
-      const url = `${(process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org').replace(/\/$/, '')}/file/bot${config.botToken}/${file.file_path}`;
+      const url = `${config.telegramApiRoot}/file/bot${config.botToken}/${file.file_path}`;
       const res = await fetch(url).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => fetch(url)));
       if (!res.ok) throw new Error(`Telegram не отдал файл (${res.status})`);
       const typing = setInterval(() => ctx.replyWithChatAction('typing').catch(cosmetic('Бот: печатает')), 5000);
@@ -714,7 +714,7 @@ export function startBot() {
     let file;
     try {
       const f = await ctx.getFile();
-      const res = await fetch(`${(process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org').replace(/\/$/, '')}/file/bot${config.botToken}/${f.file_path}`);
+      const res = await fetch(`${config.telegramApiRoot}/file/bot${config.botToken}/${f.file_path}`);
       if (!res.ok) throw new Error(`Telegram не отдал файл (${res.status})`);
       const m = ctx.message;
       const name = m.document?.file_name || m.video?.file_name || m.animation?.file_name || f.file_path.split('/').pop();

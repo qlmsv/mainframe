@@ -15,7 +15,7 @@ const WORK_RE = /(сдела|напиш|исправ|почин|найд|про�
 // cache $0.10–0.40). So a running session keeps the model it had; the fast one is for new sessions only.
 // Simple employees (simple work goes to Sonnet): summaries, todos, money, ads, and the scheduled
 // tasks of Соцсети. FAST_PROJECTS lists them; the hard work stays on Opus.
-const FAST_PROJECTS = String(process.env.FAST_PROJECTS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+const FAST_PROJECTS = config.fastProjects;
 const simpleWork = (project, origin) => FAST_PROJECTS.includes(String(project || '').toLowerCase()) || (String(project || '').toLowerCase() === 'соцсети' && origin === 'cron');
 export function chooseModel({ prompt, origin, resume = false, lastModel = null, project = '' }) {
   const opus = mainModel(config.workModel || undefined);

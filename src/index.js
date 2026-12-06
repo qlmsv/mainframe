@@ -22,6 +22,7 @@ import { watchBridges, stopBridges } from './bridges.js';
 import { stopSemantic } from './semantic.js';
 import { startTunnel, stopTunnel } from './tunnel.js';
 import { logged } from './oops.js';
+import { startHeartbeat } from './heartbeat.js';
 
 // Self-restart for code changes: wait until no session is running, then exit;
 // launchd (KeepAlive) starts the new code. The run that asked finishes its answer first.
@@ -82,6 +83,7 @@ watchBridges({
   busyMac: () => activeRuns().some((id) => { const x = get('SELECT p.cwd FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', id); return x && isMacProject(x.cwd); }),
 });
 startTunnel(() => updateMenuButton());
+const stopHeartbeat = startHeartbeat();
 import('./modes.js').then(({ watchBridge }) => { if (!shuttingDown) watchBridge(); });
 import('./macwatch.js').then(({ watchMacTunnel }) => { if (!shuttingDown && process.env.MAC_RUNNER) watchMacTunnel(); });
 
@@ -135,7 +137,7 @@ const shutdown = async (signal) => {
     clearTimeout(limit);
     // Keep the provider transports up until approved in-flight sends have drained or
     // the deadline expires; a still-sending row is intentionally recovered as uncertain.
-    for (const fn of [stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
+    for (const fn of [stopHeartbeat, stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
       try { fn(); } catch (e) { console.error('Остановка:', e?.message || e); }
     }
     process.exit(0);

@@ -178,7 +178,7 @@ export const isMacProject = (cwd) => Boolean(config.macRunner) && !config.server
 // hold the old tunnel, which takes the connection and then drops or stalls it.
 export function macOnline() {
   return new Promise((resolve) => {
-    const sock = net.connect({ host: '127.0.0.1', port: Number(process.env.MAC_SSH_PORT || 2222) });
+    const sock = net.connect({ host: '127.0.0.1', port: config.macSshPort });
     let over = false;
     const done = (ok) => { if (!over) { over = true; sock.destroy(); resolve(ok); } };
     sock.setTimeout(5000, () => done(false));
