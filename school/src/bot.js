@@ -1,5 +1,5 @@
 // The Telegram bot: entry to the school, payment, the AI curator, and the owner's publishing:
-// forward or send any post to the bot, pick a rubric, and it is in the school's feed.
+// forward or send any post to the bot, pick a section, and it is in the school.
 import { Bot, GrammyError, InlineKeyboard } from 'grammy';
 import { htmlToText, summarize, telegramToHtml } from './format.js';
 import { afterCommand, readPost, splitTitle } from './telegram-post.js';
@@ -47,12 +47,20 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     return kb;
   }
 
-  function publishedKeyboard(key, postId, free) {
+  function publishedKeyboard(key, postId) {
+    const p = store.post(postId);
     const kb = new InlineKeyboard();
     if (config.publicUrl) kb.webApp('Открыть', appUrl(`post-${postId}`));
     kb.text(`📣 Разослать (${store.activeSubscriberIds().filter((id) => !isOwner(id)).length})`, `pub-send:${key}`).row();
-    kb.text(free ? '🔒 Только подписчикам' : '🔓 Открыть всем', `pub-free:${postId}`).text('🗑 Удалить', `pub-del:${postId}`);
+    kb.text(p?.pinned ? '📌 Убрать из «С чего начать»' : '📌 В «С чего начать»', `pub-pin:${postId}`).row();
+    kb.text(p?.free ? '🔒 Только подписчикам' : '🔓 Открыть всем', `pub-free:${postId}`).text('🗑 Удалить', `pub-del:${postId}`);
     return kb;
+  }
+
+  /** Redraws the buttons under a publish confirmation after a toggle. */
+  async function refreshPublished(ctx, postId) {
+    const key = [...drafts].find(([, d]) => d.postId === postId)?.[0];
+    if (key) await ctx.editMessageReplyMarkup({ reply_markup: publishedKeyboard(key, postId) }).catch(() => {});
   }
 
   const paywallText = () => `Это доступно участникам школы.\n\nПодписка: ${school.price}. После оплаты в Tribute доступ откроется сам за пару секунд.`;
@@ -78,16 +86,16 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     const name = ctx.from.first_name ? `, ${ctx.from.first_name}` : '';
     const text = store.hasAccess(ctx.from.id) || isOwner(ctx.from.id)
       ? `Привет${name}! Ты в «${school.name}».\n\n📚 Всё новое в приложении школы, кнопка ниже.\n🤖 А мне можно писать любые вопросы: я куратор и отвечу по материалам школы.\n\n${statusText(ctx.from.id)}`
-      : `Привет${name}! Это «${school.name}»: место, где я выкладываю полезное про ИИ. Знания, как на нём зарабатывать, как разрабатывать, как мыслить, хаки и новости.\n\nВнутри:\n— лента материалов по рубрикам и поиск\n— видео и разборы\n— ИИ-куратор прямо в этом чате, отвечает по материалам школы\n\nПодписка: ${school.price}. Загляни в приложение: часть материалов открыта бесплатно.`;
+      : `Привет${name}! Это «${school.name}»: место, где я выкладываю полезное про ИИ. Знания, как на нём зарабатывать, как разрабатывать, как мыслить, хаки и новости.\n\nВнутри:\n— разделы: ИИ, заработок, разработка, мышление, хаки\n— с чего начать, закладки, поиск и новости\n— ИИ-куратор прямо в этом чате, отвечает по материалам школы\n\nПодписка: ${school.price}. Загляни в приложение: часть материалов открыта бесплатно.`;
     await ctx.reply(text, { reply_markup: mainKeyboard(ctx.from.id) });
   });
 
   bot.command(['status', 'me'], (ctx) => ctx.reply(statusText(ctx.from.id), { reply_markup: mainKeyboard(ctx.from.id) }));
 
   bot.command('help', (ctx) => ctx.reply(
-    'Как пользоваться:\n— «Открыть школу» в меню: лента, рубрики, поиск.\n— Пиши мне вопрос обычным сообщением, я отвечу по материалам школы.\n— /new начинает разговор с куратором заново.\n— /status показывает подписку.'
+    'Как пользоваться:\n— «Открыть школу» в меню: разделы, с чего начать, закладки, поиск, новости.\n— Пиши мне вопрос обычным сообщением, я отвечу по материалам школы.\n— /new начинает разговор с куратором заново.\n— /status показывает подписку.'
     + (isOwner(ctx.from.id)
-      ? '\n\nДля тебя:\n— Перешли мне любой пост или пришли видео, фото, файл: я спрошу рубрику и опубликую. Первая строка станет заголовком.\n— /post и следом текст: опубликовать набранный текст.\n— /posts последние публикации, /delete номер, /free номер.\n— /stats цифры, /grant id|@ник дни, /revoke id|@ник, /reload перечитать файлы.'
+      ? '\n\nДля тебя:\n— Перешли мне любой пост или пришли видео, фото, файл: я спрошу раздел и опубликую. Первая строка станет заголовком.\n— /post и следом текст: опубликовать набранный текст.\n— /posts последние публикации, /pin номер (в «С чего начать»), /free номер, /delete номер.\n— /stats цифры, /grant id|@ник дни, /revoke id|@ник, /reload перечитать файлы.'
       : ''),
   ));
 
@@ -122,7 +130,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
   /** Holds the post and asks for its rubric. */
   async function askRubric(ctx, post) {
     const rubrics = store.rubrics();
-    if (!rubrics.length) return ctx.reply('Рубрик пока нет: они задаются папками в content.');
+    if (!rubrics.length) return ctx.reply('Разделов пока нет: они задаются папками в content.');
     const key = String(++draftSeq);
     drafts.set(key, { post, chatId: ctx.chat.id, messageId: ctx.msg.message_id });
     const kb = new InlineKeyboard();
@@ -131,7 +139,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
       if (i % 2 === 1) kb.row();
     });
     kb.row().text('Не публиковать', `pub-cancel:${key}`);
-    await ctx.reply('Опубликовать в школе? Выбери рубрику:', { reply_parameters: { message_id: ctx.msg.message_id }, reply_markup: kb });
+    await ctx.reply('Опубликовать в школе? Выбери раздел:', { reply_parameters: { message_id: ctx.msg.message_id }, reply_markup: kb });
   }
 
   owner.command('post', async (ctx) => {
@@ -157,7 +165,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     const draft = drafts.get(key);
     if (!draft || draft.postId) return ctx.answerCallbackQuery({ text: 'Этот пост уже обработан' });
     const r = store.rubrics().find((x) => x.slug === rubric);
-    if (!r) return ctx.answerCallbackQuery({ text: 'Нет такой рубрики' });
+    if (!r) return ctx.answerCallbackQuery({ text: 'Нет такого раздела' });
     const { title, body, entities } = splitTitle(draft.post.text, draft.post.entities);
     const html = telegramToHtml(body, entities);
     const text = htmlToText(html);
@@ -167,7 +175,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
       mediaType: draft.post.media?.type ?? null, mediaFileId: draft.post.media?.fileId ?? null, source: 'bot',
     });
     await ctx.answerCallbackQuery({ text: 'Опубликовано' });
-    await ctx.editMessageText(`✅ Опубликовано в «${r.title}»: ${name}`, { reply_markup: publishedKeyboard(key, draft.postId, false) });
+    await ctx.editMessageText(`✅ Опубликовано в «${r.title}»: ${name}`, { reply_markup: publishedKeyboard(key, draft.postId) });
   });
 
   owner.callbackQuery(/^pub-cancel:(\d+)$/, async (ctx) => {
@@ -181,8 +189,15 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     if (!p) return ctx.answerCallbackQuery({ text: 'Пост удалён' });
     store.setFree(Number(p.id), !p.free);
     await ctx.answerCallbackQuery({ text: p.free ? 'Теперь только для подписчиков' : 'Теперь открыт всем' });
-    const key = [...drafts].find(([, d]) => d.postId === Number(p.id))?.[0];
-    if (key) await ctx.editMessageReplyMarkup({ reply_markup: publishedKeyboard(key, Number(p.id), !p.free) });
+    await refreshPublished(ctx, Number(p.id));
+  });
+
+  owner.callbackQuery(/^pub-pin:(\d+)$/, async (ctx) => {
+    const p = store.post(Number(ctx.match[1]));
+    if (!p) return ctx.answerCallbackQuery({ text: 'Пост удалён' });
+    store.setPinned(Number(p.id), !p.pinned);
+    await ctx.answerCallbackQuery({ text: p.pinned ? 'Убрал из «С чего начать»' : 'Добавил в «С чего начать»' });
+    await refreshPublished(ctx, Number(p.id));
   });
 
   owner.callbackQuery(/^pub-del:(\d+)$/, async (ctx) => {
@@ -218,8 +233,8 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
   // ── Owner: everything else ────────────────────────────
   owner.command('posts', async (ctx) => {
     const rubrics = new Map(store.rubrics().map((r) => [r.slug, r]));
-    const lines = store.feed({ limit: 30 }).map((p) => `${p.id}. ${rubrics.get(p.rubric)?.emoji ?? ''} ${p.title}${p.free ? ' (бесплатно)' : ''}`);
-    await ctx.reply(`${lines.join('\n') || 'Публикаций пока нет.'}\n\nУдалить: /delete номер. Открыть всем или закрыть: /free номер.`);
+    const lines = store.feed({ limit: 30 }).map((p) => `${p.id}. ${rubrics.get(p.rubric)?.emoji ?? ''} ${p.title}${p.pinned ? ' 📌' : ''}${p.free ? ' (бесплатно)' : ''}`);
+    await ctx.reply(`${lines.join('\n') || 'Публикаций пока нет.'}\n\nУдалить: /delete номер. Открыть всем или закрыть: /free номер. В «С чего начать»: /pin номер.`);
   });
 
   owner.command('delete', async (ctx) => {
@@ -235,6 +250,13 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
     if (!p) return ctx.reply('Нет такого поста. Номера в /posts.');
     store.setFree(Number(p.id), !p.free);
     await ctx.reply(`«${p.title}» теперь ${p.free ? 'только для подписчиков' : 'открыт всем'}.`);
+  });
+
+  owner.command('pin', async (ctx) => {
+    const p = store.post(Number(ctx.match.trim()));
+    if (!p) return ctx.reply('Нет такого материала. Номера в /posts.');
+    store.setPinned(Number(p.id), !p.pinned);
+    await ctx.reply(p.pinned ? `«${p.title}» убран из «С чего начать».` : `«${p.title}» теперь в «С чего начать».`);
   });
 
   owner.command('stats', async (ctx) => {
@@ -268,7 +290,7 @@ export function createBot({ config, store, curator, log = console.log, botInfo }
   owner.command('reload', async (ctx) => {
     const { syncContent } = await import('./content.js');
     const r = syncContent(store, config.contentDir);
-    await ctx.reply(`Рубрик: ${r.rubrics}, постов в файлах: ${r.posts}, обновлено: ${r.changed}, удалено: ${r.removed}.`);
+    await ctx.reply(`Разделов: ${r.rubrics}, материалов в файлах: ${r.posts}, обновлено: ${r.changed}, удалено: ${r.removed}.`);
   });
 
   // ── Curator ───────────────────────────────────────────

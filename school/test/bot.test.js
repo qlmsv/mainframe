@@ -67,7 +67,7 @@ test('owner forwards a post with video: rubric buttons, published with title, bo
     video: { file_id: 'VID', file_unique_id: 'u', width: 1, height: 1, duration: 1 },
   });
   const ask = h.sent().at(-1);
-  assert.equal(ask.payload.text, 'Опубликовать в школе? Выбери рубрику:');
+  assert.equal(ask.payload.text, 'Опубликовать в школе? Выбери раздел:');
   const choices = buttons(ask).map((b) => b.callback_data);
   assert.deepEqual(choices, ['pub:1:money', 'pub:1:about', 'pub-cancel:1']);
   await h.press(OWNER, 'pub:1:money');
@@ -80,6 +80,10 @@ test('owner forwards a post with video: rubric buttons, published with title, bo
   assert.match(done.payload.text, /Опубликовано в «Заработок»/);
   await h.press(OWNER, 'pub:1:about');
   assert.equal(h.store.feed().length, 3);
+  await h.press(OWNER, `pub-pin:${p.id}`);
+  assert.deepEqual(h.store.pinned().map((x) => Number(x.id)), [Number(p.id)]);
+  const pinButton = buttons(h.calls.filter((c) => c.method === 'editMessageReplyMarkup').at(-1)).find((b) => b.callback_data === `pub-pin:${p.id}`);
+  assert.match(pinButton.text, /Убрать из «С чего начать»/);
 });
 
 test('owner plain text goes to the curator; /post publishes typed text', async () => {
@@ -91,7 +95,7 @@ test('owner plain text goes to the curator; /post publishes typed text', async (
   assert.equal(h.store.feed()[0].title, 'Новость дня');
   await h.msg(OWNER, '/post');
   await h.msg(OWNER, 'Второй пост');
-  assert.equal(h.sent().at(-1).payload.text, 'Опубликовать в школе? Выбери рубрику:');
+  assert.equal(h.sent().at(-1).payload.text, 'Опубликовать в школе? Выбери раздел:');
   assert.equal(h.asked.length, 1);
 });
 

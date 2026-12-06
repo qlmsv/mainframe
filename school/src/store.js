@@ -95,22 +95,22 @@ export function createStore(db, now = () => Date.now()) {
    * Insert or update a post by slug; the publication date stays from the first insert unless
    * `createdAt` is given. Returns the post id.
    * @param {{ slug: string, rubric: string, title: string, summary?: string, html: string, text: string,
-   *   mediaType?: string|null, mediaFileId?: string|null, free?: boolean, source: string,
+   *   mediaType?: string|null, mediaFileId?: string|null, free?: boolean, pinned?: boolean, source: string,
    *   digest?: string|null, createdAt?: number|null }} p
    */
   function upsertPost(p) {
     const t = now();
     const created = p.createdAt ?? null;
-    q(`INSERT INTO posts (slug, rubric, title, summary, html, text, media_type, media_file_id, free, source, digest,
+    q(`INSERT INTO posts (slug, rubric, title, summary, html, text, media_type, media_file_id, free, pinned, source, digest,
          created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(slug) DO UPDATE SET rubric = excluded.rubric, title = excluded.title,
          summary = excluded.summary, html = excluded.html, text = excluded.text,
          media_type = excluded.media_type, media_file_id = excluded.media_file_id, free = excluded.free,
-         source = excluded.source, digest = excluded.digest,
+         pinned = excluded.pinned, source = excluded.source, digest = excluded.digest,
          created_at = COALESCE(?, created_at), updated_at = excluded.updated_at`)
       .run(p.slug, p.rubric, p.title, p.summary ?? '', p.html, p.text, p.mediaType ?? null, p.mediaFileId ?? null,
-        p.free ? 1 : 0, p.source, p.digest ?? null, created ?? t, t, created);
+        p.free ? 1 : 0, p.pinned ? 1 : 0, p.source, p.digest ?? null, created ?? t, t, created);
     return Number(q('SELECT id FROM posts WHERE slug = ?').get(p.slug).id);
   }
 
@@ -140,6 +140,40 @@ export function createStore(db, now = () => Date.now()) {
               AND (?2 IS NULL OR created_at < ?2 OR (created_at = ?2 AND id < ?3))
               ORDER BY created_at DESC, id DESC LIMIT ?4`)
       .all(rubric, before?.createdAt ?? null, before?.id ?? 0, limit);
+  }
+
+  /** Pinned posts are the "start here" shelf on the home screen. */
+  function setPinned(id, pinned) {
+    return Number(q('UPDATE posts SET pinned = ? WHERE id = ?').run(pinned ? 1 : 0, id).changes) > 0;
+  }
+
+  function pinned() {
+    return q('SELECT * FROM posts WHERE pinned = 1 ORDER BY created_at ASC, id ASC').all();
+  }
+
+  // ── A member's own: what they opened, what they saved ──
+  function markViewed(tgId, postId) {
+    q(`INSERT INTO views (tg_id, post_id, viewed_at) VALUES (?, ?, ?)
+       ON CONFLICT DO UPDATE SET viewed_at = excluded.viewed_at`).run(tgId, postId, now());
+  }
+
+  function recentlyViewed(tgId, limit = 5) {
+    return q(`SELECT p.* FROM views v JOIN posts p ON p.id = v.post_id WHERE v.tg_id = ?
+              ORDER BY v.viewed_at DESC LIMIT ?`).all(tgId, limit);
+  }
+
+  function setBookmark(tgId, postId, on) {
+    if (on) q('INSERT INTO bookmarks (tg_id, post_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(tgId, postId, now());
+    else q('DELETE FROM bookmarks WHERE tg_id = ? AND post_id = ?').run(tgId, postId);
+  }
+
+  function isBookmarked(tgId, postId) {
+    return Boolean(q('SELECT 1 FROM bookmarks WHERE tg_id = ? AND post_id = ?').get(tgId, postId));
+  }
+
+  function bookmarks(tgId) {
+    return q(`SELECT p.* FROM bookmarks b JOIN posts p ON p.id = b.post_id WHERE b.tg_id = ?
+              ORDER BY b.created_at DESC`).all(tgId);
   }
 
   function deletePost(id) {
@@ -187,7 +221,8 @@ export function createStore(db, now = () => Date.now()) {
 
   return {
     touchUser, userByUsername, subscription, hasAccess, saveSubscription, grantDays, activeSubscriberIds, endingSoon, markReminded, recordEvent,
-    upsertRubric, rubrics, upsertPost, setFree, postBySlug, post, posts, feed, deletePost,
+    upsertRubric, rubrics, upsertPost, setFree, setPinned, pinned, postBySlug, post, posts, feed, deletePost,
+    markViewed, recentlyViewed, setBookmark, isBookmarked, bookmarks,
     curatorHistory, saveCuratorTurn, clearCurator, curatorQuestionsSince, stats,
   };
 }

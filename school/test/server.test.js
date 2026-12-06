@@ -110,3 +110,28 @@ test('search: titles first, text too, locks kept', async () => {
   assert.deepEqual((await call(`/api/search?q=${encodeURIComponent('привет')}`, { user: 1 })).json.results.map((r) => r.id), [free]);
   assert.deepEqual((await call('/api/search?q=a', { user: 1 })).json.results, []);
 });
+
+test('home: start here, continue, sections without news, news apart, fresh', async () => {
+  ctx.store.upsertRubric({ slug: 'news', title: 'Новости', emoji: '📰', position: 0 });
+  const n = ctx.store.upsertPost({ slug: 'tg/1/50', rubric: 'news', title: 'Вышла модель', html: '', text: '', source: 'bot' });
+  ctx.store.setPinned(free, true);
+  await call(`/api/posts/${free}`, { user: 3 });
+  const home = (await call('/api/home', { user: 3 })).json;
+  assert.deepEqual(home.start.map((p) => p.id), [free]);
+  assert.deepEqual(home.recent.map((p) => p.id), [free]);
+  assert.ok(!home.sections.some((r) => r.slug === 'news'));
+  assert.deepEqual(home.news.map((p) => p.id), [n]);
+  assert.ok(!home.fresh.some((p) => p.id === n));
+  // A locked material is not "viewed" by someone without access.
+  await call(`/api/posts/${paid}`, { user: 3 });
+  assert.deepEqual((await call('/api/home', { user: 3 })).json.recent.map((p) => p.id), [free]);
+});
+
+test('bookmarks: save, list, remove', async () => {
+  assert.equal((await call(`/api/posts/${free}/bookmark`, { user: 4, method: 'POST', body: '{"on":true}' })).status, 200);
+  assert.equal((await call(`/api/posts/${free}`, { user: 4 })).json.post.bookmarked, true);
+  assert.deepEqual((await call('/api/my', { user: 4 })).json.bookmarks.map((p) => p.id), [free]);
+  await call(`/api/posts/${free}/bookmark`, { user: 4, method: 'POST', body: '{"on":false}' });
+  assert.deepEqual((await call('/api/my', { user: 4 })).json.bookmarks, []);
+  assert.equal((await call('/api/posts/999/bookmark', { user: 4, method: 'POST', body: '{}' })).status, 404);
+});

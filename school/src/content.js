@@ -71,6 +71,7 @@ export function syncContent(store, dir) {
         title: String(pm.title || slug),
         summary: String(pm.summary || summarize(text)),
         free: pm.free === true,
+        pinned: pm.start === true,
         createdAt: Number.isFinite(date) ? date + DAY / 2 : null,
       });
       result.changed++;

@@ -7,6 +7,8 @@ import { verifyInitData } from './telegram-auth.js';
 import { SIGNATURE_HEADER, handleWebhook, verifySignature } from './tribute.js';
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
+/** The rubric shown as its own news block on the home screen rather than as a section. */
+export const NEWS_RUBRIC = 'news';
 const MAX_BODY = 1024 * 1024;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -100,6 +102,36 @@ export function createServer({ config, store, curatorEnabled = false, sendPostMe
         curator: curatorEnabled,
       };
     }],
+    ['GET', /^\/api\/home$/, (req) => {
+      const user = auth(req);
+      const rubrics = rubricIndex();
+      const access = fullAccess(user);
+      const cards = (rows) => rows.map((p) => card(p, rubrics, access));
+      return {
+        start: cards(store.pinned()),
+        recent: cards(store.recentlyViewed(user.id, 3)),
+        sections: store.rubrics().filter((r) => r.slug !== NEWS_RUBRIC),
+        news: cards(store.feed({ rubric: NEWS_RUBRIC, limit: 3 })),
+        fresh: cards(store.feed({ limit: 12 }).filter((p) => p.rubric !== NEWS_RUBRIC).slice(0, 4)),
+      };
+    }],
+    ['GET', /^\/api\/my$/, (req) => {
+      const user = auth(req);
+      const rubrics = rubricIndex();
+      const access = fullAccess(user);
+      return {
+        bookmarks: store.bookmarks(user.id).map((p) => card(p, rubrics, access)),
+        recent: store.recentlyViewed(user.id, 10).map((p) => card(p, rubrics, access)),
+      };
+    }],
+    ['POST', /^\/api\/posts\/(\d+)\/bookmark$/, async (req, m) => {
+      const user = auth(req);
+      const p = store.post(Number(m[1]));
+      if (!p) throw new HttpError(404, 'not-found');
+      const body = JSON.parse((await readBody(req)).toString() || '{}');
+      store.setBookmark(user.id, Number(p.id), body.on !== false);
+      return { ok: true, bookmarked: body.on !== false };
+    }],
     ['GET', /^\/api\/rubrics$/, (req) => {
       auth(req);
       return { rubrics: store.rubrics() };
@@ -128,9 +160,10 @@ export function createServer({ config, store, curatorEnabled = false, sendPostMe
       const access = fullAccess(user);
       const brief = card(p, rubrics, access);
       if (!canRead(user, p)) return { status: 402, body: { error: 'paywall', post: brief } };
+      store.markViewed(user.id, Number(p.id));
       const more = store.feed({ rubric: String(p.rubric), limit: 4 })
         .filter((x) => Number(x.id) !== Number(p.id)).slice(0, 3).map((x) => card(x, rubrics, access));
-      return { post: { ...brief, html: String(p.html) }, more };
+      return { post: { ...brief, html: String(p.html), bookmarked: store.isBookmarked(user.id, Number(p.id)) }, more };
     }],
     ['POST', /^\/api\/posts\/(\d+)\/media$/, async (req, m) => {
       const { user, p } = await findReadable(req, m);

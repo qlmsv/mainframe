@@ -49,6 +49,7 @@ const MIGRATIONS = [
      media_type TEXT,
      media_file_id TEXT,
      free INTEGER NOT NULL DEFAULT 0,
+     pinned INTEGER NOT NULL DEFAULT 0,
      source TEXT NOT NULL,
      digest TEXT,
      created_at INTEGER NOT NULL,
@@ -56,6 +57,19 @@ const MIGRATIONS = [
    );
    CREATE INDEX posts_feed ON posts(created_at DESC, id DESC);
    CREATE INDEX posts_rubric ON posts(rubric, created_at DESC);
+   CREATE TABLE bookmarks (
+     tg_id INTEGER NOT NULL,
+     post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+     created_at INTEGER NOT NULL,
+     PRIMARY KEY (tg_id, post_id)
+   );
+   CREATE TABLE views (
+     tg_id INTEGER NOT NULL,
+     post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+     viewed_at INTEGER NOT NULL,
+     PRIMARY KEY (tg_id, post_id)
+   );
+   CREATE INDEX views_recent ON views(tg_id, viewed_at DESC);
    CREATE TABLE curator_messages (
      id INTEGER PRIMARY KEY AUTOINCREMENT,
      tg_id INTEGER NOT NULL,
