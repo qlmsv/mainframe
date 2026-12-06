@@ -1,10 +1,14 @@
 #!/bin/bash
-# After the repository is updated (the mainframe's scripts/update.sh pulls main), bring the school
-# up to date: dependencies, tests, restart, health check.
-#   bash school/deploy/update.sh
+# Bring the school up to date: dependencies, tests, restart, health check.
+#   bash school/deploy/update.sh          the checkout was already updated (e.g. by the mainframe's update.sh)
+#   bash school/deploy/update.sh --pull   the school runs from its own clone: fast-forward it to origin/main first
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$DIR"
+if [ "${1:-}" = --pull ]; then
+  git fetch -q origin main
+  git merge -q --ff-only origin/main
+fi
 npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null
 npm test >/dev/null 2>&1 || { echo 'Тесты школы не прошли, сервис не перезапускаю' >&2; npm test 2>&1 | tail -30 >&2; exit 1; }
 grep -qE '^BOT_TOKEN=.+' .env 2>/dev/null || { echo 'Код обновлён. BOT_TOKEN в .env пока пуст, школа не запущена.'; exit 0; }
