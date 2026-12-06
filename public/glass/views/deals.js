@@ -1,6 +1,6 @@
 // Pult: Воронка: сделки.
-import { CLOSED, D, NEG, SRC_IC, dealSum, openDeals, optionalAvailable, stageOf, stages } from '../data.js';
-import { clean, dayWord, esc, isoDay, money, plural, toTs, txt } from '../format.js';
+import { CLOSED, D, NEG, SRC_IC, clients, dealSum, openDeals, optionalAvailable, stageOf, stages } from '../data.js';
+import { clean, dayWord, esc, isoDay, money, plural, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { btn, emptyBox, need, ph, phPlace } from '../parts.js';
 import { S } from '../state.js';

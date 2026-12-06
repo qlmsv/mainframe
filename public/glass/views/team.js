@@ -1,7 +1,7 @@
 // Pult: Сотрудники и Память.
 import { DEPT_NAMES } from '../base.js';
 import { D, asked, empAva, empG, empName, empStatus, isArchived, isNekit, isProject, lastAt, placeOfAgent, projIndex, projectsSorted, roleOf, running, weekRuns } from '../data.js';
-import { clean, dayWord, esc, firstLine, plural, runTitle, scrub, txt } from '../format.js';
+import { clean, dayWord, esc, firstLine, plural, runTitle, scrub, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { btn, emptyBox, errBox, kc, kv, need, num, ph, phPlace, skRows, stChip, tile } from '../parts.js';
 import { S } from '../state.js';

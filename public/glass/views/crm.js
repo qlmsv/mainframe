@@ -1,5 +1,5 @@
 // Pult: CRM: река продаж.
-import { CLOSED, NEG, dealSum, stageOf, stages } from '../data.js';
+import { CLOSED, NEG, clients, dealSum, stageOf, stages } from '../data.js';
 import { NB, clean, dShort, esc, firstLine, fmtNum, money, plural, sign, toTs } from '../format.js';
 import { I } from '../icons.js';
 import { hint, render } from '../render.js';

@@ -3,7 +3,7 @@ import { AuthError, api } from '../api.js';
 import { inTG, tg } from '../base.js';
 import { D, empName, projById } from '../data.js';
 import { openDrawer, renderDrawer } from './drawers.js';
-import { clean, cronHuman, dayWord, esc, hm, scrub, toTs, txt, txtLines } from '../format.js';
+import { clean, cronHuman, dayWord, esc, hm, scrub, toTs, txt, txtLines, when } from '../format.js';
 import { I } from '../icons.js';
 import { skRows } from '../parts.js';
 import { render } from '../render.js';

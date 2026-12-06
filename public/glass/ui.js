@@ -1,6 +1,6 @@
 // Pult: меню, подсказки, тосты.
 import { inTG, tg } from './base.js';
-import { D, empName, isHidden, isProject, roleOf, routeAvailable, stageOf } from './data.js';
+import { D, clients, empName, isHidden, isProject, roleOf, routeAvailable, stageOf } from './data.js';
 import { renderDrawer } from './drawers/drawers.js';
 import { $, esc, txt } from './format.js';
 import { I } from './icons.js';

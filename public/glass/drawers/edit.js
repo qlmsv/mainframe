@@ -1,7 +1,7 @@
 // Pult: формы правки.
 import { act, api, once } from '../api.js';
 import { ASSISTANT_JOB, DEPT_NAMES } from '../base.js';
-import { D, NEG, empName, isArchived, isHidden, isNekit, isProject, kindOf, nekit, projectOf, stageOf, stages, teamEntry, teamMeta } from '../data.js';
+import { D, NEG, clients, empName, isArchived, isHidden, isNekit, isProject, kindOf, nekit, projectOf, stageOf, stages, teamEntry, teamMeta } from '../data.js';
 import { backOrClose, openDrawer } from './drawers.js';
 import { backBtn } from './items.js';
 import { clean, dayWord, esc, isoDay, plural, toTs, txt } from '../format.js';

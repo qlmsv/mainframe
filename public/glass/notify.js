@@ -2,7 +2,7 @@
 import { load } from './api.js';
 import { D, asked, empName, projById } from './data.js';
 import { openDrawer, renderDrawer } from './drawers/drawers.js';
-import { clean, esc, txt } from './format.js';
+import { clean, esc, txt, when } from './format.js';
 import { I } from './icons.js';
 import { skRows } from './parts.js';
 import { setRoute, topbar } from './render.js';

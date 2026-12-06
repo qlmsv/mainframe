@@ -1,6 +1,6 @@
 // Pult: Доходы и расходы.
 import { D, PAL } from '../data.js';
-import { NB, barChart, cap1, countOps, curRows, dShort, dayWord, esc, hm, isoDay, merchantName, money, plural, sumRub, toRub, toTs, txt } from '../format.js';
+import { NB, barChart, cap1, countOps, curRows, dShort, dayWord, esc, hm, isoDay, merchantName, money, plural, sumRub, toRub, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, kc, kv, need, phPlace, tile } from '../parts.js';
 import { S } from '../state.js';

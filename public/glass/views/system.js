@@ -1,6 +1,6 @@
 // Pult: Система.
 import { D, running } from '../data.js';
-import { esc, hm, isCmd, money, plural, txt } from '../format.js';
+import { esc, hm, isCmd, money, plural, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { btn, emptyBox, kc, kv, need, num, ph, skRows, tile } from '../parts.js';
 import { S } from '../state.js';

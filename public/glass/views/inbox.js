@@ -3,7 +3,7 @@ import { AuthError, api, load } from '../api.js';
 import { D, hashG, optionalAvailable } from '../data.js';
 import { renderDrawer } from '../drawers/drawers.js';
 import { linkify } from '../drawers/items.js';
-import { cap1, clean, dayWord, esc, hm, initials, isoDay, plural, scrub, txt } from '../format.js';
+import { cap1, clean, dayWord, esc, hm, initials, isoDay, plural, scrub, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, need, ph, skRows, stChip } from '../parts.js';
 import { render } from '../render.js';

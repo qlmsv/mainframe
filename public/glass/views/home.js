@@ -1,7 +1,7 @@
 // Pult: Главная.
 import { D, HC, asked, empG, empName, hashG, openDeals, optionalAvailable, projById, projByName, projIndex, stageOf, worklog } from '../data.js';
 import { loadAskPhotos } from '../drawers/project.js';
-import { clean, dShort, dayWord, esc, money, perDay, plural, pts, scrub, smooth, sumRub, toTs, txt, nextUid } from '../format.js';
+import { clean, dShort, dayWord, esc, money, nextUid, perDay, plural, pts, scrub, smooth, sumRub, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { btn, emptyBox, errBox, kc, kv, need, num, skLine, skRows, tile } from '../parts.js';
 import { S } from '../state.js';

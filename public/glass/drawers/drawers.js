@@ -1,11 +1,11 @@
 // Pult: открытие и закрытие панелей, панель сделки.
 import { markBusy } from '../api.js';
 import { inTG, tg } from '../base.js';
-import { CLOSED, G, NEG, SRC_IC, stageOf, stages } from '../data.js';
+import { CLOSED, G, NEG, SRC_IC, clients, stageOf, stages } from '../data.js';
 import { editDrawer, newDealDrawer, stagesDrawer, whyDrawer } from './edit.js';
 import { backBtn, docDrawer, itemDrawer, noteDrawer } from './items.js';
 import { askDrawer, messDrawer, projDrawer } from './project.js';
-import { $, dayWord, esc, money, toTs, txt, txtLines } from '../format.js';
+import { $, dayWord, esc, money, toTs, txt, txtLines, when } from '../format.js';
 import { I } from '../icons.js';
 import { notifDrawer } from '../notify.js';
 import { focusSel, keepInputs, restoreInputs } from '../render.js';

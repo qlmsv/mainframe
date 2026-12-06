@@ -2,7 +2,7 @@
 import { AuthError, act, api } from '../api.js';
 import { inTG } from '../base.js';
 import { D } from '../data.js';
-import { dayWord, esc, txt } from '../format.js';
+import { dayWord, esc, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { go } from '../notify.js';
 import { btn, errBox, need, skRows } from '../parts.js';

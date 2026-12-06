@@ -1,6 +1,6 @@
 // Pult: навигация и рендер страниц.
 import { load, markBusy, pend } from './api.js';
-import { D, asked, optionalAvailable, ownerName, routeAvailable } from './data.js';
+import { D, asked, clients, optionalAvailable, ownerName, routeAvailable } from './data.js';
 import { closeDrawer, openDrawer } from './drawers/drawers.js';
 import { loadAskPhotos, openProject } from './drawers/project.js';
 import { $, initials, plural } from './format.js';

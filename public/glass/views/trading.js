@@ -1,6 +1,6 @@
 // Pult: Трейдинг.
 import { D, optionalAvailable } from '../data.js';
-import { clean, esc, money, plural, txt } from '../format.js';
+import { clean, esc, money, plural, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, kc, kv, need, phPlace, skRows, stChip, tile } from '../parts.js';
 

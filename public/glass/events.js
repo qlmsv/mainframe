@@ -1,6 +1,6 @@
 // Pult: обработчики событий.
 import { AuthError, act, api, inflight, load, once } from './api.js';
-import { D, asked, empName, stageOf } from './data.js';
+import { D, asked, clients, empName, stageOf } from './data.js';
 import { backOrClose, closeDrawer, openDrawer, renderDrawer } from './drawers/drawers.js';
 import { EDIT, openDealEdit, openMemberEdit, openSchedEdit, openStageEdit, openStepEdit, setWhy } from './drawers/edit.js';
 import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
