@@ -61,7 +61,7 @@ export function tasksText({ dept = 'head', owner = '' } = {}) {
 // (mkt_posts), стили идут по кругу (mkt_styles), SEO-автор пишет статью в блог. Из топа растёт банк идей
 // для видео с набросками сценариев (mkt_video). 19:00 считается, какой стиль заходит лучше.
 export const NETWORKS = ['threads', 'linkedin', 'telegram', 'blog', 'instagram', 'youtube'];
-// черновик → ждёт Кая → одобрен (Кай сказал «да», можно ставить в Metricool) → вышел; или отказ.
+// черновик → ждёт Кая → одобрен (Кай сказал «да», можно публиковать) → вышел; или отказ.
 export const POST_ST = ['черновик', 'ждёт Кая', 'одобрен', 'вышел', 'отказ'];
 export const VIDEO_ST = ['новая', 'снять', 'снято', 'отказ'];
 export const STYLE_KINDS = ['текст', 'статья', 'карусель', 'видео'];
@@ -297,7 +297,7 @@ export function alerts(at = Date.now()) {
   const stale = cnt("SELECT COUNT(*) n FROM mkt_posts WHERE status = 'черновик' AND day < ?", today(at - 2 * DAY));
   if (stale) add('content', `${posts(stale)} ${sg(stale) ? 'лежит черновиком' : 'лежат черновиками'} дольше двух дней: отправить на одобрение или убрать.`);
   const blind = cnt(`SELECT COUNT(*) n FROM mkt_posts WHERE status = 'вышел' AND views IS NULL AND ${outAt} < ? AND ${outAt} > ?`, at - 2 * DAY, at - 14 * DAY);
-  if (blind) add('analytics', `Вышли больше двух суток назад и до сих пор без цифр: ${posts(blind)}. Подтянуть просмотры из Metricool.`);
+  if (blind) add('analytics', `Вышли больше двух суток назад и до сих пор без цифр: ${posts(blind)}. Подтянуть просмотры и реакции (Telegram-канал сам, остальные сети у Кая).`);
   for (const r of all("SELECT dept, COUNT(*) n FROM mkt_tasks WHERE status = 'в работе' AND updated_at < ? GROUP BY dept", at - 3 * DAY)) add(r.dept, `«В работе» без движения больше трёх дней: ${r.n}.`);
   const ask = cnt("SELECT COUNT(*) n FROM mkt_tasks WHERE status = 'ждёт Кая' AND updated_at < ?", at - 2 * DAY);
   if (ask) add('head', `Задачи ждут твоего ответа больше двух дней: ${ask}.`);
