@@ -1,6 +1,6 @@
 // HTTP API: Входящие. Split out of web.js (6.12.2026).
 import { all } from '../db.js';
-import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply } from '../dispatcher.js';
+import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply, recentChats, setChatIgnored } from '../dispatcher.js';
 import { route } from '../router.js';
 
 route('GET', '/api/inbox', ({ url }) => {
@@ -30,3 +30,9 @@ route('POST', '/api/inbox/:id/reply', async ({ p, body }) => replyItem(Number(p.
 route('POST', '/api/inbox/:id/reconcile', ({ p, body }) => resolveUncertainReply(Number(p.id), body.delivered));
 route('POST', '/api/inbox/:id/ignore', ({ p }) => ignoreItem(Number(p.id)));
 route('POST', '/api/inbox/:id/reclassify', async ({ p }) => { await classify(Number(p.id)); return { ok: true }; });
+// Chats to ignore: recent chats with a switch each, and those already ignored.
+route('GET', '/api/chats', ({ url }) => recentChats({ limit: Number(url.searchParams.get('limit')) || 60 }));
+route('POST', '/api/chats/ignore', ({ body }) => {
+  if (typeof body.on !== 'boolean') throw new Error('Укажи, игнорировать ли чат');
+  return setChatIgnored(String(body.chat_id || ''), body.on);
+});

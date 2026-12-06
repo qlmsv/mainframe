@@ -80,9 +80,25 @@ export function renderInbox() {
   return `${ph('Входящие', D.inboxAll ? `${today} за сегодня · ${wait} ${plural(wait, 'ждёт', 'ждут', 'ждут')} ответа · рассылки ${u.promo ? 'показаны' : 'скрыты'}` : 'Почта и мессенджеры в одной ленте')}
   <div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', base.length)}${channels.map((c) => chip(c, CH[c][0], byCh(c).length)).join('')}${waShow ? chip('whatsapp', 'WhatsApp', byCh('whatsapp').length) : waCanLink ? `<button class="fp fp-add" type="button" data-wa>${I('plus', 13)}Подключить WhatsApp</button>` : ''}</div>
   <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
+    <button class="pill-sm" type="button" data-ign>${I('eyeoff', 13)}Игнорируемые чаты${D.chats?.ignored?.length ? ` · ${D.chats.ignored.length}` : ''}</button>
     <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
   <p class="muted inb-note">Здесь собраны сообщения из подключённых каналов. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
   <section class="panel inb-panel">${feed}</section>`;
+}
+// Chats the owner ignores: nothing from them comes in. Recent chats with a switch each.
+export function ignoreDrawer() {
+  const c = D.chats, row = (x) => `<button class="ps-pref ign-row" type="button" role="switch" aria-checked="${x.ignored}" data-ignt="${esc(x.chat_id)}" data-on="${x.ignored ? '0' : '1'}">
+      <span class="grow"><span class="ign-name">${I((CH[x.source] || [0, 'chat'])[1], 13)} ${txt(x.name) || 'Без имени'}</span>${x.last_text ? `<small class="muted clamp1">${esc(scrub(x.last_text))}</small>` : ''}</span><i aria-hidden="true"></i></button>`;
+  const body = !c ? skRows(6, 44) : (() => {
+    const recent = (c.recent || []).filter((x) => x.source !== 'mail');
+    return `${c.ignored?.length ? `<section class="dr-s"><h3>Игнорируются · ${c.ignored.length}</h3><div class="ps-prefs">${c.ignored.map(row).join('')}</div></section>` : ''}
+      <section class="dr-s"><h3>Недавние чаты</h3>${recent.length ? `<div class="ps-prefs">${recent.map(row).join('')}</div>` : '<p class="muted">Чатов с сообщениями за месяц нет</p>'}</section>`;
+  })();
+  return `<aside class="drawer g-blue" role="dialog" aria-modal="true" aria-labelledby="dr-t">
+    <div class="dr-hero"><div class="r1"><span class="chip">${I('inbox', 12)}Входящие</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">Игнорируемые чаты</h2><p>Включи переключатель, и сообщения из чата перестанут приходить: ни карточек в боте, ни черновиков</p></div>
+    <div class="dr-body">${body}</div>
+  </aside>`;
 }
 export let waPoll = null;
 export function waDrawer() {
@@ -152,11 +168,12 @@ export function msgDrawer(id) {
     </div>
     <div class="dr-body">
       ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
+      ${i.decision?.summary && !i.decision.auto ? `<section class="dr-s"><h3>Коротко</h3><p>${txt(i.decision.summary)}</p></section>` : ''}
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
       ${i.status === "send_uncertain" ? `<section class="dr-s"><h3>Доставка не подтверждена</h3><p>Проверь, появился ли ответ в исходной переписке. Повторная отправка заблокирована.</p><div class="r2 wrap"><button type="button" class="btn" data-reconcile="yes" data-id="${esc(i.id)}">Ответ уже ушёл</button><button type="button" class="btn" data-reconcile="no" data-id="${esc(i.id)}">Проверил: не ушёл</button></div></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
-        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : ''}</textarea>
-        <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}</div></form>
+        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
+        <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
         <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : ''}.</small></section>`}
     </div>
   </aside>`;

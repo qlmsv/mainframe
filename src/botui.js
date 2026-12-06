@@ -9,6 +9,7 @@ import { tgState } from './telegram-mcp.js';
 import { mailState } from './mail.js';
 import { agenda } from './apple.js';
 import { widgetKinds, widgetMode, widgetsAllowed, miniUrl } from './widgets.js';
+import { recentChats } from './dispatcher.js';
 
 // ---------- formatting ----------
 export const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -144,10 +145,10 @@ export function homeScreen() {
   return { text: lines.join('\n'), kb };
 }
 
-const SRC = (i) => (i.source === 'mail' ? '✉️' : i.source === 'group' ? '👥' : '💬');
+const SRC = (i) => (i.source === 'mail' ? '✉️' : i.source === 'group' ? '👥' : i.source === 'whatsapp' ? '🟢' : i.source === 'zalo' ? '🔵' : i.source === 'instagram' ? '📸' : '💬');
 export function inboxScreen() {
   const items = openItems();
-  if (!items.length) return { text: '📥 <b>Входящие</b>\n\nВсё разобрано. Новые сообщения придут сюда карточками.', kb: backRow(new InlineKeyboard()) };
+  if (!items.length) return { text: '📥 <b>Входящие</b>\n\nВсё разобрано. Новые сообщения придут сюда карточками.', kb: backRow(new InlineKeyboard().text('🔕 Игнорируемые чаты', 'n:ign').row()) };
   const lines = ['📥 <b>Входящие</b> · ждут решения', ''];
   const kb = new InlineKeyboard();
   items.forEach((i, n) => {
@@ -157,6 +158,7 @@ export function inboxScreen() {
     kb.text(`${n + 1}. ${String(i.name || '').slice(0, 18)}`, `c:${i.id}`);
     if (n % 2 === 1) kb.row();
   });
+  newRow(kb).text('🔕 Игнорируемые чаты', 'n:ign').row();
   return { text: lines.join('\n'), kb: backRow(kb) };
 }
 
@@ -196,7 +198,8 @@ export function inboxCard(item, reason = 'view') {
 
   const kb = new InlineKeyboard();
   if (open && item.draft) {
-    kb.text('✅ Отправить черновик', `r:${item.id}`).success();
+    kb.text('✅ Отправить', `r:${item.id}`).success();
+    kb.text('✏️ Править', `e:${item.id}`);
     if (item.draft.length <= 256) kb.copyText('📋 Копировать', item.draft);
     kb.row();
   }
@@ -205,6 +208,8 @@ export function inboxCard(item, reason = 'view') {
     kb.text(project ? '📂 Другая' : '📂 В сессию', `pick:${item.id}`).row();
   }
   if (open) kb.text(item.status === 'done' ? 'Не отвечать' : 'Пропустить', `i:${item.id}`);
+  // A chat the owner never wants to hear from: one tap, and its messages stop coming.
+  if (open && item.source !== 'mail') kb.text('🔕 Игнорировать чат', `ig:${item.id}`);
   if (reason === 'view') newRow(kb).text('← Входящие', 'n:inbox');
   return { text: lines.filter((l) => l !== '').join('\n'), kb };
 }
@@ -307,9 +312,32 @@ export function systemScreen() {
   return { text: lines.join('\n'), kb: backRow(kb) };
 }
 
+// Chats to ignore: the recent ones with a switch each (🔕 ignored, 🔔 coming in). Tapping flips it.
+export const IGNORE_PAGE = 10;
+export function ignoreScreen(page = 0, list = recentChats({ limit: 60 })) {
+  const rows = [...list.ignored, ...list.recent.filter((c) => c.source !== 'mail')];
+  const pages = Math.max(1, Math.ceil(rows.length / IGNORE_PAGE));
+  const p = Math.min(Math.max(0, Number(page) || 0), pages - 1);
+  const lines = ['🔕 <b>Игнорируемые чаты</b>', '', 'Из чатов с 🔕 сообщения не приходят совсем: ни карточек, ни черновиков. Нажми на чат, чтобы переключить.'];
+  if (!rows.length) lines.push('', '<i>Чатов с сообщениями пока нет.</i>');
+  const kb = new InlineKeyboard();
+  for (const c of rows.slice(p * IGNORE_PAGE, (p + 1) * IGNORE_PAGE)) {
+    kb.text(`${c.ignored ? '🔕' : '🔔'} ${SRC(c)} ${String(c.name).slice(0, 28)}`, `igc:${tok({ chat: c.chat_id, on: !c.ignored, page: p })}`).row();
+  }
+  if (pages > 1) {
+    if (p > 0) kb.text('← Назад', `n:ign:${p - 1}`);
+    kb.text(`${p + 1} / ${pages}`, `n:ign:${p}`);
+    if (p < pages - 1) kb.text('Дальше →', `n:ign:${p + 1}`);
+    kb.row();
+  }
+  kb.text('← Входящие', 'n:inbox');
+  return { text: lines.join('\n'), kb };
+}
+
 export async function screen(name, arg) {
   switch (name) {
     case 'inbox': return inboxScreen();
+    case 'ign': return ignoreScreen(arg);
     case 'today': return todayScreen();
     case 'sess': return sessionsScreen();
     case 'sched': return scheduleScreen(arg);

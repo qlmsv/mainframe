@@ -209,6 +209,8 @@ async function voiceText(chatId, m) {
   }
 }
 
+// chatId: a numeric id or an @username (a lead from the site form is known only by the nick).
 export async function tgSend(chatId, text) {
-  return tgCall('send_message', { chat_id: Number(chatId), message: text });
+  const id = String(chatId).trim();
+  return tgCall('send_message', { chat_id: /^-?\d+$/.test(id) ? Number(id) : id, message: text });
 }

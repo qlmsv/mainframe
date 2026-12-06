@@ -240,6 +240,7 @@ export function startBot() {
   });
   bot.command('status', (ctx) => showScreen(ctx, 'home'));
   bot.command('inbox', (ctx) => showScreen(ctx, 'inbox'));
+  bot.command('ignore', (ctx) => showScreen(ctx, 'ign'));
   // Widgets (src/widgets.js and personal modules): /today, /work, /money, /spin, /trade, /ads…
   const openWidget = async (chatId, kind) => {
     try {
@@ -326,6 +327,7 @@ export function startBot() {
   bot.api.setMyCommands([
     { command: 'menu', description: 'Пульт и меню' },
     { command: 'inbox', description: 'Входящие' },
+    { command: 'ignore', description: 'Игнорируемые чаты: выбрать, чьи сообщения не нужны' },
     { command: 'projects', description: 'Сессии: куда идут команды' },
     { command: 'schedule', description: 'Задачи по расписанию' },
     { command: 'memory', description: 'Память: что я знаю, одобрить новое' },

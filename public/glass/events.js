@@ -84,6 +84,9 @@ document.addEventListener('click', async (e) => {
   const ib = t.closest('[data-inb]'); if (ib) { openDrawer({ type:'msg', id: ib.dataset.inb }); return loadMsgHistory(ib.dataset.inb); }
   const ibc = t.closest('[data-inbch]'); if (ibc) { S.ui.inb.ch = ibc.dataset.inbch; return render({ calm:true }); }
   const ibs = t.closest('[data-inbst]'); if (ibs) { S.ui.inb.st = ibs.dataset.inbst; return render({ calm:true }); }
+  if (t.closest('[data-ign]')) { openDrawer({ type:'ign' }); await load(['chats']); renderDrawer(); return; }
+  const igt = t.closest('[data-ignt]'); if (igt) { const on = igt.dataset.on === '1'; await act(() => api('/api/chats/ignore', { method:'POST', body:{ chat_id: igt.dataset.ignt, on } }), on ? 'Чат игнорируется' : 'Чат снова приходит', ['chats', 'inboxAll']); return; }
+  const igc = t.closest('[data-ignchat]'); if (igc) { if (await ask('Игнорировать этот чат? Его сообщения перестанут приходить. Вернуть можно во «Входящих» → «Игнорируемые чаты».')) { const ok = await act(() => api('/api/chats/ignore', { method:'POST', body:{ chat_id: igc.dataset.ignchat, on:true } }), 'Чат игнорируется', ['inboxAll', 'chats']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-inbpromo]')) { S.ui.inb.promo = !S.ui.inb.promo; return render({ calm:true }); }
   const sg = t.closest('[data-suggest]'); if (sg) {
     const id = sg.dataset.suggest; S.past[`draft${id}`] = { busy:true }; renderDrawer();

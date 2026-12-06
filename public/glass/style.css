@@ -810,6 +810,10 @@ a.btn{text-decoration:none}
 .ps-prefs{display:grid;gap:2px;margin-bottom:14px}
 .ps-pref{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .ps-pref:last-child{border-bottom:0}
+.ign-row{padding:6px 4px}
+.ign-row .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ign-row .ign-name{display:flex;align-items:center;gap:6px}
+.ign-row small{font-size:12px}
 .ps-pref i{flex:none;position:relative;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid var(--line-2);transition:background .2s}
 .ps-pref i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s var(--ease)}
 .ps-pref[aria-checked="true"] i{background:#86e0a8;border-color:#86e0a8}

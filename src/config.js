@@ -134,7 +134,6 @@ export const config = {
   sessionSoftTokens: Number(env('SESSION_SOFT_TOKENS', '250000')),
   permissionMode: env('PERMISSION_MODE') || 'bypassPermissions',
   autoForward: flag('AUTO_FORWARD'),
-  autoReply: flag('AUTO_REPLY'),
 
   workspaceDir: path.resolve(expandHome(env('WORKSPACE_DIR', path.join(os.homedir(), 'Assistant')))),
   kbDir: path.resolve(ROOT, expandHome(env('KB_DIR', 'kb'))),

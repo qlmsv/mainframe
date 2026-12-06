@@ -34,7 +34,7 @@ const DECISION_SCHEMA = {
     project_id: { type: ['integer', 'null'], description: 'ID проекта для forward' },
     summary: { type: 'string', description: 'О чём сообщение, одной фразой' },
     task: { type: 'string', description: 'Для forward: понятная инструкция для сессии с цитатой правок' },
-    reply_draft: { type: ['string', 'null'], description: 'Для reply: готовый ответ от имени владельца' },
+    reply_draft: { type: ['string', 'null'], description: 'Для reply и ask: черновик ответа от имени владельца, если человек ждёт ответа. Пусто для note и forward' },
     confidence: { type: 'number', minimum: 0, maximum: 1 },
     urgency: { type: 'string', enum: ['срочно', 'сегодня', 'подождёт'], description: 'срочно: деньги, прод упал, клиент ждёт ответа, дедлайн сегодня, прямой вопрос владельцу и ждут ответа сейчас; сегодня: нужен ответ или действие сегодня; подождёт: всё остальное' },
     need: { type: ['string', 'null'], description: 'Что нужно от владельца, коротко (ответить, решить, оплатить). Пусто, если ничего' },
@@ -47,9 +47,10 @@ const DISPATCH_SYSTEM = `
 Ты диспетчер личного мейнфрейма владельца. Тебе приходит личное сообщение из Telegram или письмо из почты (источник указан).
 Реши, что с ним сделать:
 - forward: это правки или задача по одному из проектов. Выбери project_id и напиши task: инструкцию для Claude Code с дословными правками.
-- reply: на сообщение можно ответить по документам из списка базы знаний. Найди ответ через Read и напиши reply_draft от первого лица, коротко, на "ты" или "вы" как в сообщении, без длинных тире. Не выдумывай: если ответа в базе нет, выбирай ask.
+- reply: человек ждёт ответа, и ответить можно без решения владельца. Напиши reply_draft от первого лица, коротко, на "ты" или "вы" как в сообщении, без длинных тире. Факты о продуктах и ценах бери только из базы знаний через Read, не выдумывай.
 - note: не требует действий (спасибо, ок, стикер; рассылки, уведомления сервисов, реклама, чеки).
-- ask: непонятно или нужно решение владельца.
+- ask: непонятно или нужно решение владельца. Если человек ждёт ответа, всё равно предложи reply_draft: короткий ответ без выдуманных фактов (уточнить, сказать, что вернёшься с ответом), а в need напиши, что решить.
+Сам мейнфрейм никому не отвечает: владелец увидит суть и черновик и сам решит, отправлять ли.
 confidence: насколько ты уверен в действии.
 urgency: «срочно» только когда ждать нельзя (деньги, упал прод, клиент ждёт ответа, дедлайн сегодня, прямой вопрос владельцу). Рассылки, уведомления, «спасибо» и болтовня: «подождёт».
 Если в запросе указано правило владельца, подходящее к сообщению, учти его: rule_exception=true, только если сообщение явно попадает под исключение правила.
@@ -59,6 +60,47 @@ urgency: «срочно» только когда ждать нельзя (де�
 // The control bot writes into the same account's private chats; its messages must never
 // come back as "incoming", or every notification would trigger a new one.
 const BOT_ID = config.botToken ? config.botToken.split(':')[0] : null;
+
+// ---------- chats the owner ignores ----------
+// contacts.mode = 'ignore': nothing from the chat is stored, no card, no reply, no module hook.
+const sourceOf = (chatId, last) => last || (/^[a-z]+:/.test(chatId) ? chatId.split(':')[0] : String(chatId).startsWith('-') ? 'group' : 'telegram');
+
+// Chats with recent messages (newest first) and every ignored chat, for the pult and the bot.
+export function recentChats({ limit = 40, days = 30 } = {}) {
+  const rows = all(`SELECT c.chat_id, c.name, c.username, c.mode, x.last_at, x.n,
+      (SELECT source FROM inbox WHERE chat_id = c.chat_id ORDER BY id DESC LIMIT 1) AS source,
+      (SELECT text FROM inbox WHERE chat_id = c.chat_id ORDER BY id DESC LIMIT 1) AS last_text
+    FROM contacts c JOIN (SELECT chat_id, MAX(created_at) AS last_at, COUNT(*) AS n FROM inbox WHERE created_at > ? GROUP BY chat_id) x ON x.chat_id = c.chat_id
+    WHERE c.mode != 'ignore' ORDER BY x.last_at DESC LIMIT ?`, now() - days * 86400000, Math.max(1, Math.min(200, Number(limit) || 40)));
+  const ignored = all(`SELECT c.chat_id, c.name, c.username, c.mode, c.updated_at,
+      (SELECT source FROM inbox WHERE chat_id = c.chat_id ORDER BY id DESC LIMIT 1) AS source
+    FROM contacts c WHERE c.mode = 'ignore' ORDER BY c.updated_at DESC`);
+  const shape = (r) => ({ chat_id: r.chat_id, name: r.name || r.username || r.chat_id, username: r.username || null, source: sourceOf(String(r.chat_id), r.source),
+    ignored: r.mode === 'ignore', last_at: r.last_at ?? null, n: r.n ?? 0, last_text: r.last_text ? String(r.last_text).replace(/\s+/g, ' ').slice(0, 120) : null });
+  return { recent: rows.map(shape), ignored: ignored.map(shape) };
+}
+
+// Ignore a chat or bring it back. Ignoring also puts aside its cards that still wait for an answer.
+export function setChatIgnored(chatId, on) {
+  const id = String(chatId || '');
+  const c = get('SELECT * FROM contacts WHERE chat_id = ?', id);
+  if (!c) throw new Error('Нет такого чата');
+  const mode = on ? 'ignore' : 'ask';
+  let put = 0;
+  transaction(() => {
+    run('UPDATE contacts SET mode = ?, updated_at = ? WHERE chat_id = ?', mode, now(), id);
+    if (on) {
+      put = run(`UPDATE inbox SET status = 'ignored', updated_at = ? WHERE chat_id = ? AND status IN ('new','routed','error')
+        AND NOT EXISTS (SELECT 1 FROM outbox WHERE kind = 'inbox_reply' AND status IN ('pending','sending','uncertain')
+          AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.id') = inbox.id ELSE 0 END)`, now(), id).changes;
+    }
+  });
+  if (on) { const b = batches(); if (b[id]) { delete b[id]; saveBatches(b); } }
+  addLog('inbox', `${on ? 'Игнорирую чат' : 'Снова слежу за чатом'}: ${c.name || id}`);
+  bus.change('contact');
+  if (put) bus.change('inbox');
+  return { chat_id: id, name: c.name || id, ignored: on, put_aside: put };
+}
 
 // ---------- context and the owner's voice ----------
 const ownerTg = () => String(config.ownerTgId || kvGet('owner_tg_id', '') || '');
@@ -131,26 +173,69 @@ export async function handleFeedEvent(event) {
   await classify(id);
 }
 
-// Modules that take a private message themselves (a module's chat with a lead): a hook returns a short
-// reason when it handled the message; the inbox row stays, quietly noted with that reason.
+// Modules that take a private message themselves (a module's chat with a lead). A hook returns:
+// - a short reason (string): the module handled it, the inbox row stays, quietly noted with that reason;
+// - a proposal { summary, draft, need?, urgency? }: the owner gets the usual card with the module's
+//   gist and draft, and nothing is sent until he presses «Отправить» (see onReplied);
+// - nothing: the dispatcher handles the message as usual.
 const feedHooks = [];
 export const registerFeedHook = (fn) => { feedHooks.push(fn); };
 async function runFeedHooks(msg) {
   for (const h of feedHooks) {
     try {
-      const why = await h(msg);
-      if (why) { update(msg.inboxId, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: String(why), confidence: 1, auto: true }) }); return true; }
+      const out = await h(msg);
+      if (!out) continue;
+      if (typeof out === 'object') { await proposeItem(msg.inboxId, out); return true; }
+      update(msg.inboxId, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: String(out), confidence: 1, auto: true }) });
+      return true;
     } catch (e) { addLog('error', `Входящие, модуль: ${e.message.slice(0, 160)}`); }
   }
   return false;
 }
 
-// Chats from other messengers (Zalo, WhatsApp): each message is one inbox row, quiet like everything
-// since 11.11.2026 (the owner asks himself what to read). A module registers how to answer in its messenger;
-// without a sender the reply is refused with the reason.
+const URGENCY = ['срочно', 'сегодня', 'подождёт'];
+// A card for the owner with a ready reply: the gist, the draft and the buttons (send, edit, skip).
+async function proposeItem(id, { summary, draft = null, need = null, urgency = 'сегодня', module = null }) {
+  const text = String(draft || '').trim();
+  const item = update(id, {
+    status: 'routed',
+    draft: text || null,
+    urgency: URGENCY.includes(urgency) ? urgency : 'сегодня',
+    decision: JSON.stringify({ action: text ? 'reply' : 'ask', summary: String(summary || 'Ответ в переписке').slice(0, 400), need: need ? String(need).slice(0, 200) : null, confidence: 1, module }),
+  });
+  await notify(item, 'routed');
+  return item;
+}
+
+// A module's own message that is not an answer to an incoming one (a reminder to a lead who went
+// quiet): it becomes an inbox card with the draft too, so it leaves only after the owner's «Отправить».
+// chatId is the inbox chat id: a Telegram user id, `whatsapp:<phone>`, `zalo:<thread>`.
+export async function proposeMessage({ source = 'telegram', chatId, name = '', username = null, text = '', summary, draft, need = null, meta = {}, module = null }) {
+  if (!chatId || !String(draft || '').trim()) throw new Error('Нужны чат и черновик');
+  const res = run(
+    'INSERT INTO inbox (source, chat_id, name, username, text, meta, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    source, String(chatId), name || 'Без имени', username, String(text || summary || '').slice(0, 4000), JSON.stringify({ ...meta, proposal: true }), 'new', now(), now(),
+  );
+  const id = Number(res.lastInsertRowid);
+  bus.change('inbox', id);
+  return proposeItem(id, { summary, draft, need, module });
+}
+
+// Modules learn that the owner sent a reply (their own proposal or any other): fn(item, text).
+const repliedHooks = new Set();
+export const onReplied = (fn) => { repliedHooks.add(fn); return () => repliedHooks.delete(fn); };
+async function runRepliedHooks(item, body) {
+  for (const fn of repliedHooks) {
+    try { await fn(item, body); } catch (e) { addLog('error', `После ответа, модуль: ${e.message.slice(0, 160)}`); }
+  }
+}
+
+// Chats from other messengers (Zalo, WhatsApp): each message is one inbox row. Since 6.12.2026 they go
+// through the dispatcher like Telegram: a card with the gist and a draft, nothing is answered by itself.
+// A module registers how to answer in its messenger; without a sender the reply is refused with the reason.
 const chatSenders = {};
+const OLD_MS = 60 * 60000;
 export const registerChatSender = (source, fn) => { chatSenders[source] = fn; };
-const QUIET = JSON.stringify({ action: 'note', summary: 'Тихо: входящие только по запросу владельца (11.11.2026)', confidence: 1, auto: true });
 // `at`: when the message was written, if the source knows it (an Instagram comment read 10 minutes later).
 export function handleChatMessage({ source, chatId, name, username = null, text, externalId = null, meta = {}, at = null }) {
   const body = String(text || '').trim();
@@ -162,12 +247,20 @@ export function handleChatMessage({ source, chatId, name, username = null, text,
   if (!contact) run('INSERT INTO contacts (chat_id, name, username, updated_at) VALUES (?, ?, ?, ?)', cid, name || '', username || '', now());
   else if (name && contact.name !== name) run('UPDATE contacts SET name = ?, updated_at = ? WHERE chat_id = ?', name, now(), cid);
   const res = run(
-    'INSERT INTO inbox (source, chat_id, name, username, text, external_id, meta, status, decision, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    source, cid, name || 'Без имени', username, body.slice(0, 8000), externalId ? String(externalId) : null, JSON.stringify(meta || {}), 'noted', QUIET, contact?.project_id ?? null, Number(at) > 0 && at < now() ? Number(at) : now(), now(),
+    'INSERT INTO inbox (source, chat_id, name, username, text, external_id, meta, status, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    source, cid, name || 'Без имени', username, body.slice(0, 8000), externalId ? String(externalId) : null, JSON.stringify(meta || {}), 'new', contact?.project_id ?? null, Number(at) > 0 && at < now() ? Number(at) : now(), now(),
   );
   const id = Number(res.lastInsertRowid);
   bus.change('inbox', id);
-  runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id }).catch(logged('Хуки ленты'));
+  // Old history that arrives on (re)linking a messenger is kept quietly: no card for last week's chat.
+  if (now() - getItem(id).created_at > OLD_MS) {
+    update(id, { status: 'noted', decision: JSON.stringify({ action: 'note', summary: 'Старое сообщение из истории чата', confidence: 1, auto: true }) });
+    return id;
+  }
+  (async () => {
+    if (await runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id })) return;
+    await classify(id);
+  })().catch(logged('Входящие из мессенджера'));
   addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source === 'instagram' ? 'Instagram' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
   return id;
 }
@@ -187,6 +280,10 @@ function applyRule(id, rule, summary) {
   const status = rule.action === 'skip' ? 'ignored' : 'noted';
   return update(id, { status, rule_id: rule.id, urgency: 'подождёт', decision: JSON.stringify({ action: 'note', summary: summary || `Правило №${rule.id}: ${rule.description}`, confidence: 1, auto: true, rule: rule.id }) });
 }
+
+// The model that reads a message; tests put a fixed answer here instead of a model call.
+let decide = (args) => structured(args);
+export const setDecider = (fn) => { decide = fn || ((args) => structured(args)); };
 
 export async function classify(id) {
   if (isStopping()) return;
@@ -217,7 +314,7 @@ export async function classify(id) {
 
   let decision;
   try {
-    decision = await structured({ prompt, schema: DECISION_SCHEMA, system: DISPATCH_SYSTEM });
+    decision = await decide({ prompt, schema: DECISION_SCHEMA, system: DISPATCH_SYSTEM });
   } catch (e) {
     if (isStopping() || ['sending', 'send_uncertain', 'replied'].includes(getItem(id)?.status) || inboxSends(id).length) return;
     update(id, { status: 'error', decision: JSON.stringify({ error: e.message }) });
@@ -251,7 +348,7 @@ export async function classify(id) {
   if (decision.action === 'note') return notify(item2, 'noted');
   if (isPaused()) return notify(item2, 'routed');
   const mode = contact?.mode || 'ask';
-  // AUTO_FORWARD / AUTO_REPLY cover people already tied to a project, never strangers.
+  // AUTO_FORWARD covers people already tied to a project, never strangers.
   const known = Boolean(contact?.project_id);
   // A work group in "auto" mode: anything that is not small talk goes straight to its project session.
   const groupAuto = item.source === 'group' && mode === 'auto' && contact?.project_id;
@@ -267,13 +364,8 @@ export async function classify(id) {
     item2 = getItem(id);
     return notify(item2, 'auto_forwarded');
   }
-  if (decision.action === 'reply' && sure && decision.reply_draft && (mode === 'auto' || (config.autoReply && known))) {
-    try { await replyItem(id, {}); } catch (e) {
-      addLog('error', `Автоответ №${id}: ${e.message}`);
-      return notify(getItem(id), e instanceof SendUncertain ? 'send_uncertain' : 'routed');
-    }
-    return notify(getItem(id), 'auto_replied');
-  }
+  // Nobody is answered automatically (Kai 6.12.2026): only a module's first message to a new lead
+  // goes by itself. Every other reply is a card with the gist and a draft the owner sends or edits.
   // Several messages in a row from one chat, or a "batch" rule: one card later, unless urgent.
   const batchRule = ev?.rule.action === 'batch' && ev.outcome === 'apply';
   if (batchRule) hitRule(ev.rule.id);
@@ -289,9 +381,9 @@ const batches = () => kvGet('inbox_batches', {});
 const saveBatches = (b) => kvSet('inbox_batches', b);
 const inBatch = (item) => Boolean(batches()[item.chat_id]);
 
-// More than 3 messages from one person in 10 minutes (Telegram chats).
+// More than 3 messages from one person in 10 minutes (private chats in any messenger).
 function isBurst(item) {
-  if (item.source !== 'telegram') return false;
+  if (['mail', 'group'].includes(item.source)) return false;
   const rows = all('SELECT meta, text FROM inbox WHERE chat_id = ? AND created_at > ?', item.chat_id, now() - BURST_WINDOW);
   const n = rows.reduce((a, r) => { try { return a + (JSON.parse(r.meta || '{}').count || 1); } catch { return a + 1; } }, 0);
   return n > 3;
@@ -453,7 +545,9 @@ export async function replyItem(id, { text, outboxId = null } = {}) {
     throw new SendUncertain();
   }
   addLog(item.source === 'mail' ? 'mail' : 'telegram', `Ответ ${item.name}: ${body.slice(0, 150)}`);
-  return update(id, { status: 'replied', draft: body });
+  const done = update(id, { status: 'replied', draft: body });
+  await runRepliedHooks(done, body);
+  return done;
 }
 
 registerSender('inbox_reply', ({ id, text }, row) => replyItem(Number(id), { text, outboxId: row.id }).then((x) => ({ ok: true, name: x?.name })));

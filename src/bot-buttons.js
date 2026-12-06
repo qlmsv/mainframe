@@ -9,7 +9,7 @@ import { all, get, run, kvSet } from './db.js';
 import { bus } from './bus.js';
 
 import { startRun, stopAll, resumeAll, stopRun, requestNewSession } from './agent.js';
-import { forwardItem, replyItem, queueInboxReply, ignoreItem, getItem } from './dispatcher.js';
+import { forwardItem, replyItem, queueInboxReply, ignoreItem, getItem, setChatIgnored } from './dispatcher.js';
 import { fireTask, updateTask } from './scheduler.js';
 
 import { decideSend } from './mailbox.js';
@@ -20,12 +20,12 @@ import { modelState, saveModelSettings } from './models.js';
 
 import { approvePending, rejectPending } from './memory.js';
 import { esc, untok, currentProject, inboxCard, screen, projectScreen } from './botui.js';
-import { ownerId, cut, HTML, sendOwner, edit } from './bot-send.js';
+import { ownerId, cut, HTML, sendOwner, edit, remember } from './bot-send.js';
 
 export { ownerId, sendOwner };
 import { cosmetic } from './oops.js';
 
-const INBOX_BUTTONS = new Set(['c', 'f', 'pick', 'tk', 'r', 'i']);
+const INBOX_BUTTONS = new Set(['c', 'f', 'pick', 'tk', 'r', 'i', 'e', 'ig']);
 const PROJECT_BUTTONS = new Set(['s', 'sel', 'p', 'ns', 'f']);
 const TASK_BUTTONS = new Set(['t', 'tt']);
 const askTaps = new Map(); // answer-button taps: chat:message → time
@@ -112,6 +112,24 @@ export function registerButtons(bot, { sendMenu, trackRun, memoryScreen, pending
         }
       } else if (kind === 'i') {
         await edit(ctx, inboxCard(ignoreItem(item.id), 'view'));
+      } else if (kind === 'e') {
+        // «Править»: the owner answers this prompt with his own text; the usual reply-to-card flow
+        // then asks once more whether to send it to the person or take it as a task.
+        const draft = String(item.draft || '').trim();
+        const msg = await ctx.reply(`✏️ Напиши свой вариант ответа <b>${esc(item.name || '')}</b> ответом на это сообщение.${draft ? `\n\nЧерновик (нажми, чтобы скопировать):\n<code>${esc(cut(draft, 3000))}</code>` : ''}`,
+          { ...HTML, reply_markup: { force_reply: true, input_field_placeholder: 'Твой ответ' } });
+        remember(msg, { inboxId: item.id });
+        toast = 'Жду твой вариант';
+      } else if (kind === 'ig') {
+        const r = setChatIgnored(item.chat_id, true);
+        toast = `Чат «${cut(r.name, 40)}» игнорирую. Вернуть: /ignore`;
+        await edit(ctx, inboxCard(getItem(item.id), 'view'));
+      } else if (kind === 'igc') {
+        const v = untok(a);
+        if (!v?.chat) throw new Error('Кнопка устарела, открой /ignore заново');
+        const r = setChatIgnored(v.chat, v.on);
+        toast = r.ignored ? `Игнорирую «${cut(r.name, 40)}»` : `Снова слежу за «${cut(r.name, 40)}»`;
+        await edit(ctx, await screen('ign', v.page));
       } else if (kind === 'ms') {
         const { sent, queued, m } = await decideSend(a, b === '1');
         await ctx.editMessageReplyMarkup().catch(cosmetic('Бот: кнопки'));
