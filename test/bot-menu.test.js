@@ -77,6 +77,9 @@ after(async () => {
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+    // A run started the embedding worker and agent timers: leave once done, like the other end-to-end tests.
+    await (await import('../src/agent.js')).stopAgent();
+    setTimeout(() => process.exit(0), 100).unref();
   }
 });
 
@@ -211,4 +214,29 @@ test('old buttons for deleted rows recover without selecting or running another 
   const swipe = await until(() => calls.slice(first).find((x) => x.method === 'sendMessage'));
   assert.match(swipe.text, /Сообщение удалено/);
   assert.equal(db.get('SELECT COUNT(*) n FROM runs').n, before);
+});
+
+test('an owner message runs in the session and its answer comes back to the chat', async () => {
+  const agent = await import('../src/agent.js');
+  agent.setQueryForTests(() => {
+    async function* gen() {
+      yield { type: 'system', subtype: 'init', session_id: 'fixture-session', model: 'fake', tools: [], mcp_servers: [] };
+      yield { type: 'result', subtype: 'success', is_error: false, result: 'Готово: проверил фикстуру', session_id: 'fixture-session',
+        total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, num_turns: 1 };
+    }
+    const it = gen();
+    it.interrupt = async () => { await it.return(); };
+    return it;
+  });
+  try {
+    const first = calls.length;
+    pending.push({ update_id: ++updateId, message: message('проверь фикстуру') });
+    const delivered = (x) => ['sendMessage', 'sendRichMessage', 'editMessageText'].includes(x.method)
+      && /проверил фикстуру/.test(x.text || x.rich_message?.markdown || '');
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline && !calls.slice(first).some(delivered)) await delay(25);
+    assert.ok(calls.slice(first).some(delivered), 'ответ не дошёл до чата');
+  } finally {
+    agent.setQueryForTests(null);
+  }
 });

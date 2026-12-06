@@ -1,13 +1,16 @@
-// Sending to Telegram: retries, flood waits, HTML fallback, the owner's chat. Split out of bot.js
-// (6.12.2026) so the handlers and the result delivery share one sender without the whole bot.
+// Sending to Telegram: retries, flood waits, HTML fallback, the owner's chat, menus and screens.
+// Split out of bot.js (6.12.2026) so handlers and result delivery share one sender.
 import { config } from './config.js';
 import { run, now, kvGet } from './db.js';
 import * as topics from './topics.js';
+import { currentProject, esc, mainKeyboard, screen } from './botui.js';
 
 /** @type {import('grammy').Api | null} */
 let api = null;
-/** bot.js sets the API when the bot starts and clears it on stop. */
+/** bot.js sets the API once the bot is created. */
 export const setApi = (a) => { api = a; };
+/** The bot's API for modules that call Telegram directly (null before the bot starts). */
+export const getApi = () => api;
 
 export const ownerId = () => config.ownerTgId || kvGet('owner_tg_id', null);
 export const cut = (s, n = 3800) => (s && s.length > n ? `${s.slice(0, n)}…` : s || '');
@@ -80,7 +83,18 @@ export async function edit(ctx, { text, kb: kb0 }) {
 }
 
 // Telegram accepts web_app buttons only in the private chat: in a group (a topic) those buttons go.
-export const forChat = (ctx, kb) => {
+const forChat = (ctx, kb) => {
   if (!kb || ctx.chat?.type === 'private') return kb;
   return { inline_keyboard: (kb.inline_keyboard || []).map((r) => r.filter((b) => !b.web_app)).filter((r) => r.length) };
 };
+
+// The reply keyboard carries the input placeholder, so it is re-sent when the target changes.
+export async function sendMenu(chatId, note) {
+  const p = currentProject();
+  await api.sendMessage(chatId, note || `🎯 Команды идут в <b>${esc(p.name)}</b>`, { ...HTML, reply_markup: mainKeyboard(p) });
+}
+
+export async function showScreen(ctx, name, arg) {
+  const s = await screen(name, arg);
+  return ctx.reply(s.text, { ...HTML, reply_markup: forChat(ctx, s.kb) });
+}

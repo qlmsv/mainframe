@@ -1,52 +1,47 @@
-import { Bot, InlineKeyboard, InputFile, API_CONSTANTS } from 'grammy';
+import { Bot, InlineKeyboard, API_CONSTANTS } from 'grammy';
 
-import { photosOf, PHOTO_LINE } from './photos.js';
 
 import * as widgets from './widgets.js';
 
-import { LiveSticker, ensureStickerSet } from './stickers.js';
+import { ensureStickerSet } from './stickers.js';
 
 import { config } from './config.js';
 
-import { all, get, run, now, kvGet, kvSet, addLog } from './db.js';
+import { run, now, kvGet, kvSet, addLog } from './db.js';
 
 import { bus } from './bus.js';
 
-import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, requestNewSession, activeInfo } from './agent.js';
-import { addEvent } from './session-options.js';
+import { startRun, stopAll, resumeAll, stopRun, requestNewSession } from './agent.js';
 
-import { onInboxUpdate, getItem } from './dispatcher.js';
-import { alertsDigest } from './alerts.js';
+import { onInboxUpdate } from './dispatcher.js';
 
-import { setMainframeHandlers } from './mcp.js';
 
-import { transcribeAudio, voiceEnabled } from './voice.js';
 
 import { setMailApprover } from './mailbox.js';
 import * as chatsetup from './chatsetup.js';
 
-import { quickFor } from './quickbuttons.js';
 
 import * as topics from './topics.js';
 
-import { saveUpload, withAttachments } from './uploads.js';
 
 import { attachMessage, onSendDone } from './outbox.js';
 import { modelState } from './models.js';
-import { listMemory, listPending, markAnnounced, announced } from './memory.js';
-import { activityOf, esc, body, answer, dur, tok, menuFor, mainKeyboard, currentProject, inboxCard, screen, progressText } from './botui.js';
-import { ownerId, cut, HTML, remember, withRetry, send, sendOwner, forChat, setApi, flooded, noteFlood } from './bot-send.js';
+import { listMemory } from './memory.js';
+import { esc, mainKeyboard, currentProject, inboxCard } from './botui.js';
+import { ownerId, cut, HTML, remember, sendOwner, setApi, sendMenu, showScreen } from './bot-send.js';
 
 export { ownerId, sendOwner };
 import { cosmetic, logged } from './oops.js';
 
 import { registerButtons } from './bot-buttons.js';
+import { registerMessages, chatKey } from './bot-messages.js';
+import { startDelivery } from './bot-results.js';
+import { live, pushDraft, trackRun } from './bot-progress.js';
+import { announcePending, cancelPendingCard, memoryScreen, pendingCard } from './bot-memory.js';
 
 
 export const botState = { status: 'off', username: null, error: null };
-let bot = null;
-
-const EFFECT_DONE = '5046509860389126442'; // 🎉
+let bot = null; // 🎉
 
 
 
@@ -61,109 +56,6 @@ export async function updateMenuButton() {
   }
 }
 
-// The reply keyboard carries the input placeholder, so it is re-sent when the target changes.
-async function sendMenu(chatId, note) {
-  const p = currentProject();
-  await bot.api.sendMessage(chatId, note || `🎯 Команды идут в <b>${esc(p.name)}</b>`, { ...HTML, reply_markup: mainKeyboard(p) });
-}
-
-async function showScreen(ctx, name, arg) {
-  const s = await screen(name, arg);
-  return ctx.reply(s.text, { ...HTML, reply_markup: forChat(ctx, s.kb) });
-}
-
-// ---------- live progress of runs started from the bot ----------
-const live = new Map(); // runId -> { chatId, userMsgId, draft: bool, timer, last }
-
-async function react(chatId, msgId, emoji) {
-  if (!msgId) return false;
-  try { await bot.api.setMessageReaction(chatId, msgId, [{ type: 'emoji', emoji }]); return true; } catch { return false; /* reactions are cosmetic */ }
-}
-// A short acknowledgement: the session answers only [[реакция: 👌]] and the owner's message gets that reaction, no message.
-const REACT_RE = /^\s*\[\[(?:реакция|react):\s*(.+?)\]\]\s*$/i;
-
-// Live status of a run: one ordinary message, edited in place, deleted when the result comes.
-// (Telegram's message drafts made the iPhone app lift the chat and leave an empty area.)
-async function pushDraft(runId) {
-  const t = live.get(runId);
-  if (!t || t.done || !t.msgId || Date.now() < (t.pauseUntil || 0) || flooded()) return;
-  // Long work does not need a fresh status every 3 s: 3 s for the first minute, then 10 s, after 5 minutes 30 s.
-  const age = Date.now() - (t.started || Date.now());
-  const gap = age < 60000 ? 3000 : age < 300000 ? 10000 : 30000;
-  if (Date.now() - (t.last || 0) < gap) return;
-  const r = get('SELECT * FROM runs WHERE id = ?', runId);
-  if (t.widget) {
-    // The widget runs its own clock: edit it only when the step or the words change.
-    if (!r || !['running', 'queued'].includes(r.status)) return;
-    const ev = all("SELECT kind, content FROM run_events WHERE run_id = ? AND kind IN ('tool','text','error') ORDER BY id DESC LIMIT 8", runId).reverse();
-    const [e, w] = activityOf(ev);
-    const lastText = [...ev].reverse().find((x) => x.kind === 'text')?.content || '';
-    const st = ev.at(-1)?.kind === 'error' ? 'error' : r.status === 'queued' ? 'waiting' : '';
-    const state = { ...t.state, e, w, s: st, n: get("SELECT COUNT(*) c FROM run_events WHERE run_id = ? AND kind = 'tool'", runId).c, l: String(lastText).replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').slice(0, 90) };
-    const key = JSON.stringify(state);
-    if (key === t.lastText) return;
-    t.lastText = key; t.state = state;
-    t.inflight = widgets.editProgress(t.chatId, t.msgId, state).then(() => { t.last = Date.now(); }).catch((err) => {
-      if (/not found|MESSAGE_ID_INVALID/i.test(err.message)) t.msgId = null;
-      const wait = noteFlood(err); if (wait) t.pauseUntil = Date.now() + wait * 1000;
-    }).finally(() => { t.inflight = null; });
-    return t.inflight;
-  }
-  if (!r || !['running', 'queued'].includes(r.status)) return;
-  const p = get('SELECT * FROM projects WHERE id = ?', r.project_id);
-  const events = all("SELECT kind, content FROM run_events WHERE run_id = ? AND kind IN ('tool','text','error') ORDER BY id DESC LIMIT 5", runId).reverse();
-  const steps = get("SELECT COUNT(*) c FROM run_events WHERE run_id = ? AND kind = 'tool'", runId).c;
-  t.tick = (t.tick || 0) + 1;
-  const text = progressText(p, r, events, steps, t.tick);
-  if (text === t.lastText) return;
-  t.lastText = text;
-  t.inflight = bot.api.editMessageText(t.chatId, t.msgId, text, { parse_mode: 'HTML' })
-    .then(() => { t.last = Date.now(); })
-    .catch((e) => {
-      if (/not modified/i.test(e.message)) return;
-      // The status message is gone (deleted or replaced): stop editing it instead of retrying every 3 s.
-      if (/not found|can't be edited|MESSAGE_ID_INVALID/i.test(e.message)) { t.msgId = null; return; }
-      // Telegram flood limit: wait as long as it asks, without piling more calls on top.
-      const wait = noteFlood(e);
-      if (wait) { t.pauseUntil = Date.now() + wait * 1000; return; }
-      addLog('error', `Статус работы: ${e.message.slice(0, 120)}`);
-    })
-    .finally(() => { t.inflight = null; });
-  await t.inflight;
-}
-
-async function trackRun(runId, chatId, userMsgId, project) {
-  const t = { chatId, userMsgId, timer: null, last: 0, pending: null, msgId: null, started: Date.now() };
-  live.set(runId, t);
-  react(chatId, userMsgId, '👀');
-  try {
-    // A live widget with its own clock; old apps and errors fall back to a text message.
-    t.state = { e: '💭', w: 'Думаю', p: currentProject().id === project.id ? '' : project.name, t0: Date.now(), n: 0, l: '' };
-    t.msgId = await widgets.sendProgress(chatId, t.state);
-    t.widget = true;
-  } catch {
-    try {
-      const m = await bot.api.sendMessage(chatId, `💭 <b>Думаю</b>\n<i>${esc(project.name)} · 0:00</i>`, { ...HTML, disable_notification: true });
-      t.msgId = m.message_id;
-    } catch (e) {
-      addLog('error', `Статус работы: ${e.message.slice(0, 120)}`);
-    }
-  }
-  // Некит's sticker under the status, by state (src/stickers.js); nothing without file_ids.
-  t.sticker = new LiveSticker(bot.api, chatId);
-  t.sticker.set('thinking');
-  t.timer = setInterval(() => { pushDraft(runId); t.sticker.set(runFace(runId)); }, 3000);
-}
-
-// The state Некит shows for a run: stumbled on an error, waits in the queue, works with tools, or thinks.
-function runFace(runId) {
-  const r = get('SELECT status FROM runs WHERE id = ?', runId);
-  if (r?.status === 'queued') return 'waiting';
-  const lastEv = get("SELECT kind FROM run_events WHERE run_id = ? AND kind IN ('tool','text','error') ORDER BY id DESC LIMIT 1", runId);
-  if (lastEv?.kind === 'error') return 'error';
-  return get("SELECT 1 x FROM run_events WHERE run_id = ? AND kind = 'tool' LIMIT 1", runId) ? 'working' : 'thinking';
-}
-
 bus.on('change', (e) => {
   if (e.type !== 'run_event' || !live.has(e.id)) return;
   const t = live.get(e.id);
@@ -171,167 +63,6 @@ bus.on('change', (e) => {
   const wait = Math.max(0, 1500 - (Date.now() - t.last));
   t.pending = setTimeout(() => { t.pending = null; pushDraft(e.id); }, wait);
 });
-
-function untrack(runId) {
-  const t = live.get(runId);
-  if (!t) return null;
-  t.done = true;
-  clearInterval(t.timer);
-  clearTimeout(t.pending);
-  live.delete(runId);
-  t.sticker?.close();
-  return t;
-}
-
-// Memory: how much is known and what waits for approval.
-function memoryScreen() {
-  const notes = listMemory();
-  const pending = listPending();
-  const first = pending.slice(0, 3);
-  const lines = [`🧠 <b>Память</b> · ${notes.length} заметок`, '<i>Полный список и поиск: пульт → «Память».</i>'];
-  if (first.length) {
-    const card = pendingCard(first.map((n) => n.file));
-    lines.push('', `<b>На проверку: ${pending.length}</b>`, card.text);
-    return { text: lines.join('\n'), kb: card.kb };
-  }
-  lines.push('', 'Новых заметок на проверку нет. Новые правила сохраняются после твоего одобрения.');
-  return { text: lines.join('\n'), kb: new InlineKeyboard() };
-}
-
-// Approval is tied to what is displayed on this card. Long rules require the full review in the web panel.
-function pendingCard(files, resolved = {}) {
-  const size = Math.max(120, Math.min(800, Math.floor(2300 / Math.max(1, files.length))));
-  const pend = new Map(listPending().map((n) => [n.file, n]));
-  const memo = kvGet('memory_card_text', {});
-  const lines = ['🧠 <b>Запомнить?</b> <i>Правила вступают в силу только после твоего одобрения.</i>'];
-  const kb = new InlineKeyboard();
-  for (const f of files) {
-    const n = pend.get(f);
-    if (n) {
-      memo[f] = n.title;
-      const replaces = n.replaces.length ? `\nЗаменяет: ${n.replaces.join(', ')}` : '';
-      const info = n.body + replaces;
-      const restricted = (n.rule || n.replaces.length > 0) && (info.length > size || n.title.length > 80);
-      lines.push('', `<b>${n.rule ? 'Правило: ' : ''}${esc(cut(n.title, 80))}</b>\n<blockquote expandable>${esc(cut(info, size))}</blockquote>`);
-      if (restricted) lines.push('<i>Полный текст и подтверждение: пульт → «Память».</i>');
-      if (!restricted) kb.text(`✅ ${cut(n.title, 26)}`, `mem:y:${tok({ f, files, resolved })}`).success();
-      kb.text('❌', `mem:n:${tok({ f, files, resolved })}`).row();
-    } else lines.push('', `${resolved[f] === 'y' ? '✅ ' : resolved[f] === 'n' ? '❌ ' : ''}<s>${esc(memo[f] || f)}</s>`);
-  }
-  kvSet('memory_card_text', memo);
-  return { text: lines.join('\n'), kb, open: files.some((f) => pend.has(f)) };
-}
-
-// The owner's day comes in two messages (morning and evening digest tasks, kv digest_tasks
-// {morning: taskId, evening: taskId}). With an evening digest, notes to approve wait for it.
-const digestTasks = () => kvGet('digest_tasks', {});
-const digestKind = (taskName) => {
-  if (!taskName) return null;
-  const d = digestTasks();
-  for (const k of ['morning', 'evening']) if (d[k] && get('SELECT name FROM tasks WHERE id = ?', Number(d[k]))?.name === taskName) return k;
-  return null;
-};
-
-// All notes not yet shown, as one card (bodies get shorter the more notes there are).
-async function sendPendingCard() {
-  const seen = announced();
-  const fresh = listPending().map((n) => n.file).filter((f) => !seen[f]).slice(0, 3);
-  if (!fresh.length || !ownerId()) return;
-  const { text, kb } = pendingCard(fresh);
-  await sendOwner(text, { reply_markup: kb, disable_notification: true });
-  markAnnounced(fresh);
-}
-
-let pendingTimer = null;
-function announcePending() {
-  clearTimeout(pendingTimer);
-  if (digestTasks().evening) return; // shown with the evening message
-  // A minute of quiet, so the nightly digest's several notes come as one card.
-  pendingTimer = setTimeout(async () => {
-    const seen = announced();
-    const fresh = listPending().map((n) => n.file).filter((f) => !seen[f]);
-    if (!fresh.length || !ownerId()) return;
-    try {
-      // Three notes per card: a Telegram message holds 4096 characters.
-      for (let i = 0; i < fresh.length; i += 3) {
-        const part = fresh.slice(i, i + 3);
-        const { text, kb } = pendingCard(part);
-        await sendOwner(text, { reply_markup: kb, disable_notification: true });
-        markAnnounced(part);
-      }
-    } catch (e) { addLog('error', `Память, карточка: ${e.message.slice(0, 120)}`); }
-  }, 60000);
-}
-
-function resultMessage(r, project) {
-  const icon = r.status === 'done' ? '✅' : r.status === 'stopped' ? '⏹' : r.status === 'deferred' ? '⏳' : '⚠️';
-  const fine = r.status === 'done' || r.status === 'deferred';
-  const took = r.finished_at && r.started_at ? ` · ${dur(r.finished_at - r.started_at)}` : '';
-  const task = /^\[Задача по расписанию «(.+?)»\]/.exec(r.prompt || '')?.[1];
-  // The session the owner talks to needs no title: just the answer. Other projects and scheduled
-  // tasks keep a short label so it is clear where the message came from.
-  const own = currentProject().id === project.id && !task;
-  const head = own ? (fine ? '' : `${icon} <b>${r.status === 'stopped' ? 'Остановлено' : 'Ошибка'}</b>`) : `${icon} <b>${esc(project.name)}</b>${task ? ` · ⏰ ${esc(task)}` : ''}${took}`;
-  const { text: raw, choices, copies } = extractButtons(String(r.result || (r.status === 'stopped' ? 'Остановлено' : r.status)));
-  const text = `${head ? `${head}\n\n` : ''}${answer(raw)}`;
-  // The same answer as Telegram rich Markdown (tables, headings, lists rendered by Telegram itself).
-  const mdHead = own ? (fine ? '' : `${icon} **${r.status === 'stopped' ? 'Остановлено' : 'Ошибка'}**`) : `${icon} **${project.name}**${task ? ` · ⏰ ${task}` : ''}${took}`;
-  const md = `${mdHead ? `${mdHead}\n\n` : ''}${raw}`.slice(0, 32000);
-  const kb = new InlineKeyboard();
-  // Answer buttons the session asked for: a tap sends that text back to the same session.
-  choices.forEach((c, i) => { kb.text(c.slice(0, 40), `ask:${tok({ text: c, projectId: project.id })}`); if (i === 0) kb.primary(); if (i % 2 === 1) kb.row(); });
-  if (choices.length % 2 === 1) kb.row();
-  for (const c of copies) kb.copyText(`📋 ${c.label.slice(0, 30)}`, c.text.slice(0, 256)).row();
-  // No project switch under answers (owner asked 25.11.2026): switching is in the menu.
-  return { text, md, kb };
-}
-
-// The session ends an answer with [[кнопки: Да | Поправить | Нет]] when it waits for a decision,
-// and [[копировать: Подпись | текст]] for something to copy. These lines become buttons.
-function extractButtons(text) {
-  const choices = []; const copies = [];
-  const out = text.split('\n').filter((line) => {
-    const b = line.trim().match(/^\[\[(?:кнопки|buttons):\s*(.+?)\]\]$/i);
-    if (b) { choices.push(...b[1].split('|').map((x) => x.trim()).filter(Boolean).slice(0, 6)); return false; }
-    const c = line.trim().match(/^\[\[(?:копировать|copy):\s*(.+?)\s*\|\s*(.+)\]\]$/i);
-    if (c) { copies.push({ label: c[1], text: c[2] }); return false; }
-    if (/^\[\[(?:тихо|quiet)\]\]$/i.test(line.trim())) return false;
-    if (PHOTO_LINE.test(line)) return false;
-    if (/^\[\[(?:реакция|react):.*\]\]$/i.test(line.trim())) return false;
-    return true;
-  });
-  return { text: out.join('\n').trim(), choices, copies };
-}
-// A background run with nothing new ends its answer with [[тихо]]: kept in the dashboard only.
-const QUIET_RE = /^\s*\[\[(?:тихо|quiet)\]\]\s*$/im;
-// Background runs: their notify_owner calls wait for the end (one message per run).
-const BACKGROUND = new Set(['ui', 'cron', 'system', 'marketing']);
-
-// Rich message first (Bot API 10.1+, real tables); the old HTML message if Telegram refuses it.
-// Chats where Telegram refuses message effects (groups, topics): the effect is dropped there up front.
-const noEffects = new Set();
-// Pictures the answer points at ([[фото: path]]) go first, so the question under them reads with them.
-async function sendPhotos(chatId, text) {
-  for (const p of photosOf(text)) {
-    await withRetry(() => bot.api.sendPhoto(chatId, new InputFile(p))).catch((e) => addLog('error', `Бот: фото не ушло: ${e.message.slice(0, 120)}`));
-  }
-}
-async function sendAnswer(chatId, md, html, extra = {}) {
-  if (extra.message_effect_id && noEffects.has(String(chatId))) { const { message_effect_id, ...rest } = extra; extra = rest; }
-  try {
-    // ==marker== renders pale yellow under white text in the dark theme: unreadable, so it becomes bold.
-    const clean = String(md).replace(/==([^=\n]+)==/g, '**$1**');
-    return await withRetry(() => bot.api.raw.sendRichMessage({ chat_id: chatId, rich_message: { markdown: clean }, ...extra }));
-  } catch (e) {
-    // No effects in this chat: the same rich message again without the effect, tables intact.
-    if (extra.message_effect_id && /effect/i.test(e.message)) {
-      noEffects.add(String(chatId));
-      return sendAnswer(chatId, md, html, extra);
-    }
-    addLog('error', `Rich-сообщение не ушло, отправляю обычным: ${e.message.slice(0, 150)}`);
-    return send(chatId, html, extra);
-  }
-}
 
 // First-run interview: the session asks one question at a time and saves the answers to the
 // shared memory, so every later session already knows who it works for.
@@ -559,134 +290,7 @@ export function startBot() {
   // What a reply (swipe) to one of the bot's messages means: a reply to an inbox card goes
   // to that person, a reply to a session result continues that session.
   // In the topics group a message works in its topic's project and is answered in that topic.
-  const threadOf = (ctx) => (ctx.msg?.is_topic_message ? ctx.msg.message_thread_id : 1);
-  const chatKey = (ctx) => (topics.isTopicGroup(ctx.chat?.id) ? topics.destOf(ctx.chat.id, threadOf(ctx)) : ctx.chat.id);
-  const projectFor = (ctx) => {
-    if (!topics.isTopicGroup(ctx.chat?.id)) return currentProject();
-    const id = topics.topicProject(ctx.chat.id, threadOf(ctx), null);
-    return (id && get('SELECT * FROM projects WHERE id = ?', id)) || currentProject();
-  };
-
-  async function handleOwnerText(ctx, text, heard = '', { files = false } = {}) {
-    const replyTo = ctx.message.reply_to_message?.message_id;
-    const link = replyTo ? get('SELECT * FROM bot_msgs WHERE message_id = ?', replyTo) : null;
-    // Files never go to a person: a swipe-reply with a screenshot goes to the session.
-    // A swipe on an inbox card is never sent at once: it may be a note to the mainframe,
-    // not a reply (two notes once went to a bank as e-mails). Ask first; service senders
-    // (banks, no-reply, notifications) get no "send" button at all.
-    if (link?.inbox_id && !files) {
-      const item = getItem(link.inbox_id);
-      if (!item) return ctx.reply('Сообщение удалено из входящих. Если это задача для меня, отправь её отдельным сообщением.');
-      run('UPDATE inbox SET draft = ?, updated_at = ? WHERE id = ?', text, now(), item.id);
-      const service = /no-?reply|notif|alert|bank|care@|support@|mailer|info@|billing|receipt/i.test(item.username || '') || /^(777000)$/.test(String(item.chat_id));
-      const kb = new InlineKeyboard();
-      if (!service) kb.text(`✅ Отправить ${String(item.name || '').slice(0, 20)}`, `r:${item.id}`).success().row();
-      kb.text(`🧠 Это задача: ${config.assistantName}`, `tk:${item.id}`).primary();
-      return ctx.reply(`${heard}${service ? `Это сервисная рассылка (${esc(item.username || item.name)}), отвечать туда нельзя.` : `Отправить это ${esc(item.name)}${item.source === 'mail' ? ' письмом' : ''} или это задача мне?`}\n\n<blockquote>${esc(text.slice(0, 800))}</blockquote>`, { ...HTML, reply_markup: kb });
-    }
-    const p = (link?.project_id && get('SELECT * FROM projects WHERE id = ?', link.project_id)) || projectFor(ctx);
-    if (heard) await ctx.reply(heard, HTML);
-    const runId = startRun({ projectId: p.id, prompt: text, origin: 'bot' });
-    await trackRun(runId, chatKey(ctx), ctx.message.message_id, p);
-    return null;
-  }
-
-  bot.on('message:text', async (ctx) => {
-    // A quick button: its request goes on as if the owner typed it.
-    const quick = quickFor(ctx.message.text);
-    // «эта тема для …» in the topics group: tie this topic to a project or a role.
-    const bind = topics.isTopicGroup(ctx.chat.id) && /^эта тема (?:для|про|под)\s+(.{2,60})$/i.exec(ctx.message.text.trim());
-    if (bind) {
-      const r = topics.bindByWords(ctx.chat.id, threadOf(ctx), bind[1], all('SELECT id, name FROM projects'));
-      return ctx.reply(r ? `📌 Эта тема теперь для «${esc(r.what)}».` : `Не нашёл проект «${esc(bind[1])}». Есть: ${esc(all('SELECT name FROM projects').map((x) => x.name).join(', '))}; или «входящие», «сводки», «задачи».`, HTML);
-    }
-    if (quick?.action === 'new') {
-      const p = projectFor(ctx);
-      const ok = requestNewSession(p.id);
-      return ctx.reply(ok ? `🆕 Следующее сообщение начнёт новую сессию в «${esc(p.name)}».` : `Сессия в «${esc(p.name)}» и так новая.`, HTML);
-    }
-    if (quick) {
-      try { return await handleOwnerText(ctx, quick.prompt); } catch (e) { return ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML); }
-    }
-    const menu = menuFor(ctx.message.text);
-    if (menu) {
-      const map = { home: 'home', inbox: 'inbox', today: 'today', sessions: 'sess', more: 'sys' };
-      return showScreen(ctx, map[menu]).catch((e) => ctx.reply(`Не открылось: ${e.message}`));
-    }
-    try {
-      await handleOwnerText(ctx, ctx.message.text);
-    } catch (e) {
-      await ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML);
-    }
-  });
-
-  // Voice commands: transcribe locally, show what was heard, then handle it like text.
-  // Updates are handled one at a time, so the transcription runs in the background:
-  // /stop must not wait behind a long voice message.
-  bot.on(['message:voice', 'message:audio', 'message:video_note'], (ctx) => {
-    handleVoice(ctx).catch((e) => addLog('error', `Голосовое боту: ${e.message}`));
-  });
-
-  async function handleVoice(ctx) {
-    if (!voiceEnabled()) return ctx.reply('Расшифровка голосовых выключена (WHISPER_URL=off).');
-    const started = Date.now();
-    let text;
-    try {
-      await ctx.replyWithChatAction('typing');
-      const file = await ctx.getFile();
-      const url = `${config.telegramApiRoot}/file/bot${config.botToken}/${file.file_path}`;
-      const res = await fetch(url).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => fetch(url)));
-      if (!res.ok) throw new Error(`Telegram не отдал файл (${res.status})`);
-      const typing = setInterval(() => ctx.replyWithChatAction('typing').catch(cosmetic('Бот: печатает')), 5000);
-      try { text = await transcribeAudio(Buffer.from(await res.arrayBuffer()), file.file_path.split('/').pop()); } finally { clearInterval(typing); }
-    } catch (e) {
-      addLog('error', `Голосовое боту: ${e.message}`);
-      return ctx.reply(`⚠️ Не смог расшифровать: ${esc(e.message)}`, HTML);
-    }
-    addLog('bot', `Голосовое расшифровано за ${((Date.now() - started) / 1000).toFixed(1)} с`);
-    try {
-      await handleOwnerText(ctx, text, `🎤 <i>${esc(text)}</i>`);
-    } catch (e) {
-      await ctx.reply(`🎤 <i>${esc(text)}</i>\n\n⚠️ Не получилось: ${esc(e.message)}`, HTML);
-    }
-  }
-
-  // Screenshots and files: saved on the Mac, the session gets their paths. An album arrives
-  // as several messages, so they are collected for a moment and sent as one task.
-  const albums = new Map();
-  // Videos and GIFs used to be dropped silently: they are saved like files now.
-  bot.on(['message:photo', 'message:document', 'message:video', 'message:animation'], async (ctx) => {
-    let file;
-    try {
-      const f = await ctx.getFile();
-      const res = await fetch(`${config.telegramApiRoot}/file/bot${config.botToken}/${f.file_path}`);
-      if (!res.ok) throw new Error(`Telegram не отдал файл (${res.status})`);
-      const m = ctx.message;
-      const name = m.document?.file_name || m.video?.file_name || m.animation?.file_name || f.file_path.split('/').pop();
-      file = saveUpload(name, Buffer.from(await res.arrayBuffer()));
-    } catch (e) {
-      // The Bot API gives bots files up to 20 MB only.
-      const big = /too big/i.test(e.message || '');
-      return ctx.reply(big
-        ? '⚠️ Файл больше 20 МБ, бот Telegram такой не скачивает. Пришли покороче или сжатый, либо ссылкой (Google Диск, YouTube).'
-        : `⚠️ Не смог сохранить файл: ${esc(e.message)}`, big ? undefined : HTML);
-    }
-    const caption = ctx.message.caption || '';
-    const group = ctx.message.media_group_id;
-    if (!group) {
-      try { await handleOwnerText(ctx, withAttachments(caption, [file]), '', { files: true }); } catch (e) { await ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML); }
-      return;
-    }
-    const a = albums.get(group) || { files: [], caption: '', ctx };
-    a.files.push(file);
-    if (caption) a.caption = caption;
-    clearTimeout(a.timer);
-    a.timer = setTimeout(async () => {
-      albums.delete(group);
-      try { await handleOwnerText(a.ctx, withAttachments(a.caption, a.files), '', { files: true }); } catch (e) { await a.ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML); }
-    }, 1500);
-    albums.set(group, a);
-  });
+  registerMessages(bot);
 
   registerButtons(bot, { sendMenu, trackRun, memoryScreen, pendingCard, undoMessage, undoLabels, openWidget, chatKey, modelScreen });
 
@@ -717,142 +321,7 @@ export function startBot() {
   });
   announcePending();
 
-  // Where a run's result goes when nobody waits for it in a chat: its topic in the group, else the private chat.
-  const runDest = (r, project) => topics.destFor('run', { projectId: project?.id, taskName: /^\[Задача по расписанию «(.+?)»\]/.exec(r.prompt || '')?.[1] || '', text: r.prompt || '' }) || ownerId();
-
-  // Runs whose answer already went out; the finish only adds what the background work brought.
-  const answeredEarly = new Map();
-  const sendReports = async (chat, r, project) => {
-    const reports = all("SELECT content FROM run_events WHERE run_id = ? AND kind = 'bg_report' ORDER BY id", r.id).map((x) => x.content);
-    if (!reports.length) return;
-    const one = reports.map((x) => extractButtons(String(x)).text).filter(Boolean).join('\n\n---\n\n').slice(0, 30000);
-    // The result of the work the first answer promised: sent as a plain answer, no «Фоновая работа» header.
-    if (one) await sendAnswer(chat, one, answer(one)).catch((e) => addLog('error', `Бот: отчёт фоновой работы: ${e.message.slice(0, 120)}`));
-  };
-
-  // Long work: «⏳ ещё работаю» with the latest step every 20 minutes after the first 15, for the owner's
-  // own tasks (bot and pult), so the owner does not have to nudge it.
-  const pinged = new Map();
-  setInterval(async () => {
-    try {
-      if (!ownerId()) return;
-      for (const a of activeInfo()) {
-        const r = get('SELECT r.*, p.name project FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', a.id);
-        if (!r || !['bot', 'ui', 'system'].includes(r.origin) || r.inbox_id || /\[\[тихо\]\]|^\[Задача по расписанию/.test(r.prompt || '')) continue;
-        const age = Date.now() - (r.started_at || Date.now());
-        if (age < 15 * 60000 || Date.now() - (pinged.get(a.id) || 0) < 20 * 60000) continue;
-        pinged.set(a.id, Date.now());
-        const ev = all("SELECT kind, content FROM run_events WHERE run_id = ? AND kind IN ('text', 'tool') ORDER BY id DESC LIMIT 6", a.id);
-        const text = ev.find((e) => e.kind === 'text')?.content || '';
-        const tool = ev.find((e) => e.kind === 'tool')?.content || '';
-        let step = text.split('\n').map((l) => l.replace(/[*_`#>]/g, '').trim()).filter(Boolean).pop() || '';
-        if (!step && tool) { try { const t = JSON.parse(tool); step = `${t.name}${t.input ? `: ${String(t.input).slice(0, 80)}` : ''}`; } catch { /* odd event */ } }
-        const mins = Math.round(age / 60000);
-        await sendOwner(`⏳ <b>${esc(r.project)}</b> ещё работает над задачей, ${mins} мин.${step ? `\nСейчас: ${esc(cut(step, 200))}` : ''}`).catch(logged('Бот: долгая задача'));
-      }
-      for (const id of pinged.keys()) if (!activeInfo().some((a) => a.id === id)) pinged.delete(id);
-    } catch (e) { addLog('error', `Бот: статус долгой работы: ${e.message.slice(0, 120)}`); }
-  }, 60000).unref?.();
-
-  onRunAnswered(async (r, project) => {
-    if (r.origin !== 'bot' || r.inbox_id || !ownerId()) return;
-    const t = untrack(r.id);
-    answeredEarly.set(r.id, true);
-    if (t?.inflight) await t.inflight.catch(() => {});
-    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(cosmetic('Бот: удаление прогресса'));
-    const chat = t?.chatId || ownerId();
-    const ack = t?.userMsgId && REACT_RE.exec(String(r.result || ''));
-    if (ack && (await react(chat, t.userMsgId, ack[1].trim()) || await react(chat, t.userMsgId, '👍'))) return;
-    if (t) react(chat, t.userMsgId, '✍');
-    const { text, md, kb } = resultMessage(r, project);
-    await sendPhotos(chat, r.result);
-    const msg = await sendAnswer(chat, md, text, kb.inline_keyboard.length ? { reply_markup: kb } : {});
-    remember(msg, { projectId: project.id });
-  });
-
-  onRunFinished(async (r0, project) => {
-    let r = r0;
-    const t = untrack(r.id);
-    if (answeredEarly.has(r.id)) {
-      answeredEarly.delete(r.id);
-      if (!ownerId()) return;
-      await sendReports(runDest(r, project), r, project);
-      const warn = /\n\n(⚠️ [\s\S]*)$/.exec(String(r.result || ''))?.[1];
-      if (warn) await sendOwner(esc(warn)).catch(logged('Бот: предупреждение'));
-      return;
-    }
-    if (t?.inflight) await t.inflight.catch(() => {});
-    if (t?.msgId) await bot.api.deleteMessage(t.chatId, t.msgId).catch(cosmetic('Бот: удаление прогресса'));
-    if (!ownerId() || r.inbox_id) return;
-    // Messages a background run kept back (notify_owner without urgent): they end in this one message.
-    const held = BACKGROUND.has(r.origin) ? all("SELECT content FROM run_events WHERE run_id = ? AND kind = 'notify' ORDER BY id", r.id).map((x) => x.content) : [];
-    // A run from the dashboard answers there; Telegram hears from it only if it meant to tell the owner.
-    if (r.origin === 'ui' && !held.length) return;
-    if ((r.origin !== 'bot' || r.status === 'deferred') && ['done', 'deferred', 'stopped'].includes(r.status) && QUIET_RE.test(r.result || '')) {
-      addLog('run', `[${project.name}] итог без новостей, в чат не отправляю`, r.id);
-      return;
-    }
-    if (held.length && !String(r.result || '').trim()) r = { ...r, result: held[held.length - 1] };
-    const chat = t?.chatId || runDest(r, project);
-    const ack = r.status === 'done' && t?.userMsgId && REACT_RE.exec(String(r.result || ''));
-    if (ack) {
-      // Telegram allows only some emoji as reactions: an unsupported one falls back to 👍.
-      if (await react(chat, t.userMsgId, ack[1].trim()) || await react(chat, t.userMsgId, '👍')) return;
-    }
-    // A reaction-only answer with nothing left to send (its message was lost, e.g. after a restart): stay quiet,
-    // an empty message would fail with «message text is empty».
-    if (r.status === 'done' && REACT_RE.test(String(r.result || ''))) return;
-    if (t) react(chat, t.userMsgId, r.status === 'done' ? '👍' : r.status === 'stopped' ? '🤷' : r.status === 'deferred' ? '⏳' : '😢');
-    // A scheduled task that says exactly the same as its last report within a day stays quiet.
-    const task = r.origin === 'cron' && /^\[Задача по расписанию «(.+?)»\]/.exec(r.prompt || '')?.[1];
-    if (task && r.status === 'done') {
-      const norm = String(r.result || '').replace(/\s+/g, ' ').trim();
-      const sent = kvGet('cron_last_report', {});
-      if (sent[task] && sent[task].text === norm && Date.now() - sent[task].at < 86400000) {
-        addLog('cron', `«${task}»: тот же отчёт, что и раньше за сутки, не присылаю повтор`);
-        return;
-      }
-      kvSet('cron_last_report', { ...sent, [task]: { text: norm, at: Date.now() } });
-    }
-    const digest = digestKind(task);
-    const { text, md: md0, kb } = resultMessage(r, project);
-    let md = md0;
-    if (digest === 'evening') {
-      const a = alertsDigest();
-      if (a) md += `\n\n${a}`;
-      // The memory digest task (digest_tasks.memory) runs before it: its first line joins the evening.
-      const memTask = digestTasks().memory && get('SELECT name FROM tasks WHERE id = ?', Number(digestTasks().memory))?.name;
-      const mem = memTask && get("SELECT result FROM runs WHERE origin = 'cron' AND status = 'done' AND started_at > ? AND prompt LIKE ? ORDER BY id DESC LIMIT 1", Date.now() - 12 * 3600000, `[Задача по расписанию «${memTask}»]%`);
-      const memLine = String(mem?.result || '').split('\n').map((x) => x.trim()).find((x) => x && !QUIET_RE.test(x));
-      if (memLine) md += `\n\n${memLine.slice(0, 400)}`;
-    }
-    const long = r.finished_at - r.started_at > 60000;
-    await sendPhotos(chat, r.result);
-    const msg = await sendAnswer(chat, md, text, { ...(kb.inline_keyboard.length ? { reply_markup: kb } : {}), ...(r.status === 'done' && long ? { message_effect_id: EFFECT_DONE } : {}) });
-    remember(msg, { projectId: project.id });
-    // Reports of background work (agents, subtasks) that came after the answer: their own message.
-    await sendReports(chat, r, project);
-    if (digest === 'evening') await sendPendingCard().catch((e) => addLog('error', `Память, карточка: ${e.message.slice(0, 120)}`));
-  });
-
-  setMainframeHandlers({ refreshMenu: (note) => (ownerId() ? sendMenu(ownerId(), note) : null) });
-  setMainframeHandlers({ notify: async (md, { runId = null, urgent = false } = {}) => {
-    const r = runId ? get('SELECT id, origin, status, prompt, project_id FROM runs WHERE id = ?', runId) : null;
-    if (r && BACKGROUND.has(r.origin) && !urgent && ['running', 'queued'].includes(r.status)) {
-      addEvent(runId, 'notify', String(md).slice(0, 4000));
-      return 'held';
-    }
-    const { text, choices, copies } = extractButtons(String(md));
-    const kb = new InlineKeyboard();
-    choices.forEach((c, i) => { kb.text(c.slice(0, 40), `ask:${tok({ text: c, projectId: r?.project_id || currentProject().id })}`); if (i % 2 === 1) kb.row(); });
-    for (const c of copies) kb.copyText(`📋 ${c.label.slice(0, 30)}`, c.text.slice(0, 256)).row();
-    // The chat the run talks in (a topic of the group), else the topic of its project, else the private chat.
-    const dest = (r && live.get(r.id)?.chatId) || (r ? runDest(r, { id: r.project_id }) : ownerId());
-    // Outside a Telegram conversation the installed pult rings too (the owner may not be looking at the chat).
-    if (!r || r.origin !== 'bot') import('./push.js').then((p) => p.pushOwner('urgent', { title: `🔔 ${r ? (get('SELECT name FROM projects WHERE id = ?', r.project_id)?.name || 'ИИ') : 'Некит'}`, body: text, url: r ? `/app#team?proj=${r.project_id}` : '/app#home', tag: `u${r?.id || ''}` })).catch(logged('Пуш владельцу'));
-    await sendPhotos(dest, md);
-    return sendAnswer(dest, `🔔 ${text}`, `🔔 ${body(text)}`, kb.inline_keyboard.length ? { reply_markup: kb } : {});
-  } });
+  startDelivery();
 
   bot.api.setMyCommands([
     { command: 'menu', description: 'Пульт и меню' },
@@ -912,7 +381,6 @@ export function startBot() {
 }
 
 export function stopBot() {
-  clearTimeout(pendingTimer);
-  pendingTimer = null;
+  cancelPendingCard();
   return bot?.stop();
 }
