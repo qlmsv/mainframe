@@ -1,0 +1,54 @@
+// Pult: Система.
+import { D, running } from '../data.js';
+import { esc, hm, isCmd, money, plural, txt } from '../format.js';
+import { I } from '../icons.js';
+import { btn, emptyBox, kc, kv, need, num, ph, skRows, tile } from '../parts.js';
+import { S } from '../state.js';
+import { appPanels, outboxPanel, sessionPanel } from './install.js';
+
+/* ================= Система ================= */
+export function lampsList(st) {
+  const L = [];
+  const lim = st.claude?.limitUntil && st.claude.limitUntil > Date.now();
+  L.push([st.authError ? 'bad' : lim || st.claude?.breaker ? 'wait' : 'ok', 'Claude', st.authError ? 'нужен вход' : lim ? `лимит до ${hm(st.claude.limitUntil)}` : st.claude?.breaker ? 'пауза после ошибки' : txt(st.model?.name) || 'работает']);
+  if (st.paused) L.push(['wait', 'Автоматика', 'на паузе']);
+  L.push([st.telegram?.client === 'connected' ? 'ok' : st.telegram?.enabled ? 'bad' : 'free', 'Telegram', esc(st.telegram?.account || st.telegram?.client || 'выключен')]);
+  L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(st.bot?.status || '')]);
+  if (st.mail) L.push([st.mail.error ? 'bad' : st.mail.status === 'running' ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : esc(st.mail.status || '')]);
+  if (st.voice) L.push([st.voice.status === 'running' ? 'ok' : 'free', 'Голос', st.voice.status === 'running' ? 'работает' : 'выключен']);
+  const BR = { apple:'Почта и календарь Apple', computer:'Управление Mac', chrome:'Браузер', jev:'Подбор инструментов', cua:'Управление экраном' };
+  for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', BR[k] || txt(k), b.up ? 'на связи' : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
+  if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Пульт из интернета', ['static', 'running', 'up'].includes(st.tunnel.status) ? 'открывается' : esc(st.tunnel.status || '')]);
+  return L;
+}
+// The owner needs one answer: does everything work, and if not, what broke.
+export function sysSummary(L) {
+  const bad = L.filter((x) => x[0] === 'bad'), warn = L.filter((x) => x[0] === 'wait');
+  const names = (xs) => xs.map((x) => x[1]).join(', ');
+  const why = (xs) => xs.map((x) => `${x[1]}: ${x[2]}`).join(' · ');
+  const on = L.filter((x) => x[0] === 'ok').length;
+  const [k, h, p] = bad.length ? ['bad', `Сломалось: ${names(bad)}`, why(bad)]
+    : warn.length ? ['wait', `Работает, но: ${names(warn)}`, why(warn)]
+      : ['ok', 'Всё работает', `${on} ${plural(on, 'подключение', 'подключения', 'подключений')} на связи`];
+  return `<section class="panel sys-sum ${k}" role="status"><i aria-hidden="true"></i><div><h2>${esc(h)}</h2><p>${p}</p></div></section>`;
+}
+export const LOG_K = { system:'система', run:'сессия', tool:'инструмент', cron:'расписание', telegram:'Telegram', error:'ошибка', mail:'почта' };
+export function renderSystem() {
+  const st = D.state, u = st?.usage || {};
+  const lamps = need(['state'], () => `<div class="lamps">${lampsList(st).map(([k, n, s]) => `<div class="lamp ${k}"><i aria-hidden="true"></i><span style="min-width:0"><b>${n}</b><small class="clamp1">${s}</small></span><span class="vh">${k === 'ok' ? 'в порядке' : k === 'bad' ? 'проблема' : 'внимание'}</span></div>`).join('')}</div>`, skRows(4, 48));
+  const log = need(['log'], () => { const rows = (Array.isArray(D.log) ? D.log : []).filter((l) => l.kind !== 'tool' && !isCmd(l.message) && !/\bssh\b|\bscp\b|@[\w.-]+\.[a-z]{2,}/i.test(String(l.message || ''))).slice(0, 30); return rows.length ? `<div class="scrollbox">${rows.map((l) => `<div class="lrow"><small class="num" style="width:44px;flex:none">${hm(l.created_at)}</small><span class="chip gl" style="flex:none">${LOG_K[l.kind] || txt(l.kind)}</span><span class="grow"><b style="font-weight:500;white-space:normal" class="clamp2">${txt(l.message) || '…'}</b></span></div>`).join('')}</div>` : emptyBox('doc', 'Журнал пуст', 'Здесь будут события мейнфрейма'); }, skRows(8, 34));
+  const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
+  return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
+  ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
+  ${appPanels()}${sessionPanel()}${outboxPanel()}
+  <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
+  <section class="tiles" data-n="3" style="--n:3">
+    ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
+    ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'если бы платили за каждый запрос' })}
+    ${tile({ lab:'Модель', ic:'settings', icr:true, val: kv(['state'], () => `<span style="font-size:16px">${txt(st.model?.name) || 'не указано'}</span>`), cap: kc(['state'], () => esc(st.model?.main || '')) })}
+  </section>
+  <div class="more-a">
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('settings', 12)}</span><div><h2>Подключения</h2><div class="sub">Что работает прямо сейчас</div></div></div>${lamps}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Журнал</h2><div class="sub">Последние 30 событий</div></div></div>${log}</section>
+  </div></details>`;
+}
