@@ -9,6 +9,7 @@ export const SECRET_PATTERNS = [
   /(?<![A-Za-z0-9_-])(sk-(?:proj-|svcacct-|or-v1-)?)[A-Za-z0-9_-]{20,}/g, // OpenAI, OpenRouter and the like
   /\b(gh[pousr]_)[A-Za-z0-9]{30,}/g, /\b(github_pat_)[A-Za-z0-9_]{30,}/g, /\b(glpat-)[A-Za-z0-9_-]{20,}/g,
   /\b(xox[abprse]-)[0-9A-Za-z-]{10,}/g, // Slack
+  /\b(vcp_)[A-Za-z0-9_-]{20,}/g, // Vercel
   /\b(ck_)[A-Za-z0-9_-]{16,}/g, // Composio
   /\b(y0_{1,2})[A-Za-z0-9_-]{20,}/g, // Yandex OAuth (Метрика, Директ)
   /\b(AQAAAA)[A-Za-z0-9_-]{20,}/g, // older Yandex OAuth

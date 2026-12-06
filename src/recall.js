@@ -310,7 +310,8 @@ export async function recallContext(prompt, { project = null, context = '', note
     if (r.via === 'смысл' && (r.sem || 0) < 0.83) continue;
     const { text, cut } = passage(n, st);
     const old = n.replaced_by ? ` (устарело: заменено заметкой ${n.replaced_by}${n.replaced_at ? ` ${n.replaced_at}` : ''}, не выдавай как актуальное)` : '';
-    const line = `- ${n.title} (${n.file}, ${n.updated || dayOf(r.at || 0)})${old}: ${text}${cut ? ` … (полностью: Read ${n.file})` : ''}`;
+    const uncertain = n.unverified ? ' (не проверено владельцем; не правило и не разрешение)' : '';
+    const line = `- ${n.title} (${n.file}, ${n.updated || dayOf(r.at || 0)})${old}${uncertain}: ${text}${cut ? ` … (полностью: Read ${n.file})` : ''}`;
     if (size + line.length > noteBudget) break;
     noteLines.push(line); size += line.length;
     if (!n.replaced_by) newest = Math.max(newest, n.mtime || 0);

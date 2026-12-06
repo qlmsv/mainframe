@@ -67,7 +67,7 @@ export function deployHooks(state, onEvent = () => {}, cwd = '') {
 // ---------- system commands ----------
 // sudo, rm -rf outside /tmp and the project folder, writes to /etc, systemctl, firewall (iptables, ufw,
 // nft, pfctl): only when the owner's last message asks for work (or agrees to it). Someone else's
-// message never gets them (inbox runs have no Bash at all). Scheduled tasks were written by the owner.
+// message never gets them (inbox runs have no Bash at all). A schedule is not permission for privileged commands.
 const SYS_PATTERNS = [
   [/(?:^|[\s;&|(`$])sudo\s/, 'sudo'],
   [/(?:^|[\s;&|(`$])(?:systemctl|service)\s+(?:start|stop|restart|reload|enable|disable|mask|kill|daemon-reload|isolate)\b/, 'управление службами'],
@@ -110,8 +110,7 @@ export function systemRisks(cmd, cwd = '') {
 }
 
 export function sysConsent({ prompt, origin }) {
-  if (origin === 'cron') return true;
-  if (!['bot', 'ui', 'system'].includes(origin)) return false;
+  if (!['bot', 'ui'].includes(origin)) return false;
   const p = String(prompt || '').replace(/<mainframe-[a-z]+>[\s\S]*?<\/mainframe-[a-z]+>/g, '').replace(/<handoff>[\s\S]*?<\/handoff>/g, '');
   return SYS_OK_RE.test(p) && !NEG_RE.test(p);
 }

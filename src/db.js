@@ -214,13 +214,23 @@ export function pruneOld() {
 pruneOld();
 setInterval(pruneOld, 86400000).unref();
 
-// Interrupted runs from a previous process are no longer alive. Called by the main process only:
-// a helper script that imports this module must not mark the live mainframe's queue as stopped.
+// Queued work has not performed actions. Retain the original IDs and references on restart.
+// Running work may already have produced side effects; report its interruption, never replay it.
+export const INTERRUPTED_RESULT = 'Задача прервалась при перезапуске. Не запускаю её повторно: часть действий могла уже выполниться. Проверь результат перед повтором.';
 export function recoverInterrupted() {
-  // Background work cut off by a crash or restart is returned so it can be picked up again.
-  const cut = all("SELECT id, project_id, prompt, origin, inbox_id, status, started_at FROM runs WHERE status IN ('running', 'queued')");
-  run("UPDATE runs SET status = 'stopped', finished_at = ? WHERE status IN ('running', 'queued')", now());
-  // Messages whose session was cut off go back to the owner instead of hanging "in progress".
-  run("UPDATE inbox SET status = 'routed' WHERE status = 'forwarded' AND run_id IN (SELECT id FROM runs WHERE status = 'stopped')");
-  return cut;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const stopped = all(`UPDATE runs
+      SET status = 'stopped', finished_at = ?,
+          result = CASE WHEN coalesce(result, '') = '' THEN ? ELSE result || char(10) || char(10) || ? END
+      WHERE status = 'running' RETURNING id`, now(), INTERRUPTED_RESULT, INTERRUPTED_RESULT);
+    // Return only the cards linked to interrupted work, not queued cards or other stopped runs.
+    const returnCard = db.prepare("UPDATE inbox SET status = 'routed', updated_at = ? WHERE status = 'forwarded' AND run_id = ?");
+    for (const { id } of stopped) returnCard.run(now(), id);
+    db.exec('COMMIT');
+    return stopped.length;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }

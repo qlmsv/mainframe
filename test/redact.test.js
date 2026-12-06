@@ -9,6 +9,7 @@ const r = makeRedactor(collectLiterals({
 }));
 test('known key shapes are masked', () => {
   const fake = {
+    vercel: 'vcp_' + 'fakeVercelValue'.repeat(3),
     composio: 'ck_' + 'A1b2C3d4E5f6G7h8I9j0',
     yandex: 'y0__' + 'xDabcdefGHIJ1234567890klmnop',
     github: 'ghp_' + 'a'.repeat(20) + '1'.repeat(16),

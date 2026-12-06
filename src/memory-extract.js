@@ -1,8 +1,8 @@
 // After a conversation goes quiet (10 minutes with no new message in that project), a small model
 // reads what was said and picks out facts worth keeping: decisions, rules, people, agreements.
-// They go to the owner for approval (buttons in the bot), not straight into memory. The nightly
-// digest stays as a second net for anything missed here.
-import { all, kvGet, kvSet, addLog } from './db.js';
+// Rules require approval; automatically saved facts stay unverified. The nightly digest
+// stays as a second net for anything missed here.
+import { all, kvGet, kvSet, addLog, redact } from './db.js';
 import { onRunFinished, structured } from './agent.js';
 import { listMemory, listPending, saveMemory } from './memory.js';
 import { config } from './config.js';
@@ -49,14 +49,14 @@ async function extract(projectId) {
   // Button taps and «да» alone carry no facts; skip the call when the owner said almost nothing.
   const said = runs.map((r) => String(r.prompt || '').trim()).join(' ');
   if (said.length < 40) return;
-  const talk = runs.map((r) => `[${new Date(r.started_at).toISOString().slice(0, 16).replace('T', ' ')}] ${config.owner.name}: ${String(r.prompt).slice(0, 1500)}\nАссистент: ${String(r.result || '').slice(0, 2000)}`).join('\n\n').slice(-14000);
-  const known = [...listMemory(), ...listPending()].map((n) => `- ${n.name}: ${n.title}. ${n.description}`).join('\n');
+  const talk = runs.map((r) => `[${new Date(r.started_at).toISOString().slice(0, 16).replace('T', ' ')}] ${config.owner.name}: ${redact(String(r.prompt)).slice(0, 1500)}\nАссистент: ${redact(String(r.result || '')).slice(0, 2000)}`).join('\n\n').slice(-14000);
+  const known = [...listMemory(), ...listPending()].map((n) => `- ${n.target_name || n.name}: ${n.title}. ${n.description}`).join('\n');
   let out;
   try {
     out = await structured({ prompt: `Уже записано:\n${known}\n\nРазговор (проект «${runs[0].name}»):\n${talk}`, schema: SCHEMA, system: SYSTEM, tools: [], maxTurns: 2 });
   } catch (e) { addLog('error', `Память после разговора: ${e.message.slice(0, 150)}`); return; }
   for (const f of (out?.facts || []).slice(0, 3)) {
-    try { saveMemory({ ...f, pending: true }); } catch (e) { addLog('error', `Память после разговора: ${e.message.slice(0, 120)}`); }
+    try { saveMemory({ ...f, pending: true, extracted: true }); } catch (e) { addLog('error', `Память после разговора: ${e.message.slice(0, 120)}`); }
   }
 }
 

@@ -8,51 +8,80 @@
 // process) or other MCP tools; those go through the owner's «да» in the conversation instead.
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { get, run, all, now, addLog } from './db.js';
+import { get, run, all, now, addLog, redact } from './db.js';
 import { bus } from './bus.js';
 
 const DAY = 86400000;
+export const UNCERTAIN_SEND = 'Доставка не подтверждена. Проверь отправленные сообщения в исходном сервисе; повтор заблокирован.';
+export class SendUncertain extends Error {
+  constructor() { super(UNCERTAIN_SEND); this.name = 'SendUncertain'; }
+}
+// Throw only when validation failed locally or a provider positively rejected the operation BEFORE delivery.
+export class SendNotAttempted extends Error {}
+export function sendFailedBeforeDelivery(e) {
+  if (e instanceof SendNotAttempted) return true;
+  // Nodemailer supplies typed SMTP failures before accepting the DATA payload.
+  // A socket reset, timeout, SMTP DATA error or unknown response can mean the service did accept it.
+  const code = String(e?.code || '');
+  const smtp = Number(e?.responseCode);
+  const cmd = String(e?.command || '').toUpperCase();
+  return Number.isInteger(smtp) && smtp >= 400 && smtp < 600
+    && ((code === 'EAUTH' && /^AUTH(?:\s|$)/.test(cmd))
+      || (code === 'EENVELOPE' && (cmd === 'MAIL FROM' || cmd === 'RCPT TO')));
+}
+
+function recordSendFailure(id, e) {
+  const failed = sendFailedBeforeDelivery(e);
+  const error = failed ? redact(String(e?.message || e)).slice(0, 300) : UNCERTAIN_SEND;
+  run('UPDATE outbox SET status = ?, error = ?, done_at = ? WHERE id = ?', failed ? 'failed' : 'uncertain', error, now(), id);
+  bus.change('outbox', id);
+  return failed ? e : new SendUncertain();
+}
+
 const executors = {}; // kind -> async (payload) => result
 export const registerSender = (kind, fn) => { executors[kind] = fn; };
 
 export const sendKey = (channel, target, text, runId = null) => crypto.createHash('sha256')
   .update(`${channel}\n${target}\n${String(text || '').replace(/\s+/g, ' ').trim()}\n${runId ?? ''}`).digest('hex').slice(0, 32);
 
-// The earlier send with this key in the last 24 hours (sent or about to be).
+// Uncertain and in-flight sends do not expire. Expiring uncertainty would eventually permit a duplicate.
 export function previousSend(key) {
-  return get("SELECT * FROM outbox WHERE key = ? AND status IN ('pending', 'sending', 'sent') AND created_at > ? ORDER BY id DESC LIMIT 1", key, Date.now() - DAY);
+  return get(`SELECT * FROM outbox WHERE key = ? AND (
+    status IN ('pending','sending','uncertain') OR (status = 'sent' AND created_at > ?)
+  ) ORDER BY status = 'uncertain' DESC, id DESC LIMIT 1`, key, Date.now() - DAY);
 }
 
-// Send once per key: a repeat returns the earlier result instead of sending again.
+// Unconfirmed delivery is never silently turned into retryable failure.
 export async function sendOnce({ kind, channel, target, text, runId = null, payload = {} }, fn) {
   const key = sendKey(channel, target, text, runId);
   const prev = previousSend(key);
+  if (prev?.status === 'uncertain') throw new SendUncertain();
   if (prev?.status === 'sent') {
     addLog('system', `Повтор отправки (${channel} → ${target}) за сутки не отправляю`);
-    return { ...(prev.result ? JSON.parse(prev.result) : {}), repeated: true };
+    const saved = prev.result ? JSON.parse(prev.result) : {};
+    // Preserve provider results while keeping the repeated flag for the caller.
+    return saved && typeof saved === 'object' ? { ...saved, repeated: true } : { result: saved, repeated: true };
   }
-  if (prev && prev.status !== 'pending') throw new Error('Это уже отправляется');
-  const id = prev?.id || Number(run('INSERT INTO outbox (key, kind, channel, target, payload, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  if (prev) throw new SendNotAttempted('Уже в очереди или отправляется');
+  const id = Number(run('INSERT INTO outbox (key, kind, channel, target, payload, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     key, kind, channel, String(target || ''), JSON.stringify(payload), 'sending', now()).lastInsertRowid);
-  run("UPDATE outbox SET status = 'sending' WHERE id = ?", id);
   try {
     const result = await fn();
     run("UPDATE outbox SET status = 'sent', result = ?, done_at = ? WHERE id = ?", JSON.stringify(result ?? {}), now(), id);
+    bus.change('outbox', id);
     return result;
   } catch (e) {
-    run("UPDATE outbox SET status = 'failed', error = ?, done_at = ? WHERE id = ?", e.message.slice(0, 300), now(), id);
-    throw e;
+    throw recordSendFailure(id, e);
   }
 }
 
 // ---------- the undo window ----------
 const timers = new Map();
-// Queue a send for SEND_UNDO_SEC seconds. Returns { id, dueAt, repeated } (repeated: the same key is
-// already pending or sent, nothing new is queued).
 export function queueSend({ kind, channel, target, text, runId = null, payload, delaySec = config.sendUndoSec }) {
-  if (!executors[kind]) throw new Error(`Нет отправщика ${kind}`);
+  if (!executors[kind]) throw new SendNotAttempted(`Нет отправщика ${kind}`);
   const key = sendKey(channel, target, text, runId);
   const prev = previousSend(key);
+  if (prev?.status === 'uncertain') throw new SendUncertain();
   if (prev) return { id: prev.id, dueAt: prev.due_at, repeated: true, status: prev.status };
   const dueAt = Date.now() + delaySec * 1000;
   const id = Number(run('INSERT INTO outbox (key, kind, channel, target, payload, status, due_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -65,7 +94,7 @@ export function attachMessage(id, chatId, messageId) {
   run('UPDATE outbox SET chat_id = ?, message_id = ? WHERE id = ?', String(chatId), messageId, id);
 }
 
-const listeners = new Set(); // fn(row) after a queued send finished (sent, failed)
+const listeners = new Set(); // fn(row) after a queued send finished (sent, failed, uncertain)
 export const onSendDone = (fn) => listeners.add(fn);
 
 function arm(id, dueAt) {
@@ -78,14 +107,21 @@ async function fire(id) {
   if (!run("UPDATE outbox SET status = 'sending' WHERE id = ? AND status = 'pending'", id).changes) return;
   const row = get('SELECT * FROM outbox WHERE id = ?', id);
   try {
-    const result = await executors[row.kind](JSON.parse(row.payload || '{}'));
+    if (!executors[row.kind]) throw new SendNotAttempted('Подключение для отправки недоступно');
+    let payload;
+    try { payload = JSON.parse(row.payload || '{}'); } catch { throw new SendNotAttempted('Не удалось прочитать данные для отправки'); }
+    const result = await executors[row.kind](payload, row);
     run("UPDATE outbox SET status = 'sent', result = ?, done_at = ? WHERE id = ?", JSON.stringify(result ?? {}), now(), id);
   } catch (e) {
-    run("UPDATE outbox SET status = 'failed', error = ?, done_at = ? WHERE id = ?", e.message.slice(0, 300), now(), id);
-    addLog('error', `Отправка (${row.channel} → ${row.target}): ${e.message.slice(0, 200)}`);
+    const safe = recordSendFailure(id, e);
+    addLog('error', `Отправка (${row.channel} → ${row.target}): ${String(safe?.message || safe).slice(0, 200)}`);
   }
+  sendChanged(id);
+}
+
+function sendChanged(id) {
   bus.change('outbox', id);
-  const done = get('SELECT * FROM outbox WHERE id = ?', id);
+  const done = getSend(id);
   for (const fn of listeners) Promise.resolve().then(() => fn(done)).catch(() => {});
 }
 
@@ -98,11 +134,22 @@ export function cancelSend(id) {
 }
 export const getSend = (id) => get('SELECT * FROM outbox WHERE id = ?', Number(id));
 
-// After a restart: pending sends wait out their window (or go at once, if it already passed).
-// A send cut off mid-way ('sending') is not repeated blindly: it is marked for the owner to check.
+// Resolution confirms an observed outcome only. It never calls a provider.
+export function resolveUncertainSend(id, delivered) {
+  if (typeof delivered !== 'boolean') throw new Error('Укажи, была ли отправка');
+  const changed = run(`UPDATE outbox SET status = ?, error = NULL, done_at = ?
+    WHERE id = ? AND status = 'uncertain'`, delivered ? 'sent' : 'failed', now(), Number(id)).changes;
+  if (changed) sendChanged(Number(id));
+  return Boolean(changed);
+}
+
+// After restart: sends still in their undo window never reached a provider. Sends in flight may have.
 export function resumeOutbox() {
+  const cut = all(`UPDATE outbox SET status = 'uncertain', error = ?, done_at = ?
+    WHERE status = 'sending' OR (status = 'failed' AND error = 'Прервано перезапуском: проверь, ушло ли')
+    RETURNING id`, UNCERTAIN_SEND, now());
+  if (cut.length) addLog('error', `Отправка: у ${cut.length} сообщений доставка не подтверждена после перезапуска`);
+  for (const { id } of cut) sendChanged(id);
   for (const r of all("SELECT id, due_at FROM outbox WHERE status = 'pending'")) arm(r.id, r.due_at || Date.now());
-  const cut = run("UPDATE outbox SET status = 'failed', error = 'Прервано перезапуском: проверь, ушло ли' WHERE status = 'sending'").changes;
-  if (cut) addLog('error', `Отправка: ${cut} прервано перезапуском, проверь, ушло ли`);
-  run('DELETE FROM outbox WHERE created_at < ?', Date.now() - 30 * DAY);
+  run("DELETE FROM outbox WHERE status NOT IN ('pending','sending','uncertain') AND created_at < ?", Date.now() - 30 * DAY);
 }

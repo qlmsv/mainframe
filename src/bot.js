@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { all, get, run, now, kvGet, kvSet, addLog } from './db.js';
 import { bus } from './bus.js';
 import { startRun, stopAll, resumeAll, stopRun, onRunFinished, onRunAnswered, addEvent, requestNewSession, activeInfo } from './agent.js';
-import { onInboxUpdate, forwardItem, replyItem, ignoreItem, getItem } from './dispatcher.js';
+import { onInboxUpdate, forwardItem, replyItem, queueInboxReply, ignoreItem, getItem } from './dispatcher.js';
 import { fireTask, updateTask } from './scheduler.js';
 import { alertsDigest } from './alerts.js';
 import { setMainframeHandlers } from './mcp.js';
@@ -17,7 +17,7 @@ import { quickFor } from './quickbuttons.js';
 import * as topics from './topics.js';
 import { saveUpload, withAttachments } from './uploads.js';
 import { completeReminder } from './apple.js';
-import { queueSend, cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
+import { cancelSend, attachMessage, onSendDone, getSend } from './outbox.js';
 import { modelState, saveModelSettings } from './models.js';
 import { listMemory, listPending, approvePending, rejectPending, markAnnounced, announced } from './memory.js';
 import {
@@ -239,32 +239,36 @@ function untrack(runId) {
 function memoryScreen() {
   const notes = listMemory();
   const pending = listPending();
-  const lines = [`🧠 <b>Память</b> · ${notes.length} заметок`, '<i>Полный список и поиск по истории: пульт → «Память».</i>'];
-  if (pending.length) {
-    lines.push('', `<b>На проверку: ${pending.length}</b>`);
-    for (const n of pending.slice(0, 12)) lines.push(`• <b>${esc(n.title)}</b>\n<blockquote expandable>${esc(cut(n.body, 600))}</blockquote>`);
-  } else lines.push('', 'Новых заметок на проверку нет. Скажи «запомни, что…», и я сохраню сразу.');
-  const kb = new InlineKeyboard();
-  if (pending.length) kb.text('✅ Запомнить всё', 'mem:ok').success().text('❌ Отклонить всё', 'mem:no');
-  return { text: lines.join('\n'), kb };
+  const first = pending.slice(0, 3);
+  const lines = [`🧠 <b>Память</b> · ${notes.length} заметок`, '<i>Полный список и поиск: пульт → «Память».</i>'];
+  if (first.length) {
+    const card = pendingCard(first.map((n) => n.file));
+    lines.push('', `<b>На проверку: ${pending.length}</b>`, card.text);
+    return { text: lines.join('\n'), kb: card.kb };
+  }
+  lines.push('', 'Новых заметок на проверку нет. Новые правила сохраняются после твоего одобрения.');
+  return { text: lines.join('\n'), kb: new InlineKeyboard() };
 }
 
-// New notes waiting for approval: one card, a ✅/❌ pair per note. Tapped notes show their
-// outcome; untouched ones are saved anyway after 3 days, marked «не проверено».
-function pendingCard(files) {
-  const size = Math.max(120, Math.min(450, Math.floor(3000 / files.length)));
+// Approval is tied to what is displayed on this card. Long rules require the full review in the web panel.
+function pendingCard(files, resolved = {}) {
+  const size = Math.max(120, Math.min(800, Math.floor(2300 / Math.max(1, files.length))));
   const pend = new Map(listPending().map((n) => [n.file, n]));
-  const kept = new Set(listMemory().map((n) => n.file));
   const memo = kvGet('memory_card_text', {});
-  const lines = ['🧠 <b>Запомнить?</b> <i>Без ответа сохраню через 3 дня с пометкой «не проверено».</i>'];
+  const lines = ['🧠 <b>Запомнить?</b> <i>Правила вступают в силу только после твоего одобрения.</i>'];
   const kb = new InlineKeyboard();
   for (const f of files) {
     const n = pend.get(f);
     if (n) {
       memo[f] = n.title;
-      lines.push('', `<b>${esc(n.title)}</b>\n<blockquote expandable>${esc(cut(n.body, size))}</blockquote>`);
-      kb.text(`✅ ${cut(n.title, 26)}`, `mem:y:${tok({ f, files })}`).success().text('❌', `mem:n:${tok({ f, files })}`).row();
-    } else lines.push('', `${kept.has(f) ? '✅' : '❌'} <s>${esc(memo[f] || f)}</s>`);
+      const replaces = n.replaces.length ? `\nЗаменяет: ${n.replaces.join(', ')}` : '';
+      const info = n.body + replaces;
+      const restricted = (n.rule || n.replaces.length > 0) && (info.length > size || n.title.length > 80);
+      lines.push('', `<b>${n.rule ? 'Правило: ' : ''}${esc(cut(n.title, 80))}</b>\n<blockquote expandable>${esc(cut(info, size))}</blockquote>`);
+      if (restricted) lines.push('<i>Полный текст и подтверждение: пульт → «Память».</i>');
+      if (!restricted) kb.text(`✅ ${cut(n.title, 26)}`, `mem:y:${tok({ f, files, resolved })}`).success();
+      kb.text('❌', `mem:n:${tok({ f, files, resolved })}`).row();
+    } else lines.push('', `${resolved[f] === 'y' ? '✅ ' : resolved[f] === 'n' ? '❌ ' : ''}<s>${esc(memo[f] || f)}</s>`);
   }
   kvSet('memory_card_text', memo);
   return { text: lines.join('\n'), kb, open: files.some((f) => pend.has(f)) };
@@ -283,7 +287,7 @@ const digestKind = (taskName) => {
 // All notes not yet shown, as one card (bodies get shorter the more notes there are).
 async function sendPendingCard() {
   const seen = announced();
-  const fresh = listPending().map((n) => n.file).filter((f) => !seen[f]).slice(0, 12);
+  const fresh = listPending().map((n) => n.file).filter((f) => !seen[f]).slice(0, 3);
   if (!fresh.length || !ownerId()) return;
   const { text, kb } = pendingCard(fresh);
   await sendOwner(text, { reply_markup: kb, disable_notification: true });
@@ -414,7 +418,9 @@ onSendDone(async (row) => {
   if (!bot || !row.chat_id || !row.message_id) return;
   const what = undoLabels.get(row.id) || row.target;
   undoLabels.delete(row.id);
-  const text = row.status === 'sent' ? `📤 Отправлено: ${esc(what)}` : `⚠️ Не ушло (${esc(what)}): ${esc(String(row.error || '').slice(0, 200))}`;
+  const text = row.status === 'sent' ? `📤 Отправлено: ${esc(what)}`
+    : row.status === 'uncertain' ? `⚠️ Доставка не подтверждена (${esc(what)}). Проверь отправленные в исходном сервисе. Повтор заблокирован.`
+      : `⚠️ Не ушло (${esc(what)}): ${esc(String(row.error || 'отправка не подтвердилась').slice(0, 200))}`;
   await bot.api.editMessageText(Number(row.chat_id), Number(row.message_id), text, HTML).catch(() => {});
 });
 
@@ -782,8 +788,8 @@ export function startBot() {
       } else if (kind === 'r') {
         const it = getItem(Number(a));
         const text = String(it?.draft || '').trim();
-        if (config.sendUndoSec > 0 && it && text && !['sending', 'replied'].includes(it.status)) {
-          const q = queueSend({ kind: 'inbox_reply', channel: it.source, target: it.chat_id, text, payload: { id: it.id, text } });
+        if (config.sendUndoSec > 0 && it && text) {
+          const q = queueInboxReply(it.id, { text });
           toast = await undoMessage(ctx, q, `ответ ${it.name}`);
         } else {
           const item = await replyItem(Number(a));
@@ -803,9 +809,9 @@ export function startBot() {
         }
       } else if (kind === 'ox') {
         const row = getSend(a);
-        toast = cancelSend(a) ? 'Отменено, не отправил' : row?.status === 'sent' ? 'Уже отправлено' : 'Уже не отменить';
+        toast = cancelSend(a) ? 'Отменено, не отправил' : row?.status === 'sent' ? 'Уже отправлено' : row?.status === 'uncertain' ? 'Доставка не подтверждена' : 'Уже не отменить';
         const what = undoLabels.get(Number(a)) || row?.target || '';
-        await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(() => {});
+        await ctx.editMessageText(toast === 'Отменено, не отправил' ? `↩️ Отменено, не отправил: ${esc(what)}` : `${row?.status === 'sent' ? '📤 Уже отправлено' : row?.status === 'uncertain' ? '⚠️ Доставка не подтверждена' : '⚠️ Уже не отменить'}: ${esc(what)}`, HTML).catch(() => {});
       } else if (kind === 'x') {
         stopRun(Number(a));
         toast = 'Остановлено';
@@ -840,13 +846,19 @@ export function startBot() {
         toast = `Ответ: ${v.text}`.slice(0, 190);
       } else if (kind === 'mem' && (a === 'y' || a === 'n')) {
         const v = untok(b) || {};
-        try { (a === 'y' ? approvePending : rejectPending)(v.f); toast = a === 'y' ? 'Запомнил' : 'Не запоминаю'; } catch { toast = 'Уже решено'; }
-        const { text, kb } = pendingCard(v.files || [v.f]);
-        await ctx.editMessageText(text, { ...HTML, reply_markup: kb }).catch(() => {});
+        const resolved = { ...v.resolved };
+        try {
+          (a === 'y' ? approvePending : rejectPending)(v.f);
+          resolved[v.f] = a;
+          toast = a === 'y' ? 'Запомнил' : 'Не запоминаю';
+        } catch (e) { toast = cut(e.message, 120); }
+        if (v.files) {
+          const { text, kb } = pendingCard(v.files, resolved);
+          await ctx.editMessageText(text, { ...HTML, reply_markup: kb }).catch(() => {});
+        } else await edit(ctx, memoryScreen());
       } else if (kind === 'mem') {
-        const items = listPending();
-        for (const n of items) (a === 'ok' ? approvePending : rejectPending)(n.name);
-        toast = a === 'ok' ? `Запомнил: ${items.length}` : `Отклонил: ${items.length}`;
+        // Legacy bulk buttons do not approve proposals that were not reviewed individually.
+        toast = 'Эта кнопка устарела. Проверь заметки по одной.';
         await edit(ctx, memoryScreen());
       } else if (kind === 'mdl') {
         const cur = modelState();
@@ -871,7 +883,7 @@ export function startBot() {
   });
 
   onInboxUpdate(async (item, reason) => {
-    if (!ownerId()) return;
+    if (!ownerId() || !item) return;
     if (reason === 'noted') {
       const d = item.decision ? JSON.parse(item.decision) : {};
       if (d.finance) return;

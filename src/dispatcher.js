@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { all, get, run, now, addLog, kvGet, kvSet } from './db.js';
+import { all, get, run, now, addLog, kvGet, kvSet, db } from './db.js';
 import { readMemory } from './memory.js';
 import { evaluate, rulesText, hitRule, ACTIONS } from './inbox-rules.js';
 import { bus } from './bus.js';
@@ -7,7 +7,7 @@ import { structured, startRun, isPaused, onRunFinished } from './agent.js';
 import { fetchBurst, tgSend, tgCall } from './telegram-mcp.js';
 import { mailReply } from './mail.js';
 import { parseMailExpense, addExpense } from './finance.js';
-import { sendOnce, registerSender } from './outbox.js';
+import { sendOnce, queueSend, registerSender, SendUncertain, SendNotAttempted, sendFailedBeforeDelivery, sendKey } from './outbox.js';
 
 const notifiers = new Set();
 export const onInboxUpdate = (fn) => notifiers.add(fn);
@@ -80,7 +80,11 @@ async function chatContext(chatId, firstId) {
 // How the owner writes: the style note from memory, read fresh each time.
 function ownerStyle() {
   let note = '';
-  try { note = readMemory('style').body.split('\n').filter((l) => l.trim() && !/^(Почему|Как применять):/.test(l)).join(' ').slice(0, 900); } catch { /* no note yet */ }
+  try {
+    const n = readMemory('style');
+    if (n.unverified || n.replaced_by) return '';
+    note = n.body.split('\n').filter((l) => l.trim() && !/^(Почему|Как применять):/.test(l)).join(' ').slice(0, 900);
+  } catch { /* no note yet */ }
   return note;
 }
 
@@ -185,6 +189,7 @@ function applyRule(id, rule, summary) {
 
 export async function classify(id) {
   const item = getItem(id);
+  if (!item || ['sending', 'send_uncertain', 'replied'].includes(item.status) || inboxSends(id).length) return;
   // Owner's rules first: a clear quiet/skip rule needs no model call.
   const ev = evaluate(item);
   if (ev?.outcome === 'apply' && ['quiet', 'skip'].includes(ev.rule.action)) { applyRule(id, ev.rule); return; }
@@ -212,11 +217,13 @@ export async function classify(id) {
   try {
     decision = await structured({ prompt, schema: DECISION_SCHEMA, system: DISPATCH_SYSTEM });
   } catch (e) {
+    if (['sending', 'send_uncertain', 'replied'].includes(getItem(id)?.status) || inboxSends(id).length) return;
     update(id, { status: 'error', decision: JSON.stringify({ error: e.message }) });
     addLog('error', `Диспетчер: ${e.message}`);
     await notify(getItem(id), 'error');
     return;
   }
+  if (['sending', 'send_uncertain', 'replied'].includes(getItem(id)?.status) || inboxSends(id).length) return;
   // A vague exception the dispatcher did not confirm: the rule's quiet/skip applies.
   if (ev?.outcome === 'fuzzy' && !decision.rule_exception && ['quiet', 'skip'].includes(ev.rule.action)) {
     applyRule(id, ev.rule, `${decision.summary} (правило №${ev.rule.id})`);
@@ -259,7 +266,10 @@ export async function classify(id) {
     return notify(item2, 'auto_forwarded');
   }
   if (decision.action === 'reply' && sure && decision.reply_draft && (mode === 'auto' || (config.autoReply && known))) {
-    await replyItem(id, {});
+    try { await replyItem(id, {}); } catch (e) {
+      addLog('error', `Автоответ №${id}: ${e.message}`);
+      return notify(getItem(id), e instanceof SendUncertain ? 'send_uncertain' : 'routed');
+    }
     return notify(getItem(id), 'auto_replied');
   }
   // Several messages in a row from one chat, or a "batch" rule: one card later, unless urgent.
@@ -315,6 +325,15 @@ export async function flushBatches(force = false) {
         tools: [], maxTurns: 2,
       });
     } catch (e) { addLog('error', `Пакет входящих: ${e.message.slice(0, 120)}`); }
+    // While generating the digest, a reply may have started. Do not overwrite its status or fold it
+    // into the new actionable card. Leave remaining cards visible individually instead.
+    if (items.some((i) => !['routed', 'new', 'error'].includes(getItem(i.id)?.status) || inboxSends(i.id).length)) {
+      for (const i of items) {
+        const current = getItem(i.id);
+        if (current && ['routed', 'new', 'error'].includes(current.status) && !inboxSends(i.id).length) await notify(current, 'routed');
+      }
+      continue;
+    }
     for (const i of items.slice(0, -1)) update(i.id, { status: 'noted', decision: JSON.stringify({ ...(i.decision ? JSON.parse(i.decision) : {}), batched_into: anchor.id }) });
     const d = anchor.decision ? JSON.parse(anchor.decision) : {};
     const merged = update(anchor.id, {
@@ -332,6 +351,8 @@ export async function forwardItem(id, { projectId, text, task } = {}) {
   const item = getItem(id);
   if (!item) throw new Error('Нет такого сообщения');
   if (item.status === 'forwarded') throw new Error('Уже отправлено в сессию, она работает');
+  if (item.status === 'send_uncertain') throw new SendUncertain();
+  if (item.status === 'sending' || inboxSends(id).length) throw new SendNotAttempted('Ответ уже в очереди или отправляется');
   const decision = item.decision ? JSON.parse(item.decision) : {};
   const pid = Number(projectId || decision.project_id || item.project_id);
   if (!pid) throw new Error('Не выбран проект');
@@ -358,44 +379,132 @@ export async function forwardItem(id, { projectId, text, task } = {}) {
   return runId;
 }
 
-// once: the same text to the same chat goes once a day (src/outbox.js); a queued send (undo window)
-// already holds that guard, so its executor passes once: false.
-export async function replyItem(id, { text, once = true } = {}) {
+// Payload metadata binds approval and recovery to the exact inbox card, independently of edits to a draft.
+const inboxSends = (id) => all(`SELECT id, status FROM outbox WHERE kind = 'inbox_reply'
+  AND status IN ('pending','sending','uncertain')
+  AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.id') = ? ELSE 0 END
+  ORDER BY id DESC`, Number(id));
+
+function replyDetails(id, text, ownSendId = null) {
   const item = getItem(id);
-  if (!item) throw new Error('Нет такого сообщения');
-  const body = (text ?? item.draft ?? '').trim();
-  if (!body) throw new Error('Пустой ответ');
-  // Banks, no-reply and notification senders never get a reply.
-  if (item.source === 'mail' && /no-?reply|notif|alert|bank|care@|mailer|billing|receipt/i.test(item.username || '')) {
-    throw new Error('Это сервисная рассылка, отвечать на неё нельзя');
+  if (!item) throw new SendNotAttempted('Нет такого сообщения');
+  if (item.status === 'send_uncertain') throw new SendUncertain();
+  if (item.status === 'replied') throw new SendNotAttempted('На это сообщение уже ответили');
+  const row = inboxSends(id).find((r) => r.id !== ownSendId);
+  if (row?.status === 'uncertain') {
+    update(id, { status: 'send_uncertain' });
+    throw new SendUncertain();
   }
-  // Claim the item before the network call: a double tap must not send twice.
-  const claimed = run("UPDATE inbox SET status = 'sending' WHERE id = ? AND status NOT IN ('sending', 'replied')", id).changes;
-  if (!claimed && text === undefined) throw new Error('Ответ уже отправлен');
-  if (!claimed) run("UPDATE inbox SET status = 'sending' WHERE id = ?", id);
+  if (row || item.status === 'sending') throw new SendNotAttempted('Ответ уже в очереди или отправляется');
+  if (item.source === 'mail' && /no-?reply|notif|alert|bank|care@|mailer|billing|receipt/i.test(item.username || '')) {
+    throw new SendNotAttempted('Это сервисная рассылка, отвечать на неё нельзя');
+  }
+  if (!['mail', 'telegram', 'group'].includes(item.source) && !chatSenders[item.source]) {
+    throw new SendNotAttempted(
+      item.source === 'zalo' ? 'Zalo не подключён. Проверь подключение или ответь в Zalo'
+        : item.source === 'instagram' ? 'В Instagram отвечай в самом директе: пульт его только читает'
+          : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
+  }
+  const body = (text ?? item.draft ?? '').trim();
+  if (!body) throw new SendNotAttempted('Пустой ответ');
+  return { item, body };
+}
+
+export function queueInboxReply(id, { text } = {}) {
+  const { item, body } = replyDetails(id, text);
+  return queueSend({ kind: 'inbox_reply', channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } });
+}
+
+export async function replyItem(id, { text, outboxId = null } = {}) {
+  const { item, body } = replyDetails(id, text, outboxId);
+  // Claim before the network await: editing the reply or changing clients cannot resend this card.
+  const claimed = run("UPDATE inbox SET status = 'sending', draft = ?, updated_at = ? WHERE id = ? AND status NOT IN ('sending','replied','send_uncertain')",
+    body, now(), id).changes;
+  if (!claimed) throw new SendNotAttempted('Ответ уже отправляется или требует проверки');
+  bus.change('inbox', id);
   const deliver = async () => {
-    if (item.source === 'mail') await mailReply(JSON.parse(item.meta || '{}'), body);
-    // In a group the answer goes as a reply to the last message of the card, not into the void.
-    else if (item.source === 'group' && item.last_message_id) await tgCall('reply_to_message', { chat_id: Number(item.chat_id), message_id: Number(item.last_message_id), text: body });
-    else if (chatSenders[item.source]) await chatSenders[item.source](item, body);
-    else if (!['telegram', 'group'].includes(item.source)) throw new Error(item.source === 'zalo' ? 'В Zalo ответить можно только в самом приложении: мейнфрейм его только читает' : item.source === 'instagram' ? 'В Instagram отвечай в самом директе: пульт его только читает' : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
-    else await tgSend(item.chat_id, body);
+    if (item.source === 'mail') {
+      let meta;
+      try { meta = JSON.parse(item.meta || '{}'); } catch { throw new SendNotAttempted('Не удалось прочитать адрес ответа'); }
+      await mailReply(meta, body);
+    } else if (item.source === 'group' && item.last_message_id) {
+      await tgCall('reply_to_message', { chat_id: Number(item.chat_id), message_id: Number(item.last_message_id), text: body });
+    } else if (chatSenders[item.source]) {
+      await chatSenders[item.source](item, body);
+    } else {
+      await tgSend(item.chat_id, body);
+    }
     return { ok: true };
   };
   try {
-    if (once) await sendOnce({ kind: 'inbox_reply', channel: item.source, target: item.chat_id, text: body }, deliver);
-    else await deliver();
+    if (outboxId === null) {
+      await sendOnce({ kind: 'inbox_reply', channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } }, deliver);
+    } else {
+      await deliver();
+    }
   } catch (e) {
-    run('UPDATE inbox SET status = ? WHERE id = ?', item.status === 'sending' ? 'routed' : item.status, id);
-    throw e;
+    if (sendFailedBeforeDelivery(e)) {
+      update(id, { status: item.status, draft: item.draft });
+      throw e;
+    }
+    update(id, { status: 'send_uncertain' });
+    throw new SendUncertain();
   }
   addLog(item.source === 'mail' ? 'mail' : 'telegram', `Ответ ${item.name}: ${body.slice(0, 150)}`);
   return update(id, { status: 'replied', draft: body });
 }
 
-registerSender('inbox_reply', ({ id, text }) => replyItem(Number(id), { text, once: false }).then((x) => ({ ok: true, name: x?.name })));
+registerSender('inbox_reply', ({ id, text }, row) => replyItem(Number(id), { text, outboxId: row.id }).then((x) => ({ ok: true, name: x?.name })));
 
-export const ignoreItem = (id) => update(Number(id), { status: 'ignored' });
+export function recoverUncertainReplies() {
+  // A direct send can record provider success before the inbox update. Keep that positive evidence.
+  const sent = all(`UPDATE inbox SET status = 'replied', updated_at = ?
+    WHERE status = 'sending' AND id IN (
+      SELECT CASE WHEN json_valid(payload) THEN json_extract(payload, '$.id') ELSE NULL END
+      FROM outbox WHERE kind = 'inbox_reply' AND status = 'sent'
+    ) RETURNING id`, now());
+  for (const { id } of sent) bus.change('inbox', id);
+  const items = all(`UPDATE inbox SET status = 'send_uncertain', updated_at = ?
+    WHERE status = 'sending' OR (status NOT IN ('replied','send_uncertain') AND id IN (
+      SELECT CASE WHEN json_valid(payload) THEN json_extract(payload, '$.id') ELSE NULL END
+      FROM outbox WHERE kind = 'inbox_reply' AND status = 'uncertain'
+    )) RETURNING id`, now());
+  for (const { id } of items) bus.change('inbox', id);
+  return items.length;
+}
+
+export function resolveUncertainReply(id, delivered) {
+  if (typeof delivered !== 'boolean') throw new Error('Укажи, была ли отправка');
+  const item = getItem(id);
+  if (!item || item.status !== 'send_uncertain') throw new Error('В этом сообщении нет подтверждения доставки');
+  // Clear the outbox hold and the inbox card atomically, including old in-flight rows without payload metadata.
+  const oldKey = sendKey(item.source, item.chat_id, item.draft || '');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    run(`UPDATE outbox SET status = ?, error = ?, done_at = ? WHERE kind = 'inbox_reply' AND status = 'uncertain' AND
+      CASE WHEN json_valid(payload) AND json_extract(payload, '$.id') IS NOT NULL
+      THEN json_extract(payload, '$.id') = ? ELSE key = ? END`,
+    delivered ? 'sent' : 'failed', delivered ? null : 'Проверено владельцем: сообщение не отправлено', now(), item.id, oldKey);
+    run("UPDATE inbox SET status = ?, updated_at = ? WHERE id = ? AND status = 'send_uncertain'", delivered ? 'replied' : 'routed', now(), item.id);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+  addLog('system', `Ответ №${item.id}: владелец подтвердил, что ${delivered ? 'отправлен' : 'не отправлен'}`);
+  bus.change('inbox', item.id);
+  bus.change('outbox');
+  return getItem(item.id);
+}
+
+export function ignoreItem(id) {
+  const item = getItem(id);
+  if (!item) throw new Error('Нет такого сообщения');
+  if (item.status === 'send_uncertain') throw new SendUncertain();
+  if (item.status === 'sending') throw new SendNotAttempted('Ответ уже отправляется');
+  if (inboxSends(id).length) throw new SendNotAttempted('Сначала отмени ответ в очереди');
+  return update(Number(id), { status: 'ignored' });
+}
 
 // After a forwarded task finishes, prepare a short follow-up for the sender.
 onRunFinished(async (r) => {
@@ -403,7 +512,7 @@ onRunFinished(async (r) => {
   // Waiting for the subscription limit to reset: the continuation reports back, not this run.
   if (r.status === 'deferred') return;
   const item = getItem(r.inbox_id);
-  if (!item) return;
+  if (!item || item.status !== 'forwarded' || item.run_id !== r.id) return;
   if (r.status !== 'done') {
     update(item.id, { status: 'error' });
     return notify(getItem(item.id), 'run_failed');
@@ -421,6 +530,8 @@ onRunFinished(async (r) => {
   } catch (e) {
     addLog('error', `Черновик ответа: ${e.message}`);
   }
+  const current = getItem(item.id);
+  if (!current || current.status !== 'forwarded' || current.run_id !== r.id) return;
   update(item.id, { status: 'done', draft });
   return notify(getItem(item.id), 'run_done');
 });
@@ -457,6 +568,7 @@ export async function chatHistory(id, limit = 12) {
 export async function suggestReply(id, hint = '') {
   const item = getItem(id);
   if (!item) throw new Error('Нет такого сообщения');
+  if (item.status === 'send_uncertain') throw new SendUncertain();
   let history = [];
   try { history = await chatHistory(id, 10); } catch { /* reply from the message alone */ }
   const dialog = history.length
@@ -488,7 +600,7 @@ export async function suggestReply(id, hint = '') {
   });
   // Guard against the model leaking its notes into the message anyway.
   const draft = (out.reply || '').trim().replace(/^(черновик[^\n]*:|ответ[^\n]*:)\s*/i, '').replace(/^[«"](.*)[»"]$/s, '$1').trim();
-  update(Number(id), { draft });
+  if (!['sending', 'send_uncertain', 'replied'].includes(getItem(id)?.status)) update(Number(id), { draft });
   return { draft, warning: out.warning || null };
 }
 

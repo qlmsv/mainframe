@@ -1,11 +1,11 @@
 import { config } from './config.js';
-import { addLog, all, get, run, recoverInterrupted, kvGet } from './db.js';
+import { addLog, all, get, recoverInterrupted, kvGet } from './db.js';
 import { startWeb, route } from './web.js';
 import { loadModules, registerRoutes, startModules } from './modules.js';
 import { startBot, stopBot, updateMenuButton } from './bot.js';
 import { startTelegramMcp, stopTelegramMcp } from './telegram-mcp.js';
 import { watchFeed } from './feed.js';
-import { handleFeedEvent, handleMail, handleGroupBatch, classify } from './dispatcher.js';
+import { handleFeedEvent, handleMail, handleGroupBatch, classify, recoverUncertainReplies } from './dispatcher.js';
 import { watchGroups, stopGroups } from './groups.js';
 import { watchMail, stopMail } from './mail.js';
 import { startRecall } from './recall.js';
@@ -14,7 +14,7 @@ import { startMemoryExtract } from './memory-extract.js';
 import { addExpense, listExpenses, financeSummary, rescanInbox, setBalance } from './finance.js';
 import { reloadTasks, createTask, resetInterruptedTasks } from './scheduler.js';
 import { setMainframeHandlers } from './mcp.js';
-import { activeRuns, onRunFinished, startRun, startDeferred, structured, isMacProject } from './agent.js';
+import { activeRuns, onRunFinished, startRun, startDeferred, structured, isMacProject, restoreQueuedRuns } from './agent.js';
 import { startBreakerProbe, onClaudeRecovered } from './limits.js';
 import { logFromRun } from './worklog.js';
 import { resumeOutbox } from './outbox.js';
@@ -59,8 +59,6 @@ registerRoutes(route);
 try { ensureMemorySleepTask(); } catch (e) { addLog('error', `Ночная уборка памяти: ${e.message}`); }
 reloadTasks();
 startBot();
-// Sends waiting in their undo window before the restart go on (src/outbox.js).
-resumeOutbox();
 // Runs waiting for the subscription limit to reset or for Claude to answer again (src/limits.js).
 startDeferred();
 startBreakerProbe();
@@ -80,19 +78,6 @@ startTunnel(() => updateMenuButton());
 import('./modes.js').then(({ watchBridge }) => watchBridge());
 import('./macwatch.js').then(({ watchMacTunnel }) => { if (process.env.MAC_RUNNER) watchMacTunnel(); });
 
-// Tasks cut off by the last stop continue by themselves, once (25.11.2026: the owner wants long
-// work finished without «продолжай»). A chat message older than 2 hours is not repeated: he moved on.
-const RESUME = '(Мейнфрейм перезапустился посреди этой задачи. Продолжи с того места, где остановился, сделанное не повторяй. Проверь git status и файлы, прежде чем менять.)';
-for (const r of interrupted) {
-  if (!['ui', 'cron', 'bot', 'system'].includes(r.origin) || String(r.prompt).startsWith(RESUME)) continue;
-  if (r.origin === 'bot' && Date.now() - (r.started_at || 0) > 2 * 3600000) continue;
-  try {
-    const prompt = r.status === 'queued' ? r.prompt : `${RESUME}\n\n${r.prompt}`;
-    startRun({ projectId: r.project_id, prompt, origin: r.origin, inboxId: r.inbox_id });
-    addLog('system', `Задача №${r.id} продолжена после перезапуска`);
-  } catch (e) { addLog('error', `Продолжить задачу №${r.id}: ${e.message}`); }
-}
-
 if (config.tg.enabled) {
   startTelegramMcp();
   watchFeed(async (event) => {
@@ -108,6 +93,12 @@ if (config.tg.enabled) {
 watchMail(async (m) => { await handleMail(m); });
 import('./alerts.js').then(({ startAlerts }) => import('./bot.js').then(({ sendOwner }) => startAlerts((t) => sendOwner(t, { disable_notification: false }))));
 startModules();
+// Mark uncertain work before rearming approved sends or restoring never-started work.
+resumeOutbox();
+const uncertainReplies = recoverUncertainReplies();
+if (uncertainReplies) addLog('error', `Ответы: у ${uncertainReplies} доставка не подтверждена после перезапуска`);
+if (interrupted) addLog('system', `После перезапуска ${interrupted} начатых задач оставлены остановленными: действия могли уже выполниться`);
+restoreQueuedRuns();
 
 try { const n = rescanInbox(); if (n) addLog('system', `Финансы: добавлено ${n} операций из почты`); } catch (e) { addLog('error', `Финансы: ${e.message}`); }
 addLog('system', 'Мейнфрейм запущен');
@@ -116,8 +107,6 @@ addLog('system', 'Мейнфрейм запущен');
 for (const { id } of all("SELECT id FROM inbox WHERE status = 'new' AND created_at > ?", Date.now() - 86400000)) {
   classify(id).catch((e) => addLog('error', `Повторный разбор ${id}: ${e.message}`));
 }
-// A reply cut off mid-send goes back to the owner's decision.
-run("UPDATE inbox SET status = 'routed' WHERE status = 'sending'");
 
 const shutdown = async (signal) => {
   addLog('system', `Остановлен сигналом ${signal}`);

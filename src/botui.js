@@ -111,12 +111,12 @@ const backRow = (kb, to = 'home') => newRow(kb).text('← Пульт', `n:${to}`
 
 // ---------- screens: each returns { text, kb } ----------
 export const currentProject = () => get('SELECT * FROM projects WHERE id = ?', kvGet('bot_project', 0)) || defaultProject();
-const openItems = () => all("SELECT * FROM inbox WHERE status IN ('new','routed','error','done') ORDER BY id DESC LIMIT 8");
+const openItems = () => all("SELECT * FROM inbox WHERE status IN ('new','routed','error','done','send_uncertain') ORDER BY id DESC LIMIT 8");
 
 export function homeScreen() {
   const p = currentProject();
   const running = activeRuns().length;
-  const waiting = get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','done')").c;
+  const waiting = get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','done','send_uncertain')").c;
   const auth = kvGet('auth_error', null);
   const dot = (ok) => (ok ? '🟢' : '🔴');
   const lines = [
@@ -162,9 +162,9 @@ export function inboxScreen() {
   return { text: lines.join('\n'), kb: backRow(kb) };
 }
 
-const STATUS = { new: 'новое', routed: 'ждёт решения', forwarded: 'в работе', done: 'готово, ответить?', replied: 'отвечено', ignored: 'пропущено', noted: 'учтено', error: 'ошибка', sending: 'отправляю' };
+const STATUS = { new: 'новое', routed: 'ждёт решения', forwarded: 'в работе', done: 'готово, ответить?', replied: 'отвечено', ignored: 'пропущено', noted: 'учтено', error: 'ошибка', sending: 'отправляю', send_uncertain: 'доставка не подтверждена' };
 const URGENT = { 'срочно': '🔴 <b>Срочно</b> · ', 'сегодня': '🟡 ', 'подождёт': '' };
-const HEAD = { batch: '📦 Пакет', routed: '📥 Новое', auto_forwarded: '⚙️ Сам отправил в сессию', auto_replied: '✅ Сам ответил', run_done: '✅ Сессия закончила', run_failed: '⚠️ Сессия не справилась', error: '⚠️ Не разобрал', view: '📥' };
+const HEAD = { batch: '📦 Пакет', routed: '📥 Новое', auto_forwarded: '⚙️ Сам отправил в сессию', auto_replied: '✅ Сам ответил', run_done: '✅ Сессия закончила', run_failed: '⚠️ Сессия не справилась', error: '⚠️ Не разобрал', send_uncertain: '⚠️ Доставка не подтверждена', view: '📥' };
 
 export function inboxCard(item, reason = 'view') {
   const d = item.decision ? JSON.parse(item.decision) : {};
@@ -192,6 +192,7 @@ export function inboxCard(item, reason = 'view') {
   if (d.error) lines.push(`⚠️ <code>${esc(String(d.error).slice(0, 300))}</code>`);
   if (item.draft) lines.push('', `✍️ <b>Черновик ответа</b>${item.source === 'mail' ? ' (уйдёт письмом)' : ''}`, quote(item.draft, 1500, false));
   if (reason === 'view') lines.push('', `<i>Статус: ${STATUS[item.status] || item.status}</i>`);
+  if (item.status === 'send_uncertain') lines.push('⚠️ Проверь отправленные в исходном приложении. Статус можно сверить в веб-пульте; автоматического повтора нет.');
   const open = ['new', 'routed', 'error', 'done'].includes(item.status);
   if (open) lines.push(`<i>↩️ Свайпни, чтобы ответить ${item.source === 'mail' ? 'письмом' : 'в Telegram'}.</i>`);
 

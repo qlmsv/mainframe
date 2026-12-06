@@ -52,8 +52,10 @@ export function fireTask(id, manual = false) {
 
 // Runs cut off by a restart never report back: their tasks would show "running" forever.
 export function resetInterruptedTasks() {
-  run("UPDATE tasks SET last_status = 'stopped' WHERE last_status = 'running'");
-  run("DELETE FROM kv WHERE key LIKE 'task_run_%'");
+  const live = `SELECT kv.value FROM kv JOIN runs ON kv.key = 'task_run_' || runs.id WHERE runs.status = 'queued'`;
+  run(`UPDATE tasks SET last_status = 'stopped' WHERE last_status = 'running' AND CAST(id AS TEXT) NOT IN (${live})`);
+  run(`DELETE FROM kv WHERE key LIKE 'task_run_%' AND NOT EXISTS
+    (SELECT 1 FROM runs WHERE kv.key = 'task_run_' || runs.id AND runs.status = 'queued')`);
 }
 
 // A task on a fixed date («0 10 27 11 *») has done its job once it ran: without this it fires again in a year

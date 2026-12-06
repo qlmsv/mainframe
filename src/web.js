@@ -1,3 +1,5 @@
+import { resolveUncertainSend } from './outbox.js';
+import { createSession, readSession, listSessions, revokeSession } from './web-sessions.js';
 import { staticPublic, resolveStatic } from './webstatic.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +9,7 @@ import { ROOT, config } from './config.js';
 import { all, get, run, now, kvGet, addLog, kvSet } from './db.js';
 import { bus } from './bus.js';
 import { startRun, stopRun, stopAll, resumeAll, isPaused, activeRuns, claudeSessions, pastMessages, requestNewSession } from './agent.js';
-import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem } from './dispatcher.js';
+import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply } from './dispatcher.js';
 import { createTask, updateTask, deleteTask, fireTask, nextRuns, validateCron } from './scheduler.js';
 import { mcpSummary } from './mcp.js';
 import { healthState } from './limits.js';
@@ -41,7 +43,8 @@ const PERSONAL_PUBLIC = path.join(ROOT, 'personal', 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 // ---------- auth ----------
-const safeEq = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const safeEq = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const browserSession = (req) => readSession(cookies(req).mf_token, config.dashboardToken);
 
 function cookies(req) {
   return Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter(([k]) => k));
@@ -89,7 +92,8 @@ function authorized(req) {
   if (!sameOrigin(req)) return null;
   const host = (req.headers.host || '').split(':')[0];
   if (isLocal(req) && ['127.0.0.1', 'localhost'].includes(host)) return 'local';
-  const token = req.headers['x-mf-token'] || cookies(req).mf_token;
+  if (browserSession(req)) return 'session';
+  const token = req.headers['x-mf-token'];
   if (token && safeEq(String(token), config.dashboardToken)) return 'token';
   const user = telegramUser(req.headers['x-tg-init-data']);
   if (user && ownerId() && String(user.id) === String(ownerId())) return 'telegram';
@@ -133,7 +137,7 @@ function state(req) {
     bridges: bridgeStates(),
     running: activeRuns(),
     counts: {
-      inbox: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error')").c,
+      inbox: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','send_uncertain')").c,
       projects: get('SELECT COUNT(*) c FROM projects').c,
       tasks: get('SELECT COUNT(*) c FROM tasks WHERE enabled = 1').c,
     },
@@ -146,10 +150,10 @@ function state(req) {
     workspace: config.workspaceDir,
     // Secrets are shown only on the Mac itself.
     pairingCode: local && !ownerId() ? config.pairingCode : null,
-    // Only the owner gets here (the API is authorized), so the personal link can be shown.
-    dashboardLink: config.publicUrl ? `${config.publicUrl}/?token=${config.dashboardToken}` : null,
     offerUrl: config.owner.siteUrl || null,
+    postUrl: config.owner.postUrl || null,
     owner: config.owner.name,
+    timezone: config.timezone,
     publicUrl: config.publicUrl || null,
     currency: config.currency,
     model: modelState(),
@@ -172,6 +176,13 @@ export const route = (method, pattern, handler) => {
 };
 
 route('GET', '/api/state', ({ req }) => state(req));
+route('GET', '/api/sessions', ({ req }) => ({ sessions: listSessions(browserSession(req)) }));
+route('GET', '/api/outbox/uncertain', () => all("SELECT id, channel, target, created_at FROM outbox WHERE status='uncertain' AND kind!='inbox_reply' ORDER BY created_at DESC LIMIT 40"));
+route('POST', '/api/outbox/:id/reconcile', ({ p, body }) => {
+  if (!get("SELECT id FROM outbox WHERE id=? AND kind!='inbox_reply'", Number(p.id))) return { ok:false, error:'Открой отправку во «Входящих»' };
+  return { ok:resolveUncertainSend(Number(p.id), body.delivered) };
+});
+route('DELETE', '/api/sessions/:id', ({ p }) => ({ ok: revokeSession(String(p.id)) }));
 route('GET', '/api/worklog', () => listWork({ days: 30, limit: 200 }));
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
 route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
@@ -183,7 +194,7 @@ route('GET', '/api/inbox', ({ url }) => {
   const filter = url.searchParams.get('filter') || 'open';
   // The pult feed asks for everything (quiet items too, they are most of the inbox), up to 300.
   const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit')) || 100));
-  const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded')" : '';
+  const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded','send_uncertain')" : '';
   const rows = all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
   // lite=1 (the pult feed): 300 rows were 625 KB on every page load (audit 28.11.2026). The list gets the
   // first 400 characters and the meta without the chat context; GET /api/inbox/:id gives the whole message.
@@ -203,6 +214,7 @@ route('POST', '/api/inbox/:id/restore', ({ p }) => restoreItem(Number(p.id)));
 route('GET', '/api/inbox/:id/history', async ({ p }) => chatHistory(Number(p.id)));
 route('POST', '/api/inbox/:id/suggest', async ({ p, body }) => suggestReply(Number(p.id), String(body.hint || '').slice(0, 1000)));
 route('POST', '/api/inbox/:id/reply', async ({ p, body }) => replyItem(Number(p.id), { text: body.text }));
+route('POST', '/api/inbox/:id/reconcile', ({ p, body }) => resolveUncertainReply(Number(p.id), body.delivered));
 route('POST', '/api/inbox/:id/ignore', ({ p }) => ignoreItem(Number(p.id)));
 route('POST', '/api/inbox/:id/reclassify', async ({ p }) => { await classify(Number(p.id)); return { ok: true }; });
 
@@ -339,7 +351,7 @@ route('GET', '/api/home', async () => {
   return {
     running, asked, recent,
     pendingMemory: memory.listPending().map((n) => ({ name: n.name, title: n.title })),
-    inboxOpen: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','done')").c,
+    inboxOpen: get("SELECT COUNT(*) c FROM inbox WHERE status IN ('new','routed','error','done','send_uncertain')").c,
   };
 });
 route('POST', '/api/finance', ({ body }) => {
@@ -370,10 +382,10 @@ route('POST', '/api/events', ({ body }) => {
 // Memory tab: shared notes, the approval queue, history, and search over all history.
 route('GET', '/api/memory', () => ({ notes: memory.listMemory(), pending: memory.listPending(), types: memory.MEMORY_TYPES, stats: recallStats(), dir: memory.MEMORY_DIR }));
 route('PUT', '/api/memory/:name', ({ p, body }) => memory.saveMemory({ name: decodeURIComponent(p.name), title: body.title, description: body.description, type: body.type, body: body.body }));
-route('DELETE', '/api/memory/:name', ({ p }) => memory.deleteMemory(decodeURIComponent(p.name)));
+route('DELETE', '/api/memory/:name', ({ p }) => memory.deleteMemory(p.name, { ownerAction:true }));
 route('GET', '/api/memory/:name/history', ({ p }) => memory.memoryHistory(decodeURIComponent(p.name)));
-route('POST', '/api/memory/pending/:name/approve', ({ p }) => memory.approvePending(decodeURIComponent(p.name)));
-route('DELETE', '/api/memory/pending/:name', ({ p }) => memory.rejectPending(decodeURIComponent(p.name)));
+route('POST', '/api/memory/pending/:name/approve', ({ p }) => memory.approvePending(p.name));
+route('DELETE', '/api/memory/pending/:name', ({ p }) => memory.rejectPending(p.name));
 route('GET', '/api/recall', ({ url }) => recallHybrid({ query: url.searchParams.get('q'), kind: url.searchParams.get('kind') || null, limit: 20 }));
 route('GET', '/api/recall/open', ({ url }) => recallOpen(String(url.searchParams.get('ref') || '')));
 route('GET', '/api/notes', ({ url }) => notesList(String(url.searchParams.get('q') || '').slice(0, 100)));
@@ -444,8 +456,7 @@ const CSP = [
 function staticOwner(req) {
   const host = (req.headers.host || '').split(':')[0];
   if (isLocal(req) && ['127.0.0.1', 'localhost'].includes(host)) return true;
-  const tok = cookies(req).mf_token;
-  return Boolean(tok && safeEq(String(tok), config.dashboardToken));
+  return Boolean(browserSession(req));
 }
 
 function serveStatic(res, pathname, req = null) {
@@ -469,11 +480,12 @@ function serveStatic(res, pathname, req = null) {
   fs.createReadStream(file).pipe(res);
 }
 
-function sse(req, res) {
+function sse(req, res, who) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   res.write('retry: 3000\n\n');
-  const onChange = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
-  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  const stillAuthorized = () => who !== 'session' || Boolean(browserSession(req));
+  const onChange = (e) => stillAuthorized() ? res.write(`data: ${JSON.stringify(e)}\n\n`) : res.end();
+  const ping = setInterval(() => stillAuthorized() ? res.write(': ping\n\n') : res.end(), 25000);
   bus.on('change', onChange);
   // The response's close is the one that fires when the browser or Caddy drops the stream;
   // without it dead streams piled up on the bus (101 listeners, audit 6.12.2026).
@@ -566,7 +578,10 @@ async function requestLogin(req) {
   addLog('system', `Пульт: запрос на вход (${where})`);
   return { ok: true, id };
 }
-const tokenCookie = (req) => `mf_token=${config.dashboardToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}`;
+const tokenCookie = (req) => {
+  const s = createSession(deviceOf(req), config.dashboardToken);
+  return `mf_token=${s.cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${s.maxAge}${isLocal(req) ? '' : '; Secure'}`;
+};
 
 export function startWeb() {
   const server = http.createServer(async (req, res) => {
@@ -600,7 +615,7 @@ export function startWeb() {
       }
       const t = url.searchParams.get('token');
       if (t && safeEq(t, config.dashboardToken)) {
-        return send(res, 302, '', { location: '/', 'set-cookie': `mf_token=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isLocal(req) ? '' : '; Secure'}` });
+        return send(res, 302, '', { location: '/', 'set-cookie': tokenCookie(req) });
       }
       // Dashboard files of optional modules (only the ones each module declared).
       const mf = url.pathname.match(/^\/modules\/([\w-]+)\/([\w.-]+)$/);
@@ -650,7 +665,7 @@ export function startWeb() {
       }
       const who = authorized(req);
       if (!who) return send(res, 401, { error: 'Нет доступа. Открой через бота или по ссылке с токеном.' });
-      if (url.pathname === '/api/events') return sse(req, res);
+      if (url.pathname === '/api/events') return sse(req, res, who);
       const ph = /^\/api\/runs\/(\d+)\/photo\/(\d+)$/.exec(url.pathname);
       if (ph && req.method === 'GET') {
         const file = photosOf(get('SELECT result FROM runs WHERE id = ?', Number(ph[1]))?.result)[Number(ph[2])];
