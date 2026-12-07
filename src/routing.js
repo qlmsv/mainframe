@@ -90,10 +90,12 @@ const has = (text, words) => { const t = String(text || '').toLowerCase(); retur
 // (a social media project needs Metricool even when the message does not name it).
 // origin: the owner's own chat (bot, ui) keeps Telegram; scheduled and other background work gets it by words.
 // composioOn: Composio is configured (mcp.json has «composio»).
+export const NO_MAC_RE = /^\[Конвейер /;
 export function chooseTools({ prompt, recent = '', projectId = null, origin = 'bot', composioOn = false }) {
   if (!config.toolRouting) return { mac: true, connectors: true, telegram: true, composio: true, tgRare: true, why: 'все инструменты' };
   const ctx = `${prompt}\n${recent}`;
-  const mac = has(ctx, [...MAC_WORDS, ...(composioOn ? [] : MAIL_WORDS), ...moduleRoutingWords()]);
+  // Конвейер (src/pipeline.js) работает без Мака (Kai 7.12.2026: к Маку только по запросу), какие бы слова ни были в задаче.
+  const mac = !NO_MAC_RE.test(prompt) && has(ctx, [...MAC_WORDS, ...(composioOn ? [] : MAIL_WORDS), ...moduleRoutingWords()]);
   const byProject = Boolean(projectId) && config.connectorProjects.includes(Number(projectId));
   const connectors = byProject || has(ctx, [...CONNECTOR_WORDS, ...(composioOn ? [] : CONNECTOR_GOOGLE_WORDS)]);
   const composio = composioOn && (byProject || has(ctx, COMPOSIO_WORDS));

@@ -9,6 +9,7 @@ import * as mkt from './mkt.js';
 import * as mktGpt from './mkt-gpt.js';
 import { setAdsDay } from './social.js';
 import { finishMeeting, titleOf } from './meeting.js';
+import * as pipe from './pipeline.js';
 import { coverFile } from './mkt-gpt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
 import { recallHybrid, recallOpen, formatRecall } from './recall.js';
@@ -254,6 +255,22 @@ function mainframeServer(runId = null) {
       tool('mkt_videos', 'Банк идей для видео: новые, отобранные владельцем («снять»), снятые и отказы за 14 дней.',
         {},
         async () => { const rows = mkt.videos(); return text(rows.map((r) => `#${r.id} [${r.status}] ${r.title}\nЗацепка: ${r.hook}\n${r.points}${r.format ? `\nКак снимать: ${r.format}` : ''}${r.script ? `\nСценарий:\n${r.script}` : ''}\nПризыв: ${r.cta}`).join('\n\n') || 'Банк пуст'); }),
+      // Конвейер Идеи → Контент → Реклама → Клиенты (7.12.2026): его цифры и рекламные кампании как единицы этапа «Реклама».
+      tool('pipeline_state', 'Конвейер Идеи → Контент → Реклама → Клиенты: сколько единиц на каждом этапе, что застряло, кто из агентов что делает сейчас, последние ходы.',
+        {}, async () => {
+          const s = await pipe.pipelineState();
+          const line = (x) => `${x.name} (${x.agent?.name || 'нет агента'}): ${x.busy.length ? `сейчас ${x.busy.map((b) => b.what).join('; ')}` : 'свободен'}${x.need ? `. Есть работа: ${x.need}` : ''}${x.stuck.length ? `. Застряло: ${x.stuck.join('; ')}` : ''}`;
+          return text(`Конвейер ${s.on ? 'включён' : 'на паузе'}.\n${pipe.factsText(s.counts, s.crm)}\n\n${s.stages.map(line).join('\n')}`);
+        }),
+      tool('mkt_campaign_add', 'Предложить рекламную кампанию (этап «Реклама» конвейера). Встаёт в «ждёт Кая»: деньги тратятся только после его «да» в пульте. Лучше из вышедшего поста с хорошими реакциями (post_id).',
+        { title: z.string().describe('коротко: что продвигаем и где'), network: z.string().optional().describe('где крутим: instagram, threads, telegram, youtube, google…'), post_id: z.number().int().optional(),
+          text: z.string().optional().describe('текст объявления'), audience: z.string().optional().describe('кому показываем'), budget: z.number().optional().describe('бюджет на тест'), currency: z.string().optional() },
+        async (a) => { const c = pipe.addCampaign({ ...a, author: caller() }); return text(`Кампания #${c.id} ждёт «да» Кая`); }),
+      tool('mkt_campaign_update', `Обновить рекламную кампанию: статус (${pipe.CAMP_ST.join(', ')}; «одобрена» и «отказ» ставит только Кай, «идёт» только после «одобрена»), расход, переходы, заявки, ссылка, заметка.`,
+        { id: z.number().int(), status: z.enum(pipe.CAMP_ST).optional(), spend: z.number().optional(), clicks: z.number().int().optional(), leads: z.number().int().optional(), url: z.string().optional(), note: z.string().optional() },
+        async ({ id, ...p }) => { const c = pipe.updateCampaign(id, p); return text(`Кампания #${c.id}: ${c.status}`); }),
+      tool('mkt_campaigns', 'Рекламные кампании: открытые и закрытые за 30 дней, с расходом, переходами и заявками.',
+        {}, async () => text(pipe.campaigns().map((c) => `#${c.id} [${c.status}] ${c.title}${c.network ? ` (${c.network})` : ''}${c.post_id ? `, пост #${c.post_id}` : ''}: бюджет ${c.budget ?? '–'} ${c.currency}, расход ${c.spend ?? '–'}, переходы ${c.clicks ?? '–'}, заявки ${c.leads ?? '–'}${c.note ? `. ${c.note}` : ''}`).join('\n') || 'Кампаний нет')),
       // Собрание руководителей (7.12.2026): Некит сохраняет итог, задачи сами уходят агентам, карточка Каю.
       tool('meeting_finish', 'Сохранить итог собрания (только когда ведёшь собрание №N и пришло время закрывать: общее или своего отдела). Задачи маркетинга лягут в канбан отдела, задачи остальных агентов уйдут им сообщением, итог одной карточкой уйдёт Каю в Telegram и в пульт.',
         { meeting_id: z.number().int(), summary: z.string().describe('5–8 строк: цифры против плана месяца, главное по отделам, решения'),

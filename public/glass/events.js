@@ -137,6 +137,10 @@ document.addEventListener('click', async (e) => {
   if (a) {
     const k = a.dataset.act;
     if (k === 'meet-close') return once(`[data-act="meet-close"]`, () => act(() => api(`/api/meetings/${a.dataset.id}/close`, { method:'POST' }), 'Ведущий подводит итог', ['meet']));
+    // Конвейер на Главной: пауза и запуск, этап сейчас, ответ по рекламе.
+    if (k === 'pipe-on') return once('[data-act="pipe-on"]', () => act(() => api('/api/pipeline', { method:'PUT', body:{ on: a.dataset.on === '1' } }), a.dataset.on === '1' ? 'Конвейер запущен' : 'Конвейер на паузе', ['pipeline']));
+    if (k === 'pipe-run') return once(`[data-act="pipe-run"][data-stage="${a.dataset.stage}"]`, () => act(() => api(`/api/pipeline/${a.dataset.stage}/run`, { method:'POST' }), 'Агент взялся за этап', ['pipeline']));
+    if (k === 'pipe-camp') return once(`[data-act="pipe-camp"][data-id="${a.dataset.id}"]`, () => act(() => api(`/api/mkt/campaigns/${a.dataset.id}`, { method:'PATCH', body:{ status: a.dataset.to } }), { одобрена:'Одобрено', отказ:'Отклонено', идёт:'Отмечено: запущена', стоп:'Остановлено' }[a.dataset.to] || 'Готово', ['pipeline']));
     if (k === 'meet') { openDrawer({ type:'meet', place: a.dataset.place || '', stick:true }); if (!S.data.meet) { await load(['meet']); renderDrawer(); } return; }
     if (k === 'new-deal') { if (!D.crm) await load(['crm']); return openDrawer({ type:'new' }); }
     if (k === 'focus-msg') return $('#pmsg')?.focus();

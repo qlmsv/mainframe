@@ -9,6 +9,7 @@ import { S } from '../state.js';
 import { rvSrc } from './crm.js';
 import { MKT_CALLED, MKT_WAIT } from './marketing.js';
 import { meetBtn, meetPanel } from './meeting.js';
+import { pipelinePanel } from './pipeline.js';
 
 const DAYS = 30, DAY = 864e5;
 const nf = (v) => (v == null ? '—' : Math.round(v).toLocaleString('ru'));
@@ -92,5 +93,6 @@ export function renderHome() {
   return `${ph('Главная', esc(date.charAt(0).toUpperCase() + date.slice(1)), meetBtn())}${live}
   ${socialHtml()}
   ${adsHtml()}
+  ${pipelinePanel()}
   <div class="home-2">${decisionsHtml()}${tasksHtml()}</div>`;
 }

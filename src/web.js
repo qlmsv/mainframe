@@ -29,6 +29,7 @@ import './routes/home.js';
 import './routes/settings.js';
 import './routes/personal.js';
 import './routes/tasks.js';
+import './routes/pipeline.js';
 import { baseUrl, connectState, connectStateFresh, saveMail } from './routes/settings.js';
 
 export const PUBLIC = path.join(ROOT, 'public');

@@ -370,7 +370,22 @@ function migrateIdeaBank(db) {
   addColumns(db, 'mkt_posts', { idea_id: 'INTEGER' });
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank];
+// Конвейер Идеи → Контент → Реклама → Клиенты (Kai 7.12.2026, src/pipeline.js): кампании рекламы как единицы
+// конвейера и ходы конвейера (какой этап кого разбудил и чем кончилось).
+function migratePipeline(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS mkt_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, network TEXT DEFAULT '', post_id INTEGER, text TEXT DEFAULT '', audience TEXT DEFAULT '',
+  budget REAL, currency TEXT DEFAULT '', status TEXT NOT NULL, spend REAL, clicks INTEGER, leads INTEGER, url TEXT DEFAULT '', note TEXT DEFAULT '',
+  author TEXT DEFAULT '', at INTEGER NOT NULL, updated_at INTEGER NOT NULL, approved_at INTEGER, started_at INTEGER, stopped_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_mkt_campaigns_status ON mkt_campaigns(status, updated_at);
+CREATE TABLE IF NOT EXISTS pipeline_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, stage TEXT NOT NULL, project_id INTEGER, agent TEXT DEFAULT '', run_id INTEGER, reason TEXT DEFAULT '',
+  status TEXT NOT NULL, result TEXT DEFAULT '', at INTEGER NOT NULL, done_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_pipeline_moves ON pipeline_moves(stage, at);
+CREATE INDEX IF NOT EXISTS idx_pipeline_moves_run ON pipeline_moves(run_id);`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {
