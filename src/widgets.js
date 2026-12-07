@@ -24,10 +24,10 @@ body{margin:0;font:14px/1.35 -apple-system,system-ui,sans-serif;color:var(--t)}
 .fade{animation:f .4s ease both}@keyframes f{from{opacity:0;transform:translateY(4px)}}`;
 
 
-// The assistant's face (the Некит cat of public/spark.js), for widgets: plain SVG, state by class.
+// The assistant's face (the Некит cat of public/spark.js, a bit simpler to fit 4 KB), for widgets: plain SVG, state by class.
 const SPARK_CSS = `.spk{flex:none;overflow:visible}.spk *{transform-box:fill-box;transform-origin:center}
 .spk .all,.spk .hpos{transform-box:view-box;transform-origin:0 0}.spk .hpos{transform:translate(50px,44px) scale(.84) translate(-50px,-50px)}
-.spk[data-xs] .bodyg,.spk[data-xs] .dt,.spk[data-xs] .fd{display:none}.spk[data-xs] .hpos{transform:translate(50px,54px) scale(1.12) translate(-50px,-50px)}
+.spk[data-xs] .gl,.spk[data-xs] .bodyg,.spk[data-xs] .dt,.spk[data-xs] .fd{display:none}.spk[data-xs] .hpos{transform:translate(50px,55px) scale(1.06) translate(-50px,-50px)}
 .spk .gl{animation:sg 3.4s ease-in-out infinite}@keyframes sg{50%{opacity:.55;transform:scale(1.06)}}
 .spk .torso{animation:sb 3.4s ease-in-out infinite}@keyframes sb{50%{transform:scale(1.04,.97)}}
 .spk .tail{transform-origin:10% 80%;animation:sy 3s ease-in-out infinite}@keyframes sy{50%{transform:rotate(-14deg)}}
@@ -39,38 +39,41 @@ const SPARK_CSS = `.spk{flex:none;overflow:visible}.spk *{transform-box:fill-box
 .spk.thinking .look{transform:translate(2px,-3px)}.spk.thinking .head{transform:rotate(-6deg)}.spk.thinking .pr{opacity:0}
 .spk.working .look{transform:translateY(2.5px)}.spk.working .pl{animation:sw .36s ease-in-out infinite}.spk.working .pr{animation:sw .36s ease-in-out -.18s infinite}@keyframes sw{50%{transform:translateY(-4px)}}
 .spk.done .eo{opacity:0}.spk.done .eh{opacity:1}.spk.done .all{animation:sp 1s cubic-bezier(.3,.7,.3,1) 2}@keyframes sp{35%{transform:translateY(-7px)}}.spk.done .tail{animation-duration:.5s}
-.spk.error .ear.el{transform:rotate(-42deg)}.spk.error .ear.er{transform:rotate(42deg)}.spk.error .eo{opacity:0}.spk.error .ee{opacity:1}.spk.error .blush{opacity:.85}.spk.error .tail{animation:none;transform:rotate(30deg)}
+.spk.error .ear.el{transform:rotate(-34deg)}.spk.error .ear.er{transform:rotate(34deg)}.spk.error .eo{opacity:0}.spk.error .ee{opacity:1}.spk.error .blush{opacity:.85}.spk.error .tail{animation:none;transform:rotate(30deg)}
 .spk.waiting .head{transform:rotate(8deg)}.spk.waiting .eo{animation:sl 3s ease-in-out infinite}@keyframes sl{0%,60%,100%{transform:scaleY(1)}70%,78%{transform:scaleY(.12)}}`;
-const SPARK = (size, id = 'spk') => `<svg id="${id}" class="spk"${size < 34 ? ' data-xs' : ''} width="${size}" height="${size}" viewBox="0 0 100 100"><defs><radialGradient id="${id}b"><stop offset="0" stop-color="#e2602b" stop-opacity=".5"/><stop offset=".55" stop-color="#e2602b" stop-opacity=".14"/><stop offset="1" stop-color="#e2602b" stop-opacity="0"/></radialGradient><radialGradient id="${id}a" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#ffc79c"/><stop offset=".55" stop-color="#f39256"/><stop offset="1" stop-color="#d9602a"/></radialGradient></defs>
-<circle class="gl" cx="50" cy="52" r="46" fill="url(#${id}b)"/>
+const SPARK = (size, id = 'spk') => `<svg id="${id}" class="spk"${size < 34 ? ' data-xs' : ''} width="${size}" height="${size}" viewBox="0 0 100 100"><defs><radialGradient id="${id}g"><stop offset="0" stop-color="#e2602b" stop-opacity=".34"/><stop offset=".6" stop-color="#e2602b" stop-opacity=".1"/><stop offset="1" stop-color="#e2602b" stop-opacity="0"/></radialGradient>
+<radialGradient id="${id}f" cx="40%" cy="28%" r="78%"><stop offset="0" stop-color="#ffd2a6"/><stop offset=".5" stop-color="#f7a065"/><stop offset="1" stop-color="#e2722f"/></radialGradient>
+
+
+</defs>
+<circle class="gl" cx="50" cy="52" r="46" fill="url(#${id}g)"/>
 <g class="all">
 <g class="bodyg">
-<path class="tail" d="M64 90C80 95 90 86 87 72C86 67 82 65 80 67" fill="none" stroke="url(#${id}a)" stroke-width="7" stroke-linecap="round"/>
-<ellipse class="torso" cx="50" cy="83" rx="20" ry="14" fill="url(#${id}a)"/>
-<ellipse cx="50" cy="87" rx="10" ry="8.5" fill="#fff1e6"/>
-<g class="fx fw"><rect x="27" y="92" width="46" height="7" rx="2.5" fill="#3a3d44"/><path d="M32 95.5h4M39 95.5h4M46 95.5h8M57 95.5h4M64 95.5h4" stroke="#6b6f78" stroke-width="1.6" stroke-linecap="round"/></g>
-<ellipse class="paw pl" cx="41" cy="94" rx="6" ry="4.2" fill="#ffe0c8"/>
-<ellipse class="paw pr" cx="59" cy="94" rx="6" ry="4.2" fill="#ffe0c8"/>
+<path class="tail" d="M65 90C81 95 91 85 88 71.5C87 66.5 83 64.5 80.5 67" fill="none" stroke="url(#${id}f)" stroke-width="7.5" stroke-linecap="round"/>
+<path class="torso" d="M29 86C29 74 38 69 50 69S71 74 71 86C71 94 62 97 50 97S29 94 29 86Z" fill="url(#${id}f)"/>
+<path d="M41 88C41 80 45 77 50 77S59 80 59 88C59 93 55 95 50 95S41 93 41 88Z" fill="#fff4ea"/>
+<g class="fx fw"><rect x="26" y="91.5" width="48" height="8" rx="3" fill="#2d3038"/><path d="M31 95.5h4M38 95.5h4M45 95.5h10M58 95.5h4M65 95.5h4" stroke="#7d828d" stroke-width="1.7" stroke-linecap="round"/></g>
+<ellipse class="paw pl" cx="40.5" cy="94" rx="6" ry="4.4" fill="#fff4ea"/>
+<ellipse class="paw pr" cx="59.5" cy="94" rx="6" ry="4.4" fill="#fff4ea"/>
 </g>
 <g class="hpos"><g class="head">
-<g class="ear el"><path d="M21 44Q18 22 24 12Q27 9 31 12L47 27Z" fill="url(#${id}a)"/><path d="M27 35Q26 24 28 18L39 28Z" fill="#ffb4a2"/></g>
-<g class="ear er"><path d="M79 44Q82 22 76 12Q73 9 69 12L53 27Z" fill="url(#${id}a)"/><path d="M73 35Q74 24 72 18L61 28Z" fill="#ffb4a2"/></g>
-<ellipse class="face" cx="50" cy="52" rx="32" ry="27" fill="url(#${id}a)"/>
-<path d="M50 26v7M43 27l1.6 5.6M57 27l-1.6 5.6" stroke="#c4541f" stroke-width="2.6" stroke-linecap="round"/>
-<ellipse cx="50" cy="65" rx="12.5" ry="8.5" fill="#fff1e6"/>
-<g class="blush"><ellipse cx="31" cy="62" rx="4.5" ry="2.6" fill="#ff6f6f"/><ellipse cx="69" cy="62" rx="4.5" ry="2.6" fill="#ff6f6f"/></g>
-<g class="eyes eo"><g class="look"><ellipse cx="38.5" cy="52" rx="5" ry="6.4" fill="#1b1410"/><ellipse cx="61.5" cy="52" rx="5" ry="6.4" fill="#1b1410"/><circle cx="40.3" cy="49.6" r="1.9" fill="#fff"/><circle cx="63.3" cy="49.6" r="1.9" fill="#fff"/></g></g>
-<path class="eyes eh" d="M33 54Q38.5 46 44 54M56 54Q61.5 46 67 54" fill="none" stroke="#1b1410" stroke-width="3.2" stroke-linecap="round"/>
-<path class="eyes ee" d="M33.5 53Q38.5 57 43.5 53M56.5 53Q61.5 57 66.5 53" fill="none" stroke="#1b1410" stroke-width="3" stroke-linecap="round"/>
-<path d="M46.6 60.5h6.8q.6 0 .2.6l-3 3.2q-.6.6-1.2 0l-3-3.2q-.4-.6.2-.6z" fill="#ff7d86"/>
-<path class="mouth" d="M44.5 66q2.7 3 5.5.2q2.8 2.8 5.5-.2" stroke="#1b1410" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-<path d="M28 60 13 57M28 65 13 66M72 60 87 57M72 65 87 66" stroke="#fff1e6" stroke-width="1.6" stroke-linecap="round" opacity=".85"/>
-<path class="fx fe" d="M80 30q-4 6 0 8q4-2 0-8z" fill="#8fd3ff"/>
+<g class="ear el"><path d="M20 44C16 30 18 17 23.5 11C26.5 8 30.5 8.5 33.5 11.5L48 26Z" fill="url(#${id}f)"/><path d="M26.5 34C25 26 26 19.5 28.3 16.5L39.5 27.5Z" fill="#ffaaa6"/></g>
+<g class="ear er"><path d="M80 44C84 30 82 17 76.5 11C73.5 8 69.5 8.5 66.5 11.5L52 26Z" fill="url(#${id}f)"/><path d="M73.5 34C75 26 74 19.5 71.7 16.5L60.5 27.5Z" fill="#ffaaa6"/></g>
+<path class="face" d="M50 23C70 23 83.5 35 83.5 52C83.5 60 80.5 66 76 69.5L80.5 73.5L72.5 73.5C66.5 78.5 58.5 80.5 50 80.5S33.5 78.5 27.5 73.5L19.5 73.5L24 69.5C19.5 66 16.5 60 16.5 52C16.5 35 30 23 50 23Z" fill="url(#${id}f)"/>
+<path d="M50 25.5v8.5M42.5 26.5l1.5 6M57.5 26.5l-1.5 6M18 50.5h7M82 50.5h-7" stroke="#d2632a" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+<path d="M50 60.5C46.5 57.5 38.5 58.5 38.5 65C38.5 70.5 44.5 72.5 50 70C55.5 72.5 61.5 70.5 61.5 65C61.5 58.5 53.5 57.5 50 60.5Z" fill="#fff4ea"/>
+<g class="blush"><ellipse cx="29" cy="62.5" rx="6" ry="3.6" fill="#ff7b7b"/><ellipse cx="71" cy="62.5" rx="6" ry="3.6" fill="#ff7b7b"/></g>
+<g class="eyes eo"><g class="look"><ellipse cx="36.5" cy="52" rx="6.4" ry="7.6" fill="#22140c"/><ellipse cx="63.5" cy="52" rx="6.4" ry="7.6" fill="#22140c"/><circle cx="39" cy="49" r="2.6" fill="#fff"/><circle cx="66" cy="49" r="2.6" fill="#fff"/></g></g>
+<path class="eyes eh" d="M30.5 54Q36.5 46 42.5 54M57.5 54Q63.5 46 69.5 54" fill="none" stroke="#2a170d" stroke-width="3" stroke-linecap="round"/>
+<path class="eyes ee" d="M31 53Q36.5 57.5 42 53M58 53Q63.5 57.5 69 53" fill="none" stroke="#2a170d" stroke-width="3" stroke-linecap="round"/>
+<path d="M46.8 59.6h6.4q1 0 .4.8l-2.6 2.9q-1 1-2 0l-2.6-2.9q-.6-.8.4-.8z" fill="#ff8a95"/>
+<path class="mouth" d="M45.2 65.4q2.4 3 5.3q2.4 2.5 5-.3" stroke="#5a2a16" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<path class="fx fe" d="M81 29q-4.2 6 0 8.4q4.2-2.2 0-8.4z" fill="#8fd3ff"/>
 </g></g>
-<ellipse class="fx ft" cx="62" cy="73" rx="6" ry="4.6" fill="#ffe0c8"/>
+<ellipse class="fx ft" cx="62" cy="73" rx="6" ry="4.6" fill="#fff4ea"/>
 </g>
-<g class="fx ft dt" fill="#f6a77c"><circle cx="76" cy="12" r="3.2"/><circle cx="85" cy="12" r="3.2"/><circle cx="94" cy="12" r="3.2"/></g>
-<g class="fx fd"><path class="s" d="M10 14 l2.2 5.5 5.5 2.2 -5.5 2.2 -2.2 5.5 -2.2 -5.5 -5.5 -2.2 5.5 -2.2z" fill="#ffb020"/><path class="s" d="M90 10 l1.8 4.5 4.5 1.8 -4.5 1.8 -1.8 4.5 -1.8 -4.5 -4.5 -1.8 4.5 -1.8z" fill="#1f9d55"/><path class="s" d="M92 78 l1.5 3.8 3.8 1.5 -3.8 1.5 -1.5 3.8 -1.5 -3.8 -3.8 -1.5 3.8 -1.5z" fill="#f6a77c"/></g></svg>`;
+<g class="fx ft dt" fill="#f6a77c"><circle cx="76" cy="12" r="3"/><circle cx="85" cy="12" r="3"/><circle cx="94" cy="12" r="3"/></g>
+<g class="fx fd"><path class="s" d="M10 14 l2.2 5.5 5.5 2 -5.5 2 -2.2 5.5 -2.2 -5.5 -5.5 -2.2 5.5 -2.2z" fill="#ffb020"/><path class="s" d="M90 10 l1.8 4.5 4.5 2 -4.5 2 -1.8 4.5 -1.8 -4.5 -4.5 -1.8 4.5 -1.8z" fill="#1f9d55"/><path class="s" d="M92 78 l1.5 4 4 1.5 -3.8 1.5 -1.5 4 -1.5 -3.8 -3.8 -1.5 4 -1.5z" fill="#f6a77c"/></g></svg>`;
 
 // Live data: render(d) draws; on open and every `every` seconds the widget asks the bot for kind.
 export const page = (body, render, kind, every) => `<!doctype html><html><head><style>${CSS}${SPARK_CSS}</style></head><body><div class="w" id="w">${body}</div><script>

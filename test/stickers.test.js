@@ -2,7 +2,7 @@ import './_env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const { LiveSticker, setStickerIds, enabled, setName, STATES } = await import('../src/stickers.js');
+const { LiveSticker, setStickerIds, enabled, setName, STATES, ensureStickerSet, ART } = await import('../src/stickers.js');
 
 const fakeApi = () => {
   const log = []; let n = 100;
@@ -63,4 +63,24 @@ test('set name and the sticker files', () => {
     const size = fs.statSync(new URL(`../public/spark/${st}.webm`, import.meta.url)).size;
     assert.ok(size > 1000 && size <= 256 * 1024, `${st}.webm ${size} bytes`);
   }
+});
+
+test('a set drawn with an older cat gets its stickers replaced in place, once', async () => {
+  const EM = { thinking: '🤔', working: '⚡', done: '🎉', error: '😳', waiting: '👀' };
+  let gen = 'old';
+  const calls = [];
+  const api = {
+    getStickerSet: async () => ({ stickers: STATES.map((s) => ({ emoji: EM[s], file_id: `${gen}-${s}` })) }),
+    raw: {
+      createNewStickerSet: async () => { throw new Error('the set exists'); },
+      replaceStickerInSet: async (a) => { calls.push(a.old_sticker); if (calls.length === STATES.length) gen = 'new'; return true; },
+    },
+  };
+  assert.equal(await ensureStickerSet(api, 42, 'my_mf_bot'), 'nekit_by_my_mf_bot');
+  assert.deepEqual(calls, STATES.map((s) => `old-${s}`));
+  const saved = JSON.parse(fs.readFileSync(new URL(`file://${process.env.DATA_DIR}/spark-stickers.json`)));
+  assert.equal(saved.art, ART);
+  assert.equal(saved.ids.done, 'new-done');
+  assert.equal(await ensureStickerSet(api, 42, 'my_mf_bot'), 'nekit_by_my_mf_bot');
+  assert.equal(calls.length, STATES.length);
 });

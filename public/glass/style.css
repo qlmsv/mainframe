@@ -566,7 +566,7 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
 
 /* AI employees */
 .agrid .ava mf-spark{--s:100%}
-.ava.spark{background:linear-gradient(140deg,#c98a1e,#62400f);display:grid;place-items:center}
+.ava.spark{background:linear-gradient(150deg,#ffe9d6,#ffc79f);box-shadow:inset 0 0 0 1px rgba(196,90,34,.18);display:grid;place-items:center}
 .drawer .run{padding:12px 0;border-bottom:1px solid var(--line)}
 .drawer .run:last-child{border-bottom:0}
 .run .r1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ink-3)}
@@ -1100,7 +1100,7 @@ article[data-proj]:focus-visible{outline:2px solid var(--ink);outline-offset:2px
 /* ---------- team chats on every screen ---------- */
 .nk-fab{position:fixed;right:22px;bottom:22px;z-index:40;display:flex;align-items:center;gap:8px;height:52px;padding:0 18px 0 8px;border-radius:999px;border:1px solid rgba(var(--fg),.22);background:linear-gradient(140deg,rgba(201,138,30,.92),rgba(98,64,15,.92));color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(12px);transition:transform .25s var(--ease),box-shadow .25s}
 .nk-fab:hover,.nk-fab:focus-visible{transform:translateY(-2px);box-shadow:0 14px 36px rgba(0,0,0,.45)}
-.nk-ava{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:rgba(0,0,0,.18)}
+.nk-ava{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:linear-gradient(150deg,#ffe9d6,#ffc79f);box-shadow:inset 0 0 0 1px rgba(196,90,34,.18)}
 .nk-ava mf-spark{width:100%;height:100%}
 @media (max-width:760px){
   .nk-fab{right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:52px;padding:0;justify-content:center}
