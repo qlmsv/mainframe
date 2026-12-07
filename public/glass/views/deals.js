@@ -5,6 +5,7 @@ import { I } from '../icons.js';
 import { btn, emptyBox, foldPanel, need, ph, phPlace } from '../parts.js';
 import { S } from '../state.js';
 import { netName, riverHtml, rvSrc } from './crm.js';
+import { meetBtn, meetPanel } from './meeting.js';
 
 /* ================= Сделки ================= */
 // An empty column says what comes here and what to do, not just «Пусто» (audit 4.12.2026).
@@ -118,7 +119,7 @@ export function renderDeals() {
   if (!optionalAvailable('crm')) return ph('Продажи', '') + emptyBox('deals', 'CRM не подключена', 'Воронка появится после подключения модуля.');
   const all = clients(), open = openDeals();
   const none = Boolean(D.crm) && !all.length;
-  const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
+  const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', `${meetBtn('crm')}${none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}`) + meetPanel('crm');
   if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
   const body = need(['crm'], () => {
     const st = stages();

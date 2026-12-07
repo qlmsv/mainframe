@@ -344,7 +344,12 @@ function migrateMeetings(db) {
 CREATE INDEX IF NOT EXISTS idx_meetings_status ON meetings(status, id);`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings];
+// Собрания отделов: кто ведёт и какой отдел ('' общее собрание).
+function migrateDeptMeetings(db) {
+  addColumns(db, 'meetings', { place: "TEXT DEFAULT ''", chair_id: 'INTEGER' });
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

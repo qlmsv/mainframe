@@ -19,6 +19,14 @@ export const AGENDA = [
   'Что ждёт решения Кая: посты, сделки, расходы',
   'План до следующего собрания: каждому отделу 1–2 задачи с ответственным и сроком',
 ];
+// Собрание отдела (Kai 7.12.2026, «такое же собрание в других отделах»): руководитель отдела собирает своих.
+export const DEPT_AGENDA = [
+  'Цифры отдела с прошлого собрания',
+  'План месяца: где отдел против цели',
+  'Что застряло и почему: по строке от каждого',
+  'Что ждёт решения Кая',
+  'План до следующего собрания: каждому 1–2 задачи со сроком',
+];
 export const PLACES = { marketing: 'Маркетинг', crm: 'Продажи', finance: 'Деньги' };
 const COLLECT_MS = 20 * 60000; // дольше руководителей не ждём: Некит подводит итог с теми, кто ответил
 const CHAIR_MS = 40 * 60000; // итог Некита
@@ -28,7 +36,7 @@ const HEAD_RE = /руковод|глав|head|lead|директор|шеф/i;
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const low = (s) => String(s || '').trim().toLowerCase();
 const json = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
-const row = (m) => m && { ...m, agenda: json(m.agenda, []), parts: json(m.parts, []), asks: json(m.asks, []), tasks: json(m.tasks, []) };
+const row = (m) => m && { ...m, place: m.place || '', agenda: json(m.agenda, []), parts: json(m.parts, []), asks: json(m.asks, []), tasks: json(m.tasks, []) };
 export const meetingById = (id) => row(get('SELECT * FROM meetings WHERE id = ?', Number(id)));
 const save = (m) => {
   run('UPDATE meetings SET status = ?, parts = ?, run_id = ?, summary = ?, asks = ?, tasks = ?, error = ?, finished_at = ? WHERE id = ?',
@@ -116,13 +124,27 @@ export function facts({ since, at = Date.now(), dash = dashboardMetadata(ROOT, c
   return out.join('\n\n');
 }
 
-export const current = () => row(get("SELECT * FROM meetings WHERE status IN ('собираю', 'итог') ORDER BY id DESC LIMIT 1"));
-export const recent = (n = 6) => all('SELECT * FROM meetings ORDER BY id DESC LIMIT ?', n).map(row);
+export const current = (place = '') => row(get("SELECT * FROM meetings WHERE status IN ('собираю', 'итог') AND COALESCE(place, '') = ? ORDER BY id DESC LIMIT 1", place));
+const live = () => all("SELECT * FROM meetings WHERE status IN ('собираю', 'итог') ORDER BY id").map(row);
+export const recent = (n = 6, place = '') => all("SELECT * FROM meetings WHERE COALESCE(place, '') = ? ORDER BY id DESC LIMIT ?", place, n).map(row);
+const checkPlace = (place) => { if (place && !PLACES[place]) throw new Error(`Нет такого отдела: ${place}`); return place || ''; };
+// Кто ведёт и кто докладывает. Общее: ведёт Некит, докладывают руководители отделов. Отдел: ведёт его
+// руководитель (нет руководителя: Некит), докладывают остальные сотрудники отдела.
+export function lineup(place = '', list = staff()) {
+  const nk = nekitProject(), me = nk && { id: nk.id, name: config.assistantName };
+  if (!place) return { chair: me, people: heads(list) };
+  const head = heads(list).find((h) => h.place === place);
+  const people = list.filter((p) => p.place === place && p.id !== head?.id).sort((a, b) => a.order - b.order || a.id - b.id)
+    .map((p) => ({ ...p, dept: p.role || PLACES[place] }));
+  return { chair: head ? { id: head.id, name: head.name } : me, people };
+}
+export const titleOf = (m) => (m.place ? `Собрание отдела «${PLACES[m.place] || m.place}» №${m.id}` : `Собрание №${m.id}`);
 
 const agendaText = (m) => [...m.agenda, ...(m.extra ? [`Пункт Кая: ${m.extra}`] : [])].map((a, i) => `${i + 1}. ${a}`).join('\n');
 
-function headPrompt(m, h, f) {
-  return `[Собрание №${m.id}] ${config.assistantName} собирает руководителей отделов. Ты отвечаешь за отдел «${h.dept}».
+function headPrompt(m, h, f, chairName) {
+  const who = m.place ? `${chairName} собирает отдел «${PLACES[m.place]}». Ты: ${h.dept}.` : `${config.assistantName} собирает руководителей отделов. Ты отвечаешь за отдел «${h.dept}».`;
+  return `[${titleOf(m)}] ${who}
 
 Повестка:
 ${agendaText(m)}
@@ -130,9 +152,9 @@ ${agendaText(m)}
 Цифры, которые уже есть у ${config.assistantName}а (по всей компании):
 ${f}
 
-Подготовь свою часть, коротко, до 15 строк. Посмотри свои данные и задачи своими инструментами${h.place === 'marketing' ? ' (mkt_pulse, mkt_tasks; если утреннее собрание отдела сегодня уже было, опирайся на него и заново отдел не собирай)' : ''}.
-1. Цифры отдела за период: что выросло, что упало.
-2. Как отдел идёт к цели месяца.
+Подготовь свою часть, коротко, до 15 строк. Посмотри свои данные и задачи своими инструментами${h.place === 'marketing' ? ` (mkt_pulse, mkt_tasks${m.place ? '' : '; если утреннее собрание отдела сегодня уже было, опирайся на него и заново отдел не собирай'})` : ''}.
+1. ${m.place ? 'Твои цифры и что сделано' : 'Цифры отдела'} за период: что выросло, что упало.
+2. Как ${m.place ? 'твоя часть' : 'отдел'} идёт к цели месяца.
 3. Что застряло и почему, одной строкой.
 4. Что ждёт решения Кая: вопрос и 2 варианта с твоим выбором.
 5. 1–2 задачи до следующего собрания: кто, что, срок.
@@ -146,7 +168,8 @@ function chairPrompt(m, f) {
     const body = r?.status === 'done' ? clip(String(r.result || '').replace(/\[\[[^\]]*\]\]/g, ''), 3000) : `не ответил (${r?.status || 'нет ответа'})`;
     return `### ${p.name}, ${p.dept}\n${body}`;
   }).join('\n\n');
-  return `[Собрание №${m.id}] Ты ведёшь собрание руководителей отделов по просьбе Кая.
+  const scope = m.place ? `Ты ведёшь собрание отдела «${PLACES[m.place]}» по просьбе Кая.` : 'Ты ведёшь собрание руководителей отделов по просьбе Кая.';
+  return `[${titleOf(m)}] ${scope}
 
 Повестка:
 ${agendaText(m)}
@@ -154,38 +177,40 @@ ${agendaText(m)}
 Цифры:
 ${f}
 
-Доклады руководителей:
-${said || 'Руководителей отделов в команде нет: веди собрание по цифрам сам.'}
+${m.place ? 'Доклады сотрудников отдела' : 'Доклады руководителей'}:
+${said || (m.place ? 'Других сотрудников в отделе нет: веди собрание по цифрам и своей работе сам.' : 'Руководителей отделов в команде нет: веди собрание по цифрам сам.')}
 
-Проведи собрание: сверь цифры с планом месяца, разбери застрявшее и его причину, реши, что действительно нужно от Кая, и раздай задачи до следующего собрания (каждому отделу 1–2, с ответственным и сроком; ответственный: имя агента из докладов или «Кай»). Если чего-то не хватает, проверь своими инструментами. Задачи сам не выполняй.
-Итог сохрани одним вызовом meeting_finish с meeting_id ${m.id}: summary (5–8 строк: цифры против плана, главное по отделам, решения), asks (что ждёт Кая: вопрос и варианты), tasks. Задачи из итога сами уйдут агентам, карточка уйдёт Каю. После этого ответь одной строкой «Итог собрания у Кая» и строкой [[тихо]].`;
+Проведи собрание: сверь цифры с планом месяца, разбери застрявшее и его причину, реши, что действительно нужно от Кая, и раздай задачи до следующего собрания (${m.place ? 'каждому сотруднику отдела, и себе тоже, 1–2' : 'каждому отделу 1–2'}, с ответственным и сроком; ответственный: имя агента из докладов${m.place ? ', твоё имя' : ''} или «Кай»). Если чего-то не хватает, проверь своими инструментами. Задачи сам не выполняй.
+Итог сохрани одним вызовом meeting_finish с meeting_id ${m.id}: summary (5–8 строк: цифры против плана, главное ${m.place ? 'по людям' : 'по отделам'}, решения), asks (что ждёт Кая: вопрос и варианты), tasks. Задачи из итога сами уйдут агентам, карточка уйдёт Каю. После этого ответь одной строкой «Итог собрания у Кая» и строкой [[тихо]].`;
 }
 
 // Кнопка в пульте. extra: свой пункт Кая в повестку.
-export function startMeeting({ extra = '' } = {}) {
-  const busy = current();
-  if (busy) throw new Error('Собрание уже идёт');
-  const nk = nekitProject();
-  if (!nk) throw new Error(`Нет главной сессии ${config.assistantName}а`);
+// place: '' общее собрание, иначе отдел (crm, finance, marketing).
+export function startMeeting({ extra = '', place = '' } = {}) {
+  place = checkPlace(place);
+  if (current(place)) throw new Error('Собрание уже идёт');
+  const { chair: ch, people } = lineup(place);
+  if (!ch) throw new Error(`Нет главной сессии ${config.assistantName}а`);
   const t = now();
-  const prev = row(get("SELECT * FROM meetings WHERE status = 'готово' ORDER BY id DESC LIMIT 1"));
+  const prev = row(get("SELECT * FROM meetings WHERE status = 'готово' AND COALESCE(place, '') = ? ORDER BY id DESC LIMIT 1", place));
   const since = prev ? prev.finished_at || prev.started_at : t - 7 * DAY;
-  const id = Number(run("INSERT INTO meetings (status, extra, agenda, parts, since, started_at) VALUES ('собираю', ?, ?, '[]', ?, ?)", clip(extra, 500), JSON.stringify(AGENDA), since, t).lastInsertRowid);
+  const id = Number(run("INSERT INTO meetings (status, place, chair_id, extra, agenda, parts, since, started_at) VALUES ('собираю', ?, ?, ?, ?, '[]', ?, ?)",
+    place, ch.id, clip(extra, 500), JSON.stringify(place ? DEPT_AGENDA : AGENDA), since, t).lastInsertRowid);
   const m = meetingById(id);
   let f;
   try { f = facts({ since: m.since, at: t }); } catch (e) { f = `Цифры не собрались: ${clip(e.message, 120)}`; }
-  m.parts = heads().map((h) => {
-    try { return { id: h.id, name: h.name, dept: h.dept, run_id: startRun({ projectId: h.id, prompt: headPrompt(m, h, f), origin: 'ui' }) }; }
+  m.parts = people.map((h) => {
+    try { return { id: h.id, name: h.name, dept: h.dept, run_id: startRun({ projectId: h.id, prompt: headPrompt(m, h, f, ch.name), origin: 'ui' }) }; }
     catch (e) { return { id: h.id, name: h.name, dept: h.dept, run_id: null, error: clip(e.message, 120) }; }
   });
   save(m);
-  addLog('system', `Собрание №${id}: позвал ${m.parts.map((p) => p.name).join(', ') || 'никого, руководителей нет'}`);
+  addLog('system', `${titleOf(m)}: позвал ${m.parts.map((p) => p.name).join(', ') || 'никого, докладчиков нет'}`);
   if (!m.parts.some((p) => p.run_id)) chair(m, f);
   return meetingById(id);
 }
 
 function chair(m, f) {
-  const nk = nekitProject();
+  const nk = (m.chair_id && get('SELECT id FROM projects WHERE id = ?', m.chair_id)) || nekitProject();
   if (!f) { try { f = facts({ since: m.since }); } catch (e) { f = `Цифры не собрались: ${clip(e.message, 120)}`; } }
   m.status = 'итог';
   try { m.run_id = startRun({ projectId: nk.id, prompt: chairPrompt(m, f), origin: 'ui' }); }
@@ -229,7 +254,7 @@ export async function finishMeeting({ meeting_id, summary, asks = [], tasks = []
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Одна карточка в Telegram: итог, что ждёт Кая, задачи.
 export function card(m) {
-  const parts = [`🗓 <b>Собрание №${m.id}</b> · ${esc(dt(m.finished_at || m.started_at))}`, esc(m.summary)];
+  const parts = [`🗓 <b>${esc(titleOf(m))}</b> · ${esc(dt(m.finished_at || m.started_at))}`, esc(m.summary)];
   if (m.asks.length) parts.push(`<b>Ждёт тебя</b>\n${m.asks.map((a) => `• ${esc(a)}`).join('\n')}`);
   if (m.tasks.length) parts.push(`<b>Задачи</b>\n${m.tasks.map((t) => `• ${esc(t.owner)}: ${esc(t.title)}${t.due ? `, до ${esc(t.due)}` : ''}`).join('\n')}`);
   return parts.join('\n\n');
@@ -241,8 +266,9 @@ async function notify(html) {
 
 // Руководитель ответил: когда ответили все, слово Некиту. Некит закончил без meeting_finish: его ответ и есть итог.
 export function onFinished(r) {
-  const m = current();
-  if (!m) return;
+  for (const m of live()) onFinishedOne(m, r);
+}
+function onFinishedOne(m, r) {
   if (m.status === 'собираю' && m.parts.some((p) => p.run_id === r.id)) {
     if (m.parts.every((p) => !p.run_id || ['done', 'error', 'stopped', 'deferred'].includes(get('SELECT status FROM runs WHERE id = ?', p.run_id)?.status))) chair(m);
     else bus.change('meeting', m.id);
@@ -255,14 +281,15 @@ export function onFinished(r) {
 
 // Подстраховка (перезапуск, зависший руководитель): раз в минуту, только своя база, без внешних запросов.
 export function sweep(at = Date.now()) {
-  const m = current();
-  if (!m) return;
+  for (const m of live()) sweepOne(m, at);
+}
+function sweepOne(m, at) {
   const st = (id) => (id ? get('SELECT status FROM runs WHERE id = ?', id)?.status : null);
   if (m.status === 'собираю') {
     const open = m.parts.filter((p) => ['queued', 'running'].includes(st(p.run_id)));
     if (!open.length || at - m.started_at > COLLECT_MS) chair(m);
   } else if (m.status === 'итог' && !['queued', 'running'].includes(st(m.run_id)) && at - m.started_at > CHAIR_MS) {
-    Object.assign(m, { status: 'ошибка', error: 'Некит не подвёл итог', finished_at: now() }); save(m);
+    Object.assign(m, { status: 'ошибка', error: 'Итог не подведён', finished_at: now() }); save(m);
   }
 }
 
@@ -273,10 +300,15 @@ export function startMeetings() {
   return () => clearInterval(t);
 }
 
-// Для пульта: повестка, кто придёт, идущее собрание и последние итоги.
+// Для пульта: повестки, кто ведёт и кто придёт, идущее и последние собрания: общее и по отделам.
 export function meetingsState() {
-  const cur = current();
   const st = (id) => (id ? get('SELECT status FROM runs WHERE id = ?', id)?.status || null : null);
-  const live = cur && { ...cur, parts: cur.parts.map((p) => ({ ...p, state: st(p.run_id) || (p.error ? 'error' : null) })), chair: st(cur.run_id) };
-  return { agenda: AGENDA, nekit: config.assistantName, heads: heads().map(({ id, name, dept }) => ({ id, name, dept })), current: live || null, recent: recent(6).filter((m) => !cur || m.id !== cur.id) };
+  const list = staff();
+  const scope = (place) => {
+    const { chair: ch, people } = lineup(place, list), cur = current(place);
+    const now_ = cur && { ...cur, parts: cur.parts.map((p) => ({ ...p, state: st(p.run_id) || (p.error ? 'error' : null) })), chair: st(cur.run_id) };
+    return { place, title: place ? PLACES[place] : '', chair: ch?.name || config.assistantName, people: people.map(({ id, name, dept }) => ({ id, name, dept })),
+      agenda: place ? DEPT_AGENDA : AGENDA, current: now_ || null, recent: recent(6, place).filter((m) => !cur || m.id !== cur.id) };
+  };
+  return { nekit: config.assistantName, ...scope(''), places: Object.fromEntries(Object.keys(PLACES).map((p) => [p, scope(p)])) };
 }

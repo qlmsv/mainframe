@@ -4,6 +4,7 @@ import { NB, barChart, cap1, countOps, curRows, dShort, dayWord, esc, hm, isoDay
 import { I } from '../icons.js';
 import { emptyBox, foldPanel, kc, kv, need, phPlace, tile } from '../parts.js';
 import { S } from '../state.js';
+import { meetBtn, meetPanel } from './meeting.js';
 
 /* ================= Финансы ================= */
 export const monthKey = (ts) => isoDay(ts).slice(0, 7);
@@ -65,7 +66,7 @@ export function renderFinance() {
     }).join('');
     return `<div class="scrollbox">${rows}</div>${(f.items || []).length > S.ui.ops ? `<button class="btn sm gap" type="button" data-act="more-ops">Показать ещё</button>` : ''}`;
   });
-  return `${phPlace(`${MONTHS_FULL[new Date().getMonth()]} ${new Date().getFullYear()}${rd ? ` · ${rd}` : ''}`)}
+  return `${phPlace(`${MONTHS_FULL[new Date().getMonth()]} ${new Date().getFullYear()}${rd ? ` · ${rd}` : ''}`, meetBtn('finance'))}${meetPanel('finance')}
   <section class="tiles" data-n="4" style="--n:4">${tiles}</section>
   <div class="fin-b">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('bank', 12)}</span><div><h2>Счета и кошельки</h2><div class="sub">Последние остатки</div></div></div>${accs}</section>

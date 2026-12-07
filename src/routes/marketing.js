@@ -46,4 +46,4 @@ route('PUT', '/api/mkt/plan', ({ body }) => {
 
 // Собрание руководителей отделов: повестка, кто придёт, идущее и прошлые (src/meeting.js).
 route('GET', '/api/meetings', () => meetingsState());
-route('POST', '/api/meetings', ({ body }) => startMeeting({ extra: typeof body.extra === 'string' ? body.extra.trim() : '' }));
+route('POST', '/api/meetings', ({ body }) => startMeeting({ extra: typeof body.extra === 'string' ? body.extra.trim() : '', place: typeof body.place === 'string' ? body.place : '' }));
