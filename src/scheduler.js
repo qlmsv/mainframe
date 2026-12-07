@@ -27,6 +27,8 @@ export function fireTask(id, manual = false) {
   if (stopping) return null;
   const t = get('SELECT * FROM tasks WHERE id = ?', Number(id));
   if (!t) throw new Error('Нет такой задачи');
+  // A task switched off straight in the database still has its cron job until the next reload: it must not fire.
+  if (!manual && !t.enabled) return null;
   if (!manual && isPaused()) {
     addLog('cron', `Пропуск «${t.name}»: автоматика на паузе`);
     return null;

@@ -65,3 +65,10 @@ test('knowledge-base hook lets structured answers through and still blocks other
     assert.equal((await hook({ tool_name:'Bash', tool_input:{ command:'ls' } })).hookSpecificOutput.permissionDecision, 'deny');
   }
 });
+
+test('a scheduled task switched off in the database does not fire before the next reload', async () => {
+  const { fireTask } = await import('../src/scheduler.js');
+  const id = Number(run("INSERT INTO tasks (name, cron, prompt, enabled) VALUES ('off','0 1 * * *','placeholder',0)").lastInsertRowid);
+  assert.equal(fireTask(id), null);
+  assert.equal(get('SELECT last_run_at FROM tasks WHERE id = ?', id).last_run_at, null);
+});
