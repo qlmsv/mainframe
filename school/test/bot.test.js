@@ -39,7 +39,7 @@ test('/start for a newcomer: app, pay and check buttons', async () => {
   const h = harness();
   await h.msg(5, '/start');
   const reply = h.sent()[0];
-  assert.match(reply.payload.text, /Подписка: 2000 ₽ в месяц/);
+  assert.match(reply.payload.text, /Подписка: \$25 в месяц/);
   const b = buttons(reply);
   assert.equal(b[0].web_app.url, 'https://school.example.com/');
   assert.equal(b[1].url, 'https://t.me/tribute/app?startapp=sABC');

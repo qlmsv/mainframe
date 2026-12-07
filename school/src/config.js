@@ -26,7 +26,7 @@ export function loadConfig(env = process.env) {
     contentDir: path.resolve(ROOT, env.CONTENT_DIR || 'content'),
     school: {
       name: env.SCHOOL_NAME || 'AI-школа Kai',
-      price: env.PRICE_TEXT || '2000 ₽ в месяц',
+      price: env.PRICE_TEXT || '$25 в месяц',
       payUrl: env.TRIBUTE_PAY_URL || '',
       channelUrl: env.CHANNEL_URL || '',
     },
