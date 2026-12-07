@@ -325,7 +325,17 @@ function migrateInboxRead(db) {
   db.exec('UPDATE inbox SET read_at = created_at WHERE read_at IS NULL');
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead];
+// GPT по подписке (7.12.2026): обложка и проверка поста, вопросы к GPT из чата с агентами.
+function migrateGpt(db) {
+  addColumns(db, 'mkt_posts', { image: 'TEXT', image_prompt: "TEXT DEFAULT ''", image_state: "TEXT DEFAULT ''", image_error: "TEXT DEFAULT ''",
+    review: 'TEXT', review_state: "TEXT DEFAULT ''", review_at: 'INTEGER' });
+  db.exec(`CREATE TABLE IF NOT EXISTS gpt_asks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, prompt TEXT NOT NULL, answer TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'running',
+  error TEXT DEFAULT '', at INTEGER NOT NULL, done_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_gpt_asks_project ON gpt_asks(project_id, at);`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

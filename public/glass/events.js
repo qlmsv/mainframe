@@ -23,6 +23,10 @@ document.addEventListener('click', async (e) => {
   if (S.menu && !t.closest('#menu')) closeMenu();
   if (t.closest('[data-undo]')) return undoLater();
   const mpo = t.closest('[data-mkt-post]'); if (mpo) { await act(() => api(`/api/mkt/posts/${mpo.dataset.mktPost}`, { method:'PATCH', body:{ status: mpo.dataset.to } }), mpo.dataset.to === 'одобрен' ? 'Одобрено' : 'Отклонено', ['mkt']); return; }
+  const mrv = t.closest('[data-mkt-review]'); if (mrv) { await act(() => api(`/api/mkt/posts/${mrv.dataset.mktReview}/review`, { method:'POST', body:{} }), 'GPT проверяет текст', ['mkt']); return; }
+  const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
+  if (t.closest('[data-gpt-login]')) { await act(() => api('/api/gpt/login', { method:'POST', body:{} }), '', ['state']); return; }
+  if (t.closest('[data-gpt-logout]')) { await act(() => api('/api/gpt/logout', { method:'POST', body:{} }), 'GPT отключён', ['state']); return; }
   const mvd = t.closest('[data-mkt-vid]'); if (mvd) { await act(() => api(`/api/mkt/video/${mvd.dataset.mktVid}`, { method:'PATCH', body:{ status: mvd.dataset.to } }), '', ['mkt']); return; }
   const mkv = t.closest('[data-mkt-mv]'); if (mkv) { await act(() => api(`/api/mkt/tasks/${mkv.dataset.mktMv}`, { method:'PATCH', body:{ status: mkv.dataset.to } }), '', ['mkt']); return; }
   const pr2 = t.closest('[data-post-raw]'); if (pr2) { S.ui.postRaw = Number(pr2.dataset.postRaw) || pr2.dataset.postRaw; return renderDrawer(); }
@@ -210,12 +214,17 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'mkt-post-edit') {
       const text = str(fd.text), approve = e.submitter?.value === 'одобрен'; if (!text) return;
       await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ text, ...(approve ? { status:'одобрен' } : {}) } }), approve ? 'Сохранено и одобрено' : 'Текст сохранён', ['mkt']);
+    } else if (kind === 'mkt-cover') {
+      await act(() => api(`/api/mkt/posts/${id}/cover`, { method:'POST', body:{ prompt: str(fd.prompt) } }), 'GPT рисует обложку', ['mkt']);
     } else if (kind === 'mkt-post-stats') {
       const n = (v) => (str(v) === '' ? undefined : Number(v));
       await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ status:'вышел', url: str(fd.url) || undefined, views: n(fd.views), reactions: n(fd.reactions), leads: n(fd.leads) } }), 'Пост отмечен вышедшим', ['mkt']);
     } else if (kind === 'ask') {
       const prompt = str(fd.prompt), a = asked().find((x) => String(x.id) === String(id)); if (!prompt || !a) return;
       clear(); sendLater(a, prompt);
+    } else if (kind === 'msg' && e.submitter?.value === 'gpt') {
+      // «Спросить GPT»: пустое поле значит «что думаешь о последнем ответе».
+      await act(() => api(`/api/projects/${id}/gpt`, { method:'POST', body:{ prompt: str(fd.prompt) } }), 'Спросил GPT', [], () => { clear(); loadTimeline(Number(id)); });
     } else if (kind === 'msg') {
       const prompt = str(fd.prompt); if (!prompt) return;
       await act(() => api(`/api/projects/${id}/message`, { method:'POST', body:{ prompt } }), 'Отправил', [], () => { clear(); loadTimeline(Number(id)); });

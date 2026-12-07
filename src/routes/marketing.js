@@ -4,6 +4,7 @@ import * as mkt from '../mkt.js';
 import { kvSet } from '../db.js';
 import { bus } from '../bus.js';
 import { route } from '../router.js';
+import * as mktGpt from '../mkt-gpt.js';
 
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
 route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
@@ -20,6 +21,10 @@ route('PATCH', '/api/mkt/posts/:id', ({ p, body }) => {
   if (url && !/^https?:\/\//i.test(url)) throw new Error('Ссылка должна начинаться с http:// или https://');
   return mkt.updatePost(p.id, { status: body.status ?? undefined, text, url, views: num(body.views), reactions: num(body.reactions), leads: num(body.leads) });
 });
+// GPT к посту: обложка (с арт-заданием или без), убрать обложку, проверка текста.
+route('POST', '/api/mkt/posts/:id/cover', ({ p, body }) => mktGpt.requestCover(p.id, typeof body.prompt === 'string' ? body.prompt : ''));
+route('DELETE', '/api/mkt/posts/:id/cover', ({ p }) => mktGpt.dropCover(p.id));
+route('POST', '/api/mkt/posts/:id/review', ({ p }) => mktGpt.requestReview(p.id));
 route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
 
 // План маркетинга на месяц из пульта (раньше только правкой personal/dashboard.json на сервере).

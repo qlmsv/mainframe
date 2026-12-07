@@ -11,7 +11,7 @@ export let evTimer = null; export const evKeys = new Set(); export let evRun = f
 export function onEvent(e) {
   if (!e || !e.type) return;
   (EV_KEYS[e.type] || []).forEach((k) => evKeys.add(k));
-  if (e.type === 'run' || e.type === 'run_event') evRun = true;
+  if (e.type === 'run' || e.type === 'run_event' || e.type === 'gpt') evRun = true;
   clearTimeout(evTimer);
   evTimer = setTimeout(async () => {
     // Only what the open section (and an open drawer) shows is refetched.

@@ -6,6 +6,8 @@ import { all, get, addLog } from './db.js';
 import { addWork, updateWork, STATUSES } from './worklog.js';
 import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tasksText as mktTasks, DEPTS as MKT_DEPTS, COLS as MKT_COLS, KINDS as MKT_KINDS } from './mkt.js';
 import * as mkt from './mkt.js';
+import * as mktGpt from './mkt-gpt.js';
+import { coverFile } from './mkt-gpt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
 import { recallHybrid, recallOpen, formatRecall } from './recall.js';
 import { MAC_SERVERS } from './routing.js';
@@ -231,7 +233,10 @@ function mainframeServer(runId = null) {
         async ({ id, ...p }) => { const r = mkt.updatePost(id, p); return text(`Пост #${r.id}: ${r.status}`); }),
       tool('mkt_posts', 'Посты контента: за день (day ГГГГ-ММ-ДД) или за последние days дней, можно по статусу.',
         { day: z.string().optional(), days: z.number().int().optional(), status: z.enum(mkt.POST_ST).optional() },
-        async (a) => { const rows = mkt.postsOf(a); return text(rows.map((r) => `#${r.id} ${r.day} ${r.network} [${r.status}] стиль: ${r.style || '–'}${r.url ? ` ${r.url}` : ''}${r.views != null ? `, просмотры ${r.views}` : ''}${r.reactions != null ? `, реакции ${r.reactions}` : ''}${r.leads != null ? `, заявки ${r.leads}` : ''}\n${r.text}`).join('\n\n') || 'Постов нет'); }),
+        async (a) => { const rows = mkt.postsOf(a); return text(rows.map((r) => `#${r.id} ${r.day} ${r.network} [${r.status}] стиль: ${r.style || '–'}${r.url ? ` ${r.url}` : ''}${r.views != null ? `, просмотры ${r.views}` : ''}${r.reactions != null ? `, реакции ${r.reactions}` : ''}${r.leads != null ? `, заявки ${r.leads}` : ''}${coverFile(r) ? `\nОбложка: ${coverFile(r)}` : r.image_state === 'рисую' ? '\nОбложка рисуется' : ''}${r.review && r.review_state !== 'ошибка' ? `\nЗамечания GPT: ${r.review}` : ''}\n${r.text}`).join('\n\n') || 'Постов нет'); }),
+      tool('mkt_post_cover', 'Заказать обложку к посту у GPT (модель картинок по подписке ChatGPT владельца). Картинка рисуется в фоне 1–3 минуты и появляется в пульте рядом с постом, владелец одобряет пост вместе с ней; путь к файлу потом виден в mkt_posts. Пост, вставший на одобрение, получает обложку сам: вызывай, когда нужна своя идея или перерисовка. Лимиты подписки небольшие: не больше двух обложек на пост.',
+        { id: z.number().int(), prompt: z.string().describe('арт-задание: что на картинке, настроение, цвета, крупный короткий заголовок на русском, если нужен') },
+        async ({ id, prompt }) => { mktGpt.requestCover(id, prompt); return text(`Обложка к посту #${id} рисуется, появится в пульте через пару минут`); }),
       tool('mkt_pulse', 'Пульс отдела маркетинга: воронка контента за 7 дней против прошлой недели (идеи → черновики → одобрено → вышло → с цифрами → заявки), что застряло и у какого отдела, лучшие посты за 30 дней и лучшее время выхода по сетям. С этого начинается утреннее собрание и вечерний разбор.',
         {}, async () => text(mkt.pulseText())),
       tool('mkt_video_add', 'Добавить идею в «Банк идей для видео» с наброском сценария (виден владельцу в пульте, он выбирает, что снимать).',

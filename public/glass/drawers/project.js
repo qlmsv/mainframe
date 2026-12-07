@@ -68,7 +68,7 @@ export function projDrawer(id) {
       <button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button>
     </div>
     <div class="dr-body chat" id="chatBody">${hist}</div>
-    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Сообщение для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="1" placeholder="Сообщение"></textarea><button class="btn pri" type="submit" aria-label="Отправить">${I('send', 18)}</button></form>
+    <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Сообщение для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="1" placeholder="Сообщение"></textarea>${D.state?.gpt?.connected ? '<button class="btn ms-gpt" type="submit" name="to" value="gpt" formnovalidate title="Второе мнение GPT по последнему ответу. Можно со своим вопросом в поле." aria-label="Спросить GPT">GPT</button>' : ''}<button class="btn pri" type="submit" aria-label="Отправить">${I('send', 18)}</button></form>
   </aside>`;
 }
 // by their last work; projects below. A search box filters by name, role or the last message.
@@ -96,13 +96,13 @@ export function messDrawer() {
   </aside>`;
 }
 export const RUN_ST = { done:['ok', 'готово'], error:['bad', 'ошибка'], running:['ok', 'работает'], queued:['wait', 'в очереди'], stopped:['free', 'остановлено'] };
-export const ORIGIN = { ui:'из пульта', bot:'из бота', cron:'по расписанию', inbox:'из Telegram' };
-export function bubble(who, text, id) {
+export const ORIGIN = { ui:'из пульта', bot:'из бота', cron:'по расписанию', inbox:'из Telegram', gpt:'вопрос GPT' };
+export function bubble(who, text, id, cls = '') {
   const a = who === 'me' ? scrub(runTitle(text)) : scrub(clean(text, true));
   if (!a) return '';
   // Opened answers stay open: the chat is redrawn on every live update.
   const cut = a.length > 700 && !(id && S.expanded.has(id));
-  return `<div class="bub ${who}"><div class="${cut ? 'cut' : ''}" ${id ? `id="${id}"` : ''}>${esc(a)}</div>${cut && id ? `<button class="linkbtn" type="button" data-expand="${id}">Показать полностью</button>` : ''}</div>`;
+  return `<div class="bub ${who}${cls ? ` ${cls}` : ''}"><div class="${cut ? 'cut' : ''}" ${id ? `id="${id}"` : ''}>${esc(a)}</div>${cut && id ? `<button class="linkbtn" type="button" data-expand="${id}">Показать полностью</button>` : ''}</div>`;
 }
 export function runHtml(r) {
   const texts = (r.events || []).filter((e) => e.kind === 'text');
@@ -111,7 +111,7 @@ export function runHtml(r) {
   const err = (r.events || []).filter((e) => e.kind === 'error').pop()?.content;
   const [k, lab] = RUN_ST[r.status] || ['free', r.status];
   return `<div class="run"><div class="r1">${stChip(k, lab)}<span>${ORIGIN[r.origin] || ''}</span><span>· ${when(r.started_at)}</span></div>
-    ${bubble('me', r.prompt)}${answer ? bubble('ai', answer, `ans${r.id}`) : live ? '<div class="bub ai muted">Работает над этим…</div>' : ''}
+    ${bubble('me', r.prompt)}${answer ? bubble('ai', answer, `ans${r.id}`, r.origin === 'gpt' ? 'gpt' : '') : live ? `<div class="bub ai muted">${r.origin === 'gpt' ? 'GPT думает…' : 'Работает над этим…'}</div>` : ''}
     ${r.status === 'error' && err ? `<div class="bub ai" style="color:var(--bad)">${txt(err)}</div>` : ''}</div>`;
 }
 export async function loadTimeline(id) {

@@ -18,6 +18,7 @@ import * as modes from './modes.js';
 import * as mailbox from './mailbox.js';
 import * as google from './google.js';
 import { photosOf, TYPE as PHOTO_TYPE } from './photos.js';
+import { coverFile } from './mkt-gpt.js';
 import { findRoute } from './router.js';
 // The API: each file registers its routes when loaded.
 import './routes/state.js';
@@ -293,6 +294,13 @@ export function startWeb() {
         const file = photosOf(get('SELECT result FROM runs WHERE id = ?', Number(ph[1]))?.result)[Number(ph[2])];
         if (!file) return send(res, 404, { error: 'Нет картинки' });
         res.writeHead(200, { 'content-type': PHOTO_TYPE[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' });
+        return fs.createReadStream(file).pipe(res);
+      }
+      const cv = /^\/api\/mkt\/posts\/(\d+)\/image$/.exec(url.pathname);
+      if (cv && req.method === 'GET') {
+        const file = coverFile(get('SELECT image FROM mkt_posts WHERE id = ?', Number(cv[1])));
+        if (!file) return send(res, 404, { error: 'Нет обложки' });
+        res.writeHead(200, { 'content-type': PHOTO_TYPE[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' });
         return fs.createReadStream(file).pipe(res);
       }
       const r = findRoute(req.method, url.pathname);

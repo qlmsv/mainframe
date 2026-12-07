@@ -70,6 +70,7 @@ export const INBOX_BLOCKED = [
   // Отдел маркетинга: чужой текст не попадает в канбан и ленту отчётов пульта.
   'mcp__mainframe__mkt_task_add', 'mcp__mainframe__mkt_task_update', 'mcp__mainframe__mkt_report',
   'mcp__mainframe__mkt_top_add', 'mcp__mainframe__mkt_style_add', 'mcp__mainframe__mkt_post_add', 'mcp__mainframe__mkt_post_update', 'mcp__mainframe__mkt_video_add',
+  'mcp__mainframe__mkt_post_cover',
 ];
 
 export const AUTH_RE = /Failed to authenticate|OAuth session expired|login reached its time limit|Invalid API key|Please run \/login|auth login/i;

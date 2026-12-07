@@ -6,11 +6,17 @@ import * as modes from '../modes.js';
 import * as mailbox from '../mailbox.js';
 import * as google from '../google.js';
 import { route } from '../router.js';
+import * as gpt from '../gpt.js';
 
 // Model provider (src/models.js): the key is written to .env and never sent back.
 route('GET', '/api/model', () => modelState());
 route('POST', '/api/model', ({ body }) => saveModelSettings({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
 route('POST', '/api/model/test', ({ body }) => testModel({ provider: body.provider, key: body.key, baseUrl: body.baseUrl, main: body.main, fast: body.fast }));
+
+// GPT по подписке ChatGPT (src/gpt.js): вход по одноразовому коду, выход, статус.
+route('GET', '/api/gpt', () => gpt.refreshStatus());
+route('POST', '/api/gpt/login', () => gpt.startLogin());
+route('POST', '/api/gpt/logout', () => gpt.logout());
 
 // ---------- where it works, the computer bridge, mail and Google (any model) ----------
 export const baseUrl = (req) => config.publicUrl || `${isLocal(req) ? 'http' : 'https'}://${req.headers.host}`;

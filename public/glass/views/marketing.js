@@ -1,10 +1,12 @@
 // Pult: Отдел маркетинга. Одна система с остальным пультом: панели с шапкой, плитки, строки-элементы,
 // чипы статусов. Таблицы только там, где колонки сравнивают числа; всё остальное строками, которые
 // на телефоне переносятся, а не уезжают за край (аудит 6.12.2026).
+import { headers } from '../api.js';
 import { D, dashboard, empName, listOf, optionalAvailable, ownerName, sameName, stages } from '../data.js';
 import { dShort, esc, hm, money, plural, toTs, txt, txtLines } from '../format.js';
 import { I } from '../icons.js';
 import { btn, need, ph, subnav, tile } from '../parts.js';
+import { render } from '../render.js';
 import { S } from '../state.js';
 import { rvSrc } from './crm.js';
 import { overviewParts } from './marketing-overview.js';
@@ -170,6 +172,36 @@ function waitingFor(c, reports, alerts) {
   return sec('wait', 'bell', 'Ждёт тебя', n ? `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}` : '', `${items.length ? list(items) : ''}${stuck}`, n ? `<span class="cnt num">${n}</span>` : '', 'mk-wait');
 }
 
+/* ---------- GPT у поста: обложка и замечания (src/mkt-gpt.js) ---------- */
+// Обложка идёт через API с его заголовками и показывается локальной blob-ссылкой.
+const IMG = {};
+function coverUrl(r) {
+  const k = `${r.id}/${r.image}`, v = IMG[k];
+  if (v) return v.url || '';
+  IMG[k] = { busy:true };
+  fetch(`/api/mkt/posts/${encodeURIComponent(r.id)}/image`, { headers: headers(), credentials:'same-origin' })
+    .then(async (res) => { if (!res.ok) throw new Error(String(res.status)); IMG[k] = { url: URL.createObjectURL(await res.blob()) }; render({ calm:true }); })
+    .catch(() => { IMG[k] = { err:true }; });
+  return '';
+}
+const gptOn = () => Boolean(D.state?.gpt?.connected);
+function coverHtml(r) {
+  const err = r.image_state === 'ошибка' && r.image_error ? `<p class="mk-gpt bad">Обложка не получилась: ${esc(r.image_error)}</p>` : '';
+  if (r.image_state === 'рисую') return `<p class="mk-gpt">${I('ai', 13)}GPT рисует обложку, пара минут</p>`;
+  if (!r.image) return err;
+  const u = coverUrl(r);
+  return `${err}${u ? `<a class="mk-cover" href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="Обложка к посту"></a>` : '<div class="mk-cover sk" aria-label="Обложка загружается"></div>'}`;
+}
+function reviewHtml(r) {
+  if (r.review_state === 'проверяю') return `<p class="mk-gpt">${I('ai', 13)}GPT проверяет текст</p>`;
+  return r.review ? `<div class="mk-rev${r.review_state === 'ошибка' ? ' bad' : ''}"><b>GPT</b><div class="pre">${txtLines(r.review)}</div></div>` : '';
+}
+function gptActs(r) {
+  if (!gptOn() || !['черновик', MKT_WAIT, 'одобрен'].includes(r.status)) return '';
+  const id = esc(r.id), drawing = r.image_state === 'рисую';
+  return `<details class="it-ed"><summary class="btn sm">GPT</summary><form class="form" data-form="mkt-cover" data-id="${id}"><label class="vh" for="mcv${id}">Задание для обложки</label><textarea class="inp" id="mcv${id}" name="prompt" rows="2" data-keep="mcv-${id}" placeholder="Что нарисовать. Можно пусто: GPT придумает сам">${esc(r.image_prompt || '')}</textarea><div class="it-a">${sbtn(`type="submit"${drawing ? ' disabled' : ''}`, r.image ? 'Перерисовать обложку' : 'Нарисовать обложку', true)}${sbtn(`data-mkt-review="${id}"${r.review_state === 'проверяю' ? ' disabled' : ''}`, 'Проверить текст')}${r.image ? sbtn(`data-mkt-uncover="${id}"`, 'Убрать обложку') : ''}</div></form></details>`;
+}
+
 /* ---------- Контент ---------- */
 function postItem(r, { full = false, grouped = false } = {}) {
   const st = ST_POST[r.status] || ['free', r.status], id = esc(r.id);
@@ -181,13 +213,13 @@ function postItem(r, { full = false, grouped = false } = {}) {
     <label>Реакции<input class="inp" name="reactions" type="number" min="0" inputmode="numeric" value="${r.reactions ?? ''}"></label>
     <label>Заявки<input class="inp" name="leads" type="number" min="0" inputmode="numeric" value="${r.leads ?? ''}"></label>
     ${sbtn('type="submit"', 'Сохранить', true)}</form></details>`;
-  const acts = r.status === MKT_WAIT ? sbtn(`data-mkt-post="${id}" data-to="одобрен"`, 'Одобрить', true) + edit + sbtn(`data-mkt-post="${id}" data-to="отказ"`, 'Отклонить')
+  const acts = (r.status === MKT_WAIT ? sbtn(`data-mkt-post="${id}" data-to="одобрен"`, r.image ? 'Одобрить с обложкой' : 'Одобрить', true) + edit + sbtn(`data-mkt-post="${id}" data-to="отказ"`, 'Отклонить')
     : r.status === 'одобрен' ? stats
       : r.status === 'вышел' && (full || r.views == null) ? stats
-        : r.status === 'черновик' && full ? sbtn(`data-mkt-post="${id}" data-to="${MKT_WAIT}"`, 'На одобрение') + sbtn(`data-mkt-post="${id}" data-to="отказ"`, 'Убрать') : '';
+        : r.status === 'черновик' && full ? sbtn(`data-mkt-post="${id}" data-to="${MKT_WAIT}"`, 'На одобрение') + sbtn(`data-mkt-post="${id}" data-to="отказ"`, 'Убрать') : '') + (full || r.status !== 'вышел' ? gptActs(r) : '');
   return item({ t: `<span class="tag">${esc(netName(r.network))}</span>${r.style ? `<span class="it-k">${esc(r.style)}</span>` : ''}${chip(st)}`,
     s: [grouped ? '' : dayLabel(r.day), r.published_at ? `вышел в ${hm(r.published_at)}` : '', r.url ? link(r.url, 'открыть') : ''].filter(Boolean).join(' · '),
-    b: `<p class="${full ? 'pre' : 'clamp3'}">${full ? txtLines(r.text) : txt(clipT(r.text, 400))}</p>`, a: acts, r: nums, cls: r.status === MKT_WAIT ? 'wait' : '' });
+    b: `${coverHtml(r)}<p class="${full ? 'pre' : 'clamp3'}">${full ? txtLines(r.text) : txt(clipT(r.text, 400))}</p>${full || r.status !== 'вышел' ? reviewHtml(r) : ''}`, a: acts, r: nums, cls: r.status === MKT_WAIT ? 'wait' : '' });
 }
 export function mktWaiting(c) {
   const rows = c.waiting || [];

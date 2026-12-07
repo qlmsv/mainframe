@@ -8,6 +8,7 @@ import { startRun, stopRun, requestNewSession } from '../agent.js';
 import { claudeSessions, pastMessages } from '../claude-history.js';
 import { saveUpload } from '../uploads.js';
 import { route } from '../router.js';
+import { askGpt, asksAsRuns } from '../gpt-chat.js';
 
 const projectWithStatus = (p) => ({
   ...p,
@@ -72,9 +73,14 @@ route('POST', '/api/projects/:id/new-session', ({ p }) => {
   return { ok: true };
 });
 route('GET', '/api/projects/:id/timeline', ({ p }) => {
-  const runs = all('SELECT * FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 15', Number(p.id)).reverse();
-  return runs.map((r) => ({ ...r, events: all('SELECT id, kind, content, created_at FROM run_events WHERE run_id = ? ORDER BY id', r.id) }));
+  const runs = all('SELECT * FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 15', Number(p.id)).reverse()
+    .map((r) => ({ ...r, events: all('SELECT id, kind, content, created_at FROM run_events WHERE run_id = ? ORDER BY id', r.id) }));
+  // Вопросы к GPT по этому чату, с самого раннего показанного прогона, по времени вперемешку с ними.
+  const asks = asksAsRuns(Number(p.id), runs.length === 15 ? runs[0].started_at || 0 : 0);
+  return [...runs, ...asks].sort((a, b) => (a.started_at || 0) - (b.started_at || 0));
 });
+// «Спросить GPT»: второе мнение по последней переписке, ответ появится в этой же ленте.
+route('POST', '/api/projects/:id/gpt', ({ p, body }) => askGpt(Number(p.id), String(body.prompt || '')));
 // Reading a session's history from disk takes 1-2 s: keep it until the next run in that project.
 const pastCache = new Map(); // `${id}:${limit}` -> { session, out }
 bus.on('change', (e) => { if (e.type === 'run' || e.type === 'project') pastCache.clear(); });

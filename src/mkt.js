@@ -182,7 +182,8 @@ export function updatePost(id, { status, text, url, views, reactions, leads, pub
     st, text ? clip(text, 12000) : row.text, url != null ? clip(url, 300) : row.url,
     views != null ? int(views) : row.views, reactions != null ? int(reactions) : row.reactions, leads != null ? int(leads) : row.leads,
     approved ?? null, published ?? null, t, row.id);
-  bus.change('mkt');
+  // Пост встал на одобрение: GPT проверяет текст и рисует обложку (src/mkt-gpt.js).
+  bus.change('mkt', row.id, st === 'ждёт Кая' && row.status !== 'ждёт Кая' ? { toWait: true } : {});
   return get('SELECT * FROM mkt_posts WHERE id = ?', row.id);
 }
 export const postsOf = ({ day = '', status = '', days = 3 } = {}) => all(`SELECT p.*, s.name style FROM mkt_posts p LEFT JOIN mkt_styles s ON s.id = p.style_id
