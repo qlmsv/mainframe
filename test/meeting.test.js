@@ -7,13 +7,16 @@ const mt = await import('../src/meeting.js');
 const mkt = await import('../src/mkt.js');
 
 // Без модели: каждый прогон сразу отвечает текстом из своего промпта.
+let holdAll = null; // when set, every turn waits for it
 let hold = null; // when set, the nekit's run waits for it: he calls meeting_finish while it runs
 agent.setQueryForTests(({ prompt }) => {
-  const chair = /ведёшь собрание/.test(String(prompt));
-  const text = chair ? 'Итог: заявок 3 против плана 10, маркетинг держит темп, продажи отстают. Решили усилить Threads.' : 'Доклад: заявок 3, застряло одобрение постов.';
+  const P = String(prompt), chair = /пора закрывать/.test(P);
+  const text = chair ? 'Итог: заявок 3 против плана 10, маркетинг держит темп, продажи отстают. Решили усилить Threads.'
+    : /Открой его/.test(P) ? 'Открываю: заявок 3 из 10. Глеб, что с Threads?' : /К тебе обратились/.test(P) ? 'Отвечаю Каю: бюджет нужен.' : /сведи сказанное/.test(P) ? 'Свожу: отстаём. Фёдор, сколько ушло?' : 'Реплика: заявок 3, застряло одобрение постов.';
   const it = (async function* () {
     yield { type: 'system', subtype: 'init', session_id: 's1', model: 'fake', tools: [], mcp_servers: [] };
     if (chair && hold) await hold;
+    if (holdAll) await holdAll;
     yield { type: 'assistant', message: { content: [{ type: 'text', text }] }, parent_tool_use_id: null, session_id: 's1' };
     yield { type: 'result', subtype: 'success', is_error: false, result: text, session_id: 's1', total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, num_turns: 1 };
   })();
@@ -41,19 +44,24 @@ test('meeting: facts carry the plan, the pulse and what waits for Kai', () => {
   assert.match(f, /Решить бюджет на Threads/);
 });
 
-const settle = async (id, st) => { for (let i = 0; i < 100; i++) { const m = mt.meetingById(id); if (st.includes(m.status)) return m; await new Promise((r) => setTimeout(r, 30)); } return mt.meetingById(id); };
+const settle = async (id, ok, ms = 8000) => { const end = Date.now() + ms; for (;;) { const m = mt.meetingById(id); if (ok(m) || Date.now() > end) return m; await new Promise((r) => setTimeout(r, 25)); } };
+const who = (id) => mt.messages(id).map((x) => x.author);
 
-test('meeting: heads report, the nekit sums up, tasks go out, a second meeting waits', async () => {
+test('meeting chat: the chair opens, people talk in turns and hear each other, two rounds, the chair closes', async () => {
   const stop = mt.startMeetings();
   let open; hold = new Promise((r) => { open = r; });
   try {
     const m = mt.startMeeting({ extra: 'Почему мало заявок' });
-    assert.equal(m.parts.length, 2);
+    assert.deepEqual(m.parts.map((p) => p.name), ['Глеб', 'Фёдор']);
     assert.throws(() => mt.startMeeting(), /уже идёт/);
-    const chairing = await settle(m.id, ['итог', 'готово', 'ошибка']);
-    assert.ok(chairing.run_id, 'the nekit got the floor');
-    assert.match(get('SELECT prompt FROM runs WHERE id = ?', chairing.run_id).prompt, /Пункт Кая: Почему мало заявок[\s\S]*Доклад: заявок 3/);
-    // Некит сохраняет итог инструментом раньше, чем закончится его прогон.
+    const closing = await settle(m.id, (x) => x.turn?.kind === 'close');
+    assert.deepEqual(who(m.id), ['Некит', 'Глеб', 'Фёдор', 'Некит', 'Глеб', 'Фёдор']);
+    const p = get('SELECT prompt FROM runs WHERE id = ?', closing.run_id).prompt;
+    assert.match(p, /Пункт Кая: Почему мало заявок[\s\S]*Глеб: Реплика[\s\S]*Некит: Свожу/);
+    // Цифры идут ведущему на открытие и закрытие и каждому на первую реплику, не на каждую.
+    const glebTurns = mt.messages(m.id).filter((x) => x.author === 'Глеб');
+    assert.equal(glebTurns.length, 2);
+    // Ведущий сохраняет итог инструментом во время закрывающей реплики.
     const done = await mt.finishMeeting({ meeting_id: m.id, summary: 'Заявок 3 из 10. Маркетинг в темпе.', asks: ['Бюджет на Threads: 1А $100, 1Б $0'],
       tasks: [{ owner: 'глеб', title: 'Две серии постов в Threads', due: 'пт', mkt_dept: 'content' }, { owner: 'Фёдор', title: 'Свести расходы' }, { owner: 'Кай', title: 'Ответить про бюджет' }] });
     assert.equal(done.status, 'готово');
@@ -64,49 +72,57 @@ test('meeting: heads report, the nekit sums up, tasks go out, a second meeting w
     assert.ok(get("SELECT id FROM runs WHERE project_id = ? AND prompt LIKE '%Свести расходы%'", fin));
     assert.ok(!c.sent && !c.mkt_id);
     assert.match(mt.card(done), /Собрание №\d+[\s\S]*Ждёт тебя[\s\S]*Глеб: Две серии постов в Threads, до пт/);
+    open(); hold = null;
+    await settle(m.id, (x) => !x.turn);
+    assert.equal(who(m.id).at(-1), 'Некит', 'the closing line lands in the chat too');
     await assert.rejects(mt.finishMeeting({ meeting_id: m.id, summary: 'ещё раз' }), /уже сохранён/);
     const s = mt.meetingsState();
     assert.equal(s.current, null);
     assert.equal(s.recent[0].id, m.id);
-    // Следующее собрание считает с конца прошлого и видит его задачи.
+    assert.ok(s.recent[0].msgs.length >= 7);
     assert.match(mt.facts({ since: done.finished_at }), /Задачи с прошлого собрания[\s\S]*Две серии постов в Threads, срок пт \[сделать\]/);
   } finally { hold = null; open(); stop(); }
 });
 
-test('meeting: the nekit answered without the tool, his answer becomes the summary', async () => {
+test('meeting chat: Kai writes in, the one he names answers next; «подвести итог» closes; no tool = the closing line is the summary', async () => {
   const stop = mt.startMeetings();
   try {
+    let go; holdAll = new Promise((r) => { go = r; });
     const m = mt.startMeeting();
-    const done = await settle(m.id, ['готово', 'ошибка']);
+    mt.say(m.id, 'Фёдор, сколько ушло на рекламу?'); // пока ведущий открывает
+    holdAll = null; go();
+    await settle(m.id, () => mt.messages(m.id).some((x) => x.text.startsWith('Отвечаю Каю')));
+    const msgs = mt.messages(m.id), k = msgs.findIndex((x) => x.author === 'Кай');
+    const reply = msgs.find((x) => x.text.startsWith('Отвечаю Каю'));
+    assert.equal(reply.author, 'Фёдор');
+    assert.ok(msgs.indexOf(reply) > k);
+    const w = mt.wrapUp(m.id);
+    assert.ok(w.status !== 'идёт' || w.turn?.kind === 'close' || (w.queue.length === 1 && w.queue[0].kind === 'close'), 'only the closing line is left');
+    const done = await settle(m.id, (x) => x.status !== 'идёт');
     assert.equal(done.status, 'готово');
     assert.match(done.summary, /Решили усилить Threads/);
+    assert.throws(() => mt.say(m.id, 'ещё'), /закончилось/);
   } finally { stop(); }
 });
 
-test('department meeting: its head chairs, the rest of the department reports, tasks go to them', async () => {
+test('department meeting: its head chairs, the rest of the department talks', async () => {
   const stop = mt.startMeetings();
-  let open; hold = new Promise((r) => { open = r; });
   try {
     assert.deepEqual(mt.lineup('marketing').people.map((p) => p.name), ['Ника']);
     assert.equal(mt.lineup('marketing').chair.name, 'Глеб');
-    assert.equal(mt.lineup('finance').people.length, 0);
     assert.throws(() => mt.startMeeting({ place: 'нет' }), /Нет такого отдела/);
     const m = mt.startMeeting({ place: 'marketing' });
-    assert.equal(m.place, 'marketing');
-    assert.deepEqual(m.parts.map((p) => p.name), ['Ника']);
-    // Отдел и общее собрание идут независимо.
-    const fin = mt.startMeeting({ place: 'finance' });
+    const fin_ = mt.startMeeting({ place: 'finance' }); // отделы идут независимо
     assert.throws(() => mt.startMeeting({ place: 'marketing' }), /уже идёт/);
-    const chairing = await settle(m.id, ['итог', 'готово', 'ошибка']);
-    assert.equal(get('SELECT project_id FROM runs WHERE id = ?', chairing.run_id).project_id, gleb);
-    assert.match(get('SELECT prompt FROM runs WHERE id = ?', chairing.run_id).prompt, /Собрание отдела «Маркетинг»[\s\S]*Доклады сотрудников отдела/);
-    const done = await mt.finishMeeting({ meeting_id: m.id, summary: 'Отдел в темпе.', tasks: [{ owner: 'Ника', title: 'Дожать три заявки', mkt_dept: 'crm' }] });
+    const done = await settle(m.id, (x) => x.status !== 'идёт');
+    assert.deepEqual([...new Set(who(m.id))], ['Глеб', 'Ника']);
+    assert.match(get("SELECT prompt FROM runs WHERE prompt LIKE ? ORDER BY id DESC LIMIT 1", `%${mt.titleOf(m)}%`).prompt, /Собрание отдела «Маркетинг»/);
     assert.match(mt.card(done), /Собрание отдела «Маркетинг» №\d+/);
+    const f = await settle(fin_.id, (x) => x.status !== 'идёт');
+    assert.deepEqual(who(f.id), ['Фёдор'], 'alone in the department: one closing line');
     const s = mt.meetingsState();
     assert.equal(s.places.marketing.recent[0].id, m.id);
-    assert.ok(!s.recent.some((x) => x.id === m.id), 'the company list keeps only company meetings');
+    assert.ok(!s.recent.some((x) => x.id === m.id));
     assert.equal(s.places.finance.chair, 'Фёдор');
-    open(); hold = null;
-    await settle(fin.id, ['готово', 'ошибка']);
-  } finally { hold = null; open(); stop(); }
+  } finally { stop(); }
 });

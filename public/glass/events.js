@@ -133,7 +133,8 @@ document.addEventListener('click', async (e) => {
   const a = t.closest('[data-act]');
   if (a) {
     const k = a.dataset.act;
-    if (k === 'meet') { openDrawer({ type:'meet', place: a.dataset.place || '' }); if (!S.data.meet) { await load(['meet']); renderDrawer(); } return; }
+    if (k === 'meet-close') return once(`[data-act="meet-close"]`, () => act(() => api(`/api/meetings/${a.dataset.id}/close`, { method:'POST' }), 'Ведущий подводит итог', ['meet']));
+    if (k === 'meet') { openDrawer({ type:'meet', place: a.dataset.place || '', stick:true }); if (!S.data.meet) { await load(['meet']); renderDrawer(); } return; }
     if (k === 'new-deal') { if (!D.crm) await load(['crm']); return openDrawer({ type:'new' }); }
     if (k === 'focus-msg') return $('#pmsg')?.focus();
     if (k === 'more-ops') { S.ui.ops += 40; return render({ calm:true }); }
@@ -205,8 +206,11 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'meet') {
-      await act(() => api('/api/meetings', { method:'POST', body:{ extra: str(fd.extra), place: id } }), 'Собрание началось, итог придёт карточкой', ['meet'], clear);
+    if (kind === 'meet-say') {
+      const text = str(fd.text); if (!text) return;
+      await act(() => api(`/api/meetings/${id}/say`, { method:'POST', body:{ text } }), '', ['meet'], clear);
+    } else if (kind === 'meet') {
+      await act(() => api('/api/meetings', { method:'POST', body:{ extra: str(fd.extra), place: id } }), 'Собрание началось', ['meet'], clear);
     } else if (kind === 'mkt-add') {
       const title = str(fd.title); if (!title) return;
       const owner = str(fd.owner), dept = id === 'head' ? ((mktStaff().find(([n]) => n === owner) || [])[1] || 'head') : id;
@@ -258,7 +262,7 @@ document.addEventListener('keydown', (e) => {
   // Chat boxes send on Enter; Shift+Enter is a new line. Not while an input method is composing a word.
   if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing && e.keyCode !== 229 && e.target.matches?.('textarea')) {
     const f = e.target.closest('form[data-form]');
-    if (f && ['msg', 'ask', 'reply'].includes(f.dataset.form)) {
+    if (f && ['msg', 'ask', 'reply', 'meet-say'].includes(f.dataset.form)) {
       e.preventDefault();
       if (e.target.value.trim()) f.requestSubmit();
       return;

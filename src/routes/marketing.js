@@ -5,7 +5,7 @@ import { kvSet } from '../db.js';
 import { bus } from '../bus.js';
 import { route } from '../router.js';
 import * as mktGpt from '../mkt-gpt.js';
-import { meetingsState, startMeeting } from '../meeting.js';
+import { meetingsState, say, startMeeting, wrapUp } from '../meeting.js';
 
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
 route('GET', '/api/mkt', ({ url }) => mkt.board({ dept: url.searchParams.get('dept') || 'head' }));
@@ -47,3 +47,6 @@ route('PUT', '/api/mkt/plan', ({ body }) => {
 // Собрание руководителей отделов: повестка, кто придёт, идущее и прошлые (src/meeting.js).
 route('GET', '/api/meetings', () => meetingsState());
 route('POST', '/api/meetings', ({ body }) => startMeeting({ extra: typeof body.extra === 'string' ? body.extra.trim() : '', place: typeof body.place === 'string' ? body.place : '' }));
+// Кай пишет в чат идущего собрания или просит ведущего подвести итог.
+route('POST', '/api/meetings/:id/say', ({ p, body }) => say(Number(p.id), typeof body.text === 'string' ? body.text : ''));
+route('POST', '/api/meetings/:id/close', ({ p }) => wrapUp(Number(p.id)));

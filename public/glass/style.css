@@ -1821,3 +1821,7 @@ button.fac-st:hover{background:var(--glass-2)}
 }
 .mk-tb td:first-child{overflow-wrap:normal;word-break:normal;hyphens:auto}
 @media (max-width:640px){ .mk-tb th,.mk-tb td{padding:8px 5px} }
+.bub-who{display:block;font-size:11px;font-weight:600;color:var(--ink-3);margin-bottom:2px}
+.meet-chat{margin-top:var(--sp-2)}
+.meet-chat > summary{cursor:pointer}
+.meet-chat .chat{max-height:420px;overflow-y:auto}

@@ -349,7 +349,16 @@ function migrateDeptMeetings(db) {
   addColumns(db, 'meetings', { place: "TEXT DEFAULT ''", chair_id: 'INTEGER' });
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings];
+// Собрание общим чатом (Kai 7.12.2026): реплики по очереди, очередь говорящих, цифры на всё собрание.
+function migrateMeetingChat(db) {
+  addColumns(db, 'meetings', { queue: "TEXT DEFAULT '[]'", turn: 'TEXT', facts: "TEXT DEFAULT ''", chair_name: "TEXT DEFAULT ''" });
+  db.exec(`CREATE TABLE IF NOT EXISTS meeting_msgs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL, author TEXT NOT NULL, project_id INTEGER, text TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_meeting_msgs ON meeting_msgs(meeting_id, id);
+UPDATE meetings SET status = 'ошибка', error = 'Прервано обновлением', finished_at = COALESCE(finished_at, started_at) WHERE status IN ('собираю', 'итог');`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {
