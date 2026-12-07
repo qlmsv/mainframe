@@ -180,7 +180,7 @@ export function renderToday(model, { icon, esc, text, emptyBox }) {
     `<div class="fd-group"><h3>${g.label}</h3>${g.rows.map(row).join('')}${g.rest ? `<button type="button" class="btn fd-more" data-attention-more>Показать остальные · ${g.rest}</button>` : ''}</div>`).join('');
   const feedWarn = warning(attention.failed, Object.fromEntries(Object.values(TYPES).map((t) => [t.key, t.label.toLowerCase()])),
     { css:'fd-warning', lead:'Не удалось обновить' });
-  const feedHtml = `<section class="fd" aria-labelledby="fd-title"><div class="fd-head"><div><p>ЛИЧНЫЙ ПУЛЬТ <span> / </span> ${esc(date)}</p><h1 id="fd-title">Сегодня</h1><div>Что требует твоего внимания</div></div><span class="fd-mark" aria-hidden="true">${icon('calendar', 29)}</span></div><div class="fd-filters" aria-label="Фильтр по типу дела">${counts}</div>${feedWarn}${groups || `<div class="fd-empty">${attention.empty}</div>`}</section>`;
+  const feedHtml = `<section class="fd" aria-labelledby="fd-title"><div class="fd-head"><div><h1 id="fd-title">Сегодня</h1><div>${esc(date.charAt(0).toUpperCase() + date.slice(1))} · что ждёт тебя</div></div></div><div class="fd-filters" aria-label="Фильтр по типу дела">${counts}</div>${feedWarn}${groups || `<div class="fd-empty">${attention.empty}</div>`}</section>`;
 
   const calRow = (x) => {
     const t = CALENDAR_TYPES[x.k], sub = text(x.sub);

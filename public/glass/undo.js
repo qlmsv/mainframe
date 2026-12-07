@@ -10,7 +10,7 @@ import { toast } from './ui.js';
 export let later = null;
 export function sendLater(a, prompt) {
   if (later) flushLater();
-  S.gone.add(`a${a.id}`); S.ui.hero = 0;
+  S.gone.add(`a${a.id}`);
   if (S.drawer?.type === 'ask') closeDrawer();
   render({ calm:true });
   const bar = $('#undo');

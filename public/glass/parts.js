@@ -17,6 +17,19 @@ export function tile(o) {
     ${o.spark ? `<div class="t-sp">${lineSvg(o.spark, { w:100, h:30, color:o.c || '#fff', fill:.25, sw:1.6 })}</div>` : ''}
   </${tag}>`;
 }
+// A panel shown as one header line that opens on tap (Kai 7.12.2026: less on screen at once).
+// Takes the usual <section class="panel"><div class="p-h">…</div>…</section> and makes it a <details>.
+export function foldPanel(html, open = false) {
+  const t = document.createElement('template'); t.innerHTML = html.trim();
+  const sec = t.content.firstElementChild, head = sec?.querySelector(':scope > .p-h');
+  if (!sec || !head) return html;
+  const d = document.createElement('details'), sum = document.createElement('summary');
+  d.className = `${sec.className} fold-p`; if (open) d.open = true;
+  sum.className = 'p-h'; sum.append(...head.childNodes);
+  sum.insertAdjacentHTML('beforeend', `<span class="fold-i" aria-hidden="true">${I('chevR', 14)}</span>`);
+  head.remove(); d.append(sum, ...sec.childNodes);
+  return d.outerHTML;
+}
 export const ph = (title, sub, acts = '') => `<div class="ph"><div><h1>${title}</h1><p>${sub}</p></div><div class="acts">${acts}</div></div>`;
 export const btn = (label, ic, attr = '', pri = false, sm = false) => `<button class="btn ${pri ? 'pri' : ''} ${sm ? 'sm' : ''}" type="button" ${attr}>${ic ? I(ic, 15) : ''}${label}</button>`;
 export const num = (n) => `<span class="num">${Number(n || 0).toLocaleString('ru')}</span>`;

@@ -2,7 +2,7 @@
 import { CLOSED, D, NEG, SRC_IC, clients, dealSum, openDeals, optionalAvailable, stageOf, stages } from '../data.js';
 import { clean, dayWord, esc, isoDay, money, plural, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
-import { btn, emptyBox, need, ph, phPlace } from '../parts.js';
+import { btn, emptyBox, foldPanel, need, ph, phPlace } from '../parts.js';
 import { S } from '../state.js';
 import { netName, riverHtml, rvSrc } from './crm.js';
 
@@ -138,9 +138,11 @@ export function renderDeals() {
       const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage) || (TAG_ST.includes(c.stage) && host(c.stage) === s.id)), sm = dealSum(ds);
       return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur, { approx: sm.mixed }) : 'пусто'}</small></div>
       <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `${colEmpty(s)}`}</div></section>`;
-    }).join('')}<button class="col col-add" type="button" data-stage-add aria-label="Новый этап">${I('plus', 18)}<b>Новый этап</b><span>Добавить колонку в воронку</span></button></div>`;
+    }).join('')}</div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
-  return `${head}${need(['crm'], () => `<div class="crm-top">${todayPanel()}${srcPanel()}</div>`, '<div class="crm-top"><div class="sk" style="height:260px;border-radius:24px"></div><div class="sk" style="height:260px;border-radius:24px"></div></div>')}
-  <div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div><button class="pill-sm" type="button" data-stage-list>${I('settings', 12)}Этапы</button><div class="right legend">${['Telegram', 'Instagram', 'Сайт', 'Реклама', 'Рекомендация'].map((s) => `<span>${I(SRC_IC(s), 13)}${s}</span>`).join('')}</div></div>${body}${need(['crm'], postAttribution, '')}
-  <div class="rv-after">${need(['crm'], riverHtml, '')}</div>`;
+  // На виду: кому написать сегодня и доска. Откуда платят, связь с постами и поток клиентов свёрнуты (Kai 7.12.2026).
+  const more = need(['crm'], () => [srcPanel(), postAttribution(), riverHtml()].filter(Boolean).map((x) => foldPanel(x)).join(''), '');
+  return `${head}${need(['crm'], todayPanel, '<div class="sk" style="height:220px;border-radius:20px"></div>')}
+  <div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div><button class="pill-sm" type="button" data-stage-list>${I('settings', 12)}Этапы</button></div>${body}
+  <div class="crm-more">${more}</div>`;
 }

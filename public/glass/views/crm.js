@@ -120,6 +120,8 @@ document.addEventListener('dblclick', (e) => { if (!e.target.closest?.('#rv-h'))
 document.addEventListener('click', (e) => { const t = e.target.closest?.('.rv-svg [data-rv]'); if (t) riverPick(Number(t.dataset.rv)); });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.rv-svg [data-rv]')) { e.preventDefault(); riverPick(Number(e.target.dataset.rv)); } });
 addEventListener('resize', () => { if (document.querySelector('[data-river]')) drawRiver(); });
+// The river sits in a folded panel: it is drawn at its real width once the panel opens.
+document.addEventListener('toggle', (e) => { if (e.target.open && e.target.querySelector?.('[data-river]')) drawRiver(); }, true);
 
 // Lines between the cards, drawn after the section renders (they follow the real card positions).
 export function drawFlow() {

@@ -4,7 +4,7 @@
 export const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 export const S = {
   route:'home', data:{}, err:{}, busy:{}, optionalMissing:new Set(), money: LS.get('mf_money') === '1',
-  ui:{ hero:0, dview:'board', ops:40, mtype:'all', notes:30,
+  ui:{ dview:'board', ops:40, mtype:'all', notes:30,
     inb:{ ch:'all', st:'all', promo:false } },
   recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
 };
