@@ -171,6 +171,12 @@ test('pulse: content funnel week over week, approval timestamps, stuck work, bes
   assert.equal(times[0].network, 'threads');
   assert.equal(times[0].best.hour, 9);
   assert.equal(times[0].best.views, 900);
+  // Сети: средние только по постам с цифрами, заявки суммой.
+  const nets = m.byNetwork({ at });
+  const th = nets.find((n) => n.network === 'threads');
+  assert.ok(th && th.posts >= th.measured && th.measured >= 1);
+  assert.equal(typeof th.leads, 'number');
+  assert.ok(m.pulse(at).networks.length >= 1);
 
   const txt = m.pulseText(at);
   assert.match(txt, /Воронка за 7 дней: идеи из топа 1 \(неделей раньше 0\)/);

@@ -47,7 +47,7 @@ export function board({ dept = 'head', days = 3 } = {}) {
   const args = all_ ? [] : [d];
   const tasks = all(`SELECT * FROM mkt_tasks WHERE ${where}(status != 'готово' OR updated_at > ?) ORDER BY updated_at DESC LIMIT 300`, ...args, Date.now() - 7 * 86400000);
   const reports = all(`SELECT * FROM mkt_reports WHERE ${where}at > ? ORDER BY at DESC LIMIT 100`, ...args, Date.now() - days * 86400000);
-  return { overview: marketingOverview(), pulse: pulse(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product'].includes(d) ? { content: contentBoard() } : {}) };
+  return { overview: marketingOverview(), pulse: pulse(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product', 'analytics'].includes(d) ? { content: contentBoard() } : {}) };
 }
 
 // Для агента: открытые задачи коротким списком.
@@ -282,6 +282,16 @@ export function bestTimes({ days = 90, at = Date.now() } = {}) {
   return out.sort((a, b) => b.posts - a.posts);
 }
 
+// Сети за 30 дней (Kai 7.12.2026, «что работает»): сколько вышло, средние просмотры, доля реакций, заявки.
+// Средние только по постам с цифрами, иначе посты без замеров тянули бы среднее вниз.
+export function byNetwork({ days = 30, at = Date.now() } = {}) {
+  return all(`SELECT network, COUNT(*) posts, COUNT(views) measured, AVG(views) views, SUM(reactions) reactions, SUM(views) vsum, SUM(leads) leads
+      FROM mkt_posts WHERE status = 'вышел' AND ${outAt} > ? GROUP BY network`, at - days * DAY)
+    .map((r) => ({ network: r.network, posts: r.posts, measured: r.measured, views: r.views == null ? null : Math.round(r.views),
+      er: r.vsum ? Math.round(((r.reactions || 0) / r.vsum) * 1000) / 10 : null, leads: r.leads || 0 }))
+    .sort((a, b) => b.leads - a.leads || (b.views || 0) - (a.views || 0));
+}
+
 // Что застряло. dept: чей это вопрос (head: решение Кая). Пороги мягкие: тревога только когда конвейер
 // уже работал на этой неделе, иначе пустой отдел засыпал бы предупреждениями.
 export function alerts(at = Date.now()) {
@@ -311,7 +321,7 @@ export function alerts(at = Date.now()) {
   return out;
 }
 
-export const pulse = (at = Date.now()) => ({ funnel: funnel({ at }), best: bestPosts({ at }), times: bestTimes({ at }), alerts: alerts(at) });
+export const pulse = (at = Date.now()) => ({ funnel: funnel({ at }), best: bestPosts({ at }), times: bestTimes({ at }), networks: byNetwork({ at }), alerts: alerts(at) });
 
 // Для агентов: коротко и с цифрами, чтобы решения опирались на факт, а не на ощущение.
 export function pulseText(at = Date.now()) {

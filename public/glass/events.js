@@ -155,6 +155,8 @@ document.addEventListener('click', async (e) => {
     await act(() => api('/api/sessions/' + encodeURIComponent(seEnd.dataset.sessionEnd), {method:'DELETE'}), 'Сессия завершена', ['sessions']); return;
   }
   const prm = t.closest('[data-push-rm]'); if (prm) { const id = prm.dataset.pushRm; await once(`[data-push-rm="${CSS.escape(id)}"]`, () => act(() => api('/api/push/remove', { method:'POST', body:{ id } }), 'Устройство убрано')); return pushStatus(); }
+  // Неделя постов: клетка задаёт день и сеть, шапка дня показывает все сети, строка сети её одну.
+  const mkd = t.closest('[data-mkday]'); if (mkd) { S.ui.mkday = mkd.dataset.mkday; S.ui.mknet = mkd.dataset.mknet || 'all'; return render({ calm:true }); }
   const mkn = t.closest('[data-mknet]'); if (mkn) { S.ui.mknet = mkn.dataset.mknet; return render({ calm:true }); }
   const mt = t.closest('[data-mtype]'); if (mt) { S.ui.mtype = mt.dataset.mtype; return render({ calm:true }); }
   const nt = t.closest('[data-note]'); if (nt) return openDrawer({ type:'note', id: nt.dataset.note });

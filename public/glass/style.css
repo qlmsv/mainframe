@@ -1784,3 +1784,40 @@ button.fac-st:hover{background:var(--glass-2)}
 .meet-past > summary::-webkit-details-marker{display:none}
 .meet-past[open] > summary{margin-bottom:var(--sp-2)}
 .meet-live .p-h{margin-bottom:0}
+
+/* Маркетинг: день отдела по расписанию (7.12.2026) */
+.mk-day .it{align-items:center}
+.mk-day .it.later{opacity:.62}
+.mk-dt{flex:none;width:44px;font-size:var(--fs-s);color:var(--ink-2)}
+/* Неделя постов: дни колонками, сети строками, точка на пост цветом статуса */
+.mk-cal{display:grid;grid-template-columns:minmax(76px,auto) repeat(7,minmax(0,1fr));gap:4px;margin-bottom:var(--sp-3)}
+.mk-cal button{border:1px solid transparent;background:none;color:var(--ink-2);border-radius:10px;font:inherit;cursor:pointer}
+.mk-dh{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;font-size:var(--fs-xs);text-transform:lowercase}
+.mk-dh b{font-size:var(--fs-l);color:var(--ink)}
+.mk-dh.now b{color:var(--wait)}
+.mk-nh{text-align:left;padding:0 6px;font-size:var(--fs-s);font-weight:600;color:var(--ink)!important}
+.mk-c{min-height:34px;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:3px;padding:4px;background:var(--glass)!important;border-color:var(--line)!important}
+.mk-c.now{border-color:rgba(248,200,102,.35)!important}
+.mk-cal .on{background:rgba(255,255,255,.16)!important;border-color:rgba(255,255,255,.35)!important}
+.mk-cal button:hover{background:rgba(255,255,255,.1)}
+.mk-d{display:inline-block;width:8px;height:8px;border-radius:50%;background:#d4ccc6}
+.mk-d.ok{background:var(--ok)}.mk-d.wait{background:var(--wait)}.mk-d.bad{background:var(--bad)}
+.mk-lg{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--ink-3)}
+.mk-lg .mk-d{margin-left:6px}
+.mk-tb + .mk-tb{margin-top:var(--sp-4)}
+@media (max-width:640px){
+  .mk-cal{grid-template-columns:58px repeat(7,minmax(0,1fr));gap:3px}
+  .mk-nh{padding:0 2px;font-size:var(--fs-xs)}
+  .mk-c{min-height:30px;padding:3px;gap:2px}
+  .mk-d{width:6px;height:6px}
+  .mk-lg{display:none}
+}
+.mk-ns{display:none}
+@media (max-width:640px){
+  .mk-day .it{flex-direction:row;align-items:center;gap:var(--sp-3)}
+  .mk-dt{width:40px}
+  .mk-nf{display:none}.mk-ns{display:inline}
+  .mk-cal{grid-template-columns:40px repeat(7,minmax(0,1fr))}
+}
+.mk-tb td:first-child{overflow-wrap:normal;word-break:normal;hyphens:auto}
+@media (max-width:640px){ .mk-tb th,.mk-tb td{padding:8px 5px} }

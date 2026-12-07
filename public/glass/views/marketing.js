@@ -2,13 +2,15 @@
 // чипы статусов. Таблицы только там, где колонки сравнивают числа; всё остальное строками, которые
 // на телефоне переносятся, а не уезжают за край (аудит 6.12.2026).
 import { headers } from '../api.js';
-import { D, dashboard, empName, listOf, optionalAvailable, ownerName, sameName, stages } from '../data.js';
+import { D, dashboard, empName, listOf, optionalAvailable, ownerName, placeOfAgent, projById, sameName, stages } from '../data.js';
 import { dShort, esc, hm, money, plural, toTs, txt, txtLines } from '../format.js';
 import { I } from '../icons.js';
 import { btn, need, ph, subnav, tile } from '../parts.js';
 import { render } from '../render.js';
 import { S } from '../state.js';
 import { rvSrc } from './crm.js';
+import { todayPanel } from './deals.js';
+import { DAY_ST, dayRows } from './marketing-day.js';
 import { overviewParts } from './marketing-overview.js';
 
 export const MKT = [
@@ -17,10 +19,10 @@ export const MKT = [
   ['marketing/growth', 'Привлечение', 'megaphone', 'Реклама, SEO, партнёрства, мероприятия. Смотрит, сколько заявок становятся покупателями.'],
   ['marketing/crm', 'CRM-маркетинг', 'users', 'Те, кто уже оставил контакт или купил: первая покупка, возврат, следующий продукт.'],
   ['marketing/analytics', 'Аналитика', 'chart', 'Путь от первого касания до сделки: куда выгоднее вложить следующий рубль.'],
-  ['marketing/product', 'Продукт', 'bulb', 'Клиенты и конкуренты, позиционирование, офферы, материалы для продаж.'],
+  ['marketing/product', 'Конкуренты', 'bulb', 'Что набирает у конкурентов и идеи для видео из их топа.'],
 ];
 export const MKT_DEPT = { 'marketing':'head', 'marketing/product':'product', 'marketing/growth':'growth', 'marketing/content':'content', 'marketing/crm':'crm', 'marketing/analytics':'analytics' };
-export const DEPT_TITLE = { head:'Руководитель маркетинга', product:'Продуктовый маркетинг', growth:'Привлечение', content:'Контент и бренд', crm:'CRM-маркетинг', analytics:'Аналитика' };
+export const DEPT_TITLE = { head:'Руководитель маркетинга', product:'Конкуренты', growth:'Привлечение', content:'Контент и бренд', crm:'CRM-маркетинг', analytics:'Аналитика' };
 const ROUTE_OF = Object.fromEntries(Object.entries(MKT_DEPT).map(([r, d]) => [d, r]));
 export const MKT_WAIT = 'ждёт Кая'; // значение в базе; на экране всегда «ждёт тебя»
 export const MKT_COLS = [['сделать', 'Сделать'], ['в работе', 'В работе'], [MKT_WAIT, 'Ждёт тебя'], ['готово', 'Готово']];
@@ -135,7 +137,9 @@ function deptPlanLine(dept, v) {
 }
 function deptTop(dept, v, f) {
   const crm = optionalAvailable('crm') && D.crm, g = MKT_GOALS[dept](f, v), line = deptPlanLine(dept, v), sched = dashboard().marketingSchedule?.[dept];
-  const goal = crm ? tile({ lab: esc(cap(g.label)), ic:'target', icr:true, val:`<span class="num">${g.big}</span>${g.of ? `<span class="t-of"> из ${g.of}</span>` : ''}`, cap: esc([factWhen(f, v), g.extra].filter(Boolean).join(' · ')), meter: g.of ? pct(g.big, g.of) : null })
+  const fu = D.mkt?.pulse?.funnel;
+  const goal = dept === 'product' ? tile({ lab:'Идей из топа за 7 дней', ic:'flame', icr:true, val:`<span class="num">${fu?.cur.ideas ?? 0}</span>${fu ? delta(fu.cur.ideas, fu.prev.ideas) : ''}`, cap: fu ? `видео в банке ${fu.cur.videos} · снято ${fu.cur.shot}` : '' })
+    : crm ? tile({ lab: esc(cap(g.label)), ic:'target', icr:true, val:`<span class="num">${g.big}</span>${g.of ? `<span class="t-of"> из ${g.of}</span>` : ''}`, cap: esc([factWhen(f, v), g.extra].filter(Boolean).join(' · ')), meter: g.of ? pct(g.big, g.of) : null })
     : tile({ lab:'Факт', ic:'target', icr:true, val:'<span class="muted">нет</span>', cap:'CRM не подключена' });
   const plan = `<div class="tile tile-text"><div class="t-h"><span>Задача отдела по плану</span><span class="t-icr">${I('doc', 13)}</span></div><p>${line ? esc(line) : v ? 'В плане для отдела пока ничего нет.' : 'Плана пока нет.'}</p>${sched ? `<div class="t-c">${I('clock', 12)}каждый день: ${txt(sched)}</div>` : ''}</div>`;
   return `<section class="tiles mk-top" style="--n:2">${goal}${plan}</section>`;
@@ -154,22 +158,34 @@ export function mktFunnel(pl) {
 }
 const isoDayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 // Свежая сводка руководителя (утреннее собрание): то, с чего начинается день маркетинга.
-function summary(reports) {
-  const r = reports.find((x) => x.dept === 'head' && x.kind !== 'решение');
+function summary(reports, dept = 'head') {
+  const r = reports.find((x) => x.dept === dept && x.kind !== 'решение');
   if (!r) return '';
   return `<section class="mk-sum" aria-label="Сводка руководителя"><p class="pre">${txtLines(clipT(r.text, 600))}</p><small>${esc(mktWho(r.author))}, ${dayLabel(isoDayOf(r.at)).toLowerCase()} в ${hm(r.at)}</small></section>`;
 }
 
-// «Ждёт тебя»: посты на «да», решения руководителя и что застряло, одной панелью. Пусто: одна спокойная строка.
-function waitingFor(c, reports, alerts) {
+// «Ждёт тебя»: посты на «да» и решения руководителя одной панелью. Пусто: одна спокойная строка.
+function waitingFor(c, reports) {
   const posts = c.waiting || [], dec = reports.filter((r) => r.kind === 'решение' && r.at > Date.now() - 2 * 864e5);
   const n = posts.length + dec.length;
-  // Посты уже стоят выше с кнопками: строка «N постов ждут твоего «да»» их только повторила бы.
-  alerts = posts.length ? alerts.filter((a) => !/твоего «да»/.test(a.text)) : alerts;
-  const stuck = alerts.length ? `<div class="wf-stuck"><div class="list-h">Застряло</div><ul class="wf-al">${alerts.map((a) => `<li>${esc(a.text)}${a.dept && a.dept !== 'head' && ROUTE_OF[a.dept] !== S.route ? ` <button type="button" class="lnk" data-nav="${ROUTE_OF[a.dept]}">${esc(DEPT_TITLE[a.dept])}</button>` : ''}</li>`).join('')}</ul></div>` : '';
-  if (!n && !stuck) return `<p class="mk-calm">${I('check', 14)}Ничего не ждёт тебя</p>`;
+  if (!n) return `<p class="mk-calm">${I('check', 14)}Ничего не ждёт тебя</p>`;
   const items = [...posts.map((r) => postItem(r, { full:true })), ...dec.map((r) => item({ t: `Решение: ${esc(mktWho(r.author))}`, s: 'ответь в чате руководителя, например «1Б, 2А»', b: `<p class="pre">${txtLines(r.text)}</p>`, cls:'wait' }))];
-  return sec('wait', 'bell', 'Ждёт тебя', n ? `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}` : '', `${items.length ? list(items) : ''}${stuck}`, n ? `<span class="cnt num">${n}</span>` : '', 'mk-wait');
+  return sec('wait', 'bell', 'Ждёт тебя', `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`, list(items), `<span class="cnt num">${n}</span>`, 'mk-wait');
+}
+
+// «Как идёт день» (Kai 7.12.2026): задачи отдела по расписанию на сегодня и что с каждой стало, а под ними
+// то, что застряло. Сразу видно, работает ли конвейер. Отдел: его сотрудники из marketingStaff.
+const deptOfProj = (p) => mktStaff().find(([n]) => mktProj(n)?.id === p.id)?.[1] || (placeOfAgent(p) === 'marketing' ? 'head' : '');
+function dayPanel(dept, alerts) {
+  const rows = dayRows((D.tasks || []).filter((t) => { const p = projById(t.project_id), d = p ? deptOfProj(p) : ''; return d && (dept === 'head' || d === dept); }));
+  const past = rows.filter((r) => r.st !== 'later'), bad = past.filter((r) => DAY_ST[r.st][0] === 'bad').length, done = past.filter((r) => r.st === 'done').length;
+  if (!rows.length && !alerts.length) return '';
+  const who = (r) => { const p = projById(r.project_id); return p ? esc(empName(p)) : ''; };
+  const body = rows.length ? `<ul class="list mk-day">${rows.map((r) => `<li class="it${r.st === 'later' ? ' later' : ''}"><span class="mk-dt num">${hm(r.at)}</span><div class="it-m"><div class="it-t"><button type="button" class="lnk" data-calitem="ai:${esc(r.id)}">${txt(r.name)}</button></div><div class="it-s">${who(r)}</div></div><div class="it-r">${chip(DAY_ST[r.st])}</div></li>`).join('')}</ul>` : '';
+  const stuck = alerts.length ? `<div class="wf-stuck"><div class="list-h">Застряло</div><ul class="wf-al">${alerts.map((a) => `<li>${esc(a.text)}${a.dept && a.dept !== 'head' && ROUTE_OF[a.dept] !== S.route ? ` <button type="button" class="lnk" data-nav="${ROUTE_OF[a.dept]}">${esc(DEPT_TITLE[a.dept])}</button>` : ''}</li>`).join('')}</ul></div>` : '';
+  const sub = rows.length ? (past.length ? `сделано ${done} из ${past.length}${rows.length > past.length ? ` · впереди ${rows.length - past.length}` : ''}` : `первая задача в ${hm(rows[0].at)}`) : 'по расписанию сегодня ничего';
+  const right = bad ? `<span class="st bad">сбой ${bad}</span>` : alerts.length ? `<span class="st wait">застряло ${alerts.length}</span>` : past.length ? '<span class="st ok">по плану</span>' : '';
+  return sec('day', 'clock', 'Как идёт день', sub, body + stuck, right);
 }
 
 /* ---------- GPT у поста: обложка и замечания (src/mkt-gpt.js) ---------- */
@@ -226,14 +242,35 @@ export function mktWaiting(c) {
   if (!rows.length) return '';
   return sec('wait', 'check', 'Ждут твоего «да»', 'Одобренный пост уходит в публикацию', list(rows.map((r) => postItem(r, { full:true }))), `<span class="cnt num">${rows.length}</span>`, 'mk-wait');
 }
-function postsPanel(c) {
-  const net = S.ui.mknet || 'all', all = (c.posts || []).filter((r) => r.status !== MKT_WAIT);
-  const nets = [...new Set(all.map((r) => r.network))];
-  const rows = all.filter((r) => net === 'all' || r.network === net);
-  const seg = nets.length > 1 ? `<div class="seg" role="group" aria-label="Сеть"><button type="button" data-mknet="all" aria-pressed="${net === 'all'}">Все</button>${nets.map((n) => `<button type="button" data-mknet="${esc(n)}" aria-pressed="${net === n}">${esc(netName(n))}</button>`).join('')}</div>` : '';
-  let day = '';
-  const body = rows.length ? `<ul class="list">${rows.map((r) => { const h = r.day !== day ? `<li class="list-h">${dayLabel(r.day)}</li>` : ''; day = r.day; return h + postItem(r, { grouped:true }); }).join('')}</ul>` : note('Постов пока нет. Они появятся после первого прогона контент-конвейера.');
-  return sec('posts', 'doc', 'Публикации', 'За 3 дня: черновики, одобренные и вышедшие', body, seg);
+// Неделя контента: дни колонками, сети строками, в клетке точка на каждый пост цветом статуса. Нажатие на
+// день, сеть или клетку показывает под сеткой посты этого выбора. Посты «ждёт тебя» стоят выше с кнопками.
+const NET_SHORT = { threads:'Thr', linkedin:'In', telegram:'TG', instagram:'IG', youtube:'YT', blog:'Блог' };
+const NET_ORDER = ['threads', 'linkedin', 'telegram', 'instagram', 'youtube', 'blog'];
+function weekPosts(c, launches) {
+  const byId = new Map();
+  for (const r of [...(c.waiting || []), ...(c.posts || []), ...launches]) if (r && !byId.has(r.id)) byId.set(r.id, r);
+  return [...byId.values()].filter((r) => r.status !== 'отказ');
+}
+function postsPanel(c, launches) {
+  const all = weekPosts(c, launches), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const days = [-3, -2, -1, 0, 1, 2, 3].map((k) => isoDayOf(t0.getTime() + k * 864e5)), today = days[3];
+  const nets = [...new Set(all.map((r) => r.network))].sort((a, b) => (NET_ORDER.indexOf(a) + 1 || 99) - (NET_ORDER.indexOf(b) + 1 || 99));
+  // Без выбора: сегодня, а если сегодня пусто, ближайший прошедший день с постами.
+  const busy = days.slice(0, 4).reverse().find((d) => all.some((r) => r.day === d));
+  const day = days.includes(S.ui.mkday) ? S.ui.mkday : busy || today, net = nets.includes(S.ui.mknet) ? S.ui.mknet : 'all';
+  const wd = (d) => { const x = dayOf(d); return `${x.toLocaleDateString('ru', { weekday:'short' })}<b class="num">${x.getDate()}</b>`; };
+  const dot = (r) => `<i class="mk-d ${(ST_POST[r.status] || ['free'])[0]}" title="${esc((ST_POST[r.status] || ['', r.status])[1])}"></i>`;
+  const cell = (d, n) => { const l = all.filter((r) => r.day === d && r.network === n); return `<button type="button" class="mk-c${d === day && (net === 'all' || net === n) ? ' on' : ''}${d === today ? ' now' : ''}" data-mkday="${d}" data-mknet="${esc(n)}" aria-label="${esc(netName(n))}, ${esc(dayRu(d))}: ${l.length ? `${l.length} ${plural(l.length, 'пост', 'поста', 'постов')}` : 'пусто'}">${l.map(dot).join('')}</button>`; };
+  const grid = nets.length ? `<div class="mk-cal" role="group" aria-label="Посты недели">
+    <span></span>${days.map((d) => `<button type="button" class="mk-dh${d === day ? ' on' : ''}${d === today ? ' now' : ''}" data-mkday="${d}" data-mknet="all">${wd(d)}</button>`).join('')}
+    ${nets.map((n) => `<button type="button" class="mk-nh${net === n ? ' on' : ''}" data-mkday="${day}" data-mknet="${net === n ? 'all' : esc(n)}"><span class="mk-nf">${esc(netName(n))}</span><span class="mk-ns" aria-hidden="true">${esc(NET_SHORT[n] || netName(n).slice(0, 3))}</span></button>${days.map((d) => cell(d, n)).join('')}`).join('')}</div>` : '';
+  const sel = all.filter((r) => r.day === day && (net === 'all' || r.network === net));
+  const rows = sel.filter((r) => r.status !== MKT_WAIT).sort((a, b) => (NET_ORDER.indexOf(a.network) - NET_ORDER.indexOf(b.network)) || a.id - b.id), waitN = sel.length - rows.length;
+  const head_ = `<div class="list-h">${dayLabel(day)}${net !== 'all' ? ` · ${esc(netName(net))}` : ''}${waitN ? ` · ещё ${waitN} ${waitN === 1 ? 'ждёт' : 'ждут'} тебя выше` : ''}</div>`;
+  const body = !all.length ? note('Постов пока нет. Они появятся после первого прогона контент-конвейера.')
+    : `${grid}${head_}${rows.length ? list(rows.map((r) => postItem(r, { grouped:true }))) : note(waitN ? 'Остальные посты этого дня ждут твоего «да» выше.' : 'В этот день постов нет.')}`;
+  const legend = '<span class="mk-lg"><i class="mk-d free"></i>черновик<i class="mk-d wait"></i>ждёт<i class="mk-d ok"></i>одобрен, вышел</span>';
+  return sec('posts', 'calendar', 'Неделя постов', 'Три дня назад, сегодня и три дня вперёд', body, all.length ? legend : '');
 }
 export function mktTop(c) {
   const rows = c.top || [];
@@ -243,10 +280,6 @@ export function mktTop(c) {
 function bestPanel(pl) {
   const best = pl?.best || [];
   return sec('best', 'up', 'Лучшие посты', 'За 30 дней: сначала заявки, потом реакции', best.length ? list(best.map((r) => item({ t: link(r.url, txt(clipT(r.text, 110))), s: `${esc(netName(r.network))} · ${esc(r.style || 'без стиля')} · ${esc(dayRu(r.day))}`, r: `${stat(nf(r.views), 'просм.')}${stat(`${r.er}%`, 'реакций')}${stat(r.leads || 0, 'заявок')}` }))) : note('Появятся, когда у вышедших постов будут просмотры и реакции.'));
-}
-function timesPanel(pl) {
-  const times = pl?.times || [];
-  return sec('time', 'clock', 'Лучшее время выхода', 'По средним просмотрам', times.length ? list(times.map((t) => item({ t: esc(netName(t.network)), s: `постов ${t.best.posts} из ${t.posts}`, r: stat(`${t.best.hour}:00`, `≈${nf(t.best.views)} просм.`) }))) : note('Посчитается, когда в сети будет хотя бы 4 вышедших поста с цифрами.'));
 }
 export function mktVideos(c) {
   const rows = c.videos || [], n = rows.filter((r) => r.status === 'снять').length;
@@ -261,12 +294,34 @@ export function mktStyles(c) {
   const rows = c.styles || [];
   return sec('styles', 'chart', 'Стили текстов', 'Средние цифры у вышедших постов', rows.length ? list(rows.map((r) => item({ t: esc(r.name), s: `постов ${r.posts || 0} · вышло ${r.out || 0}`, r: `${stat(nf(r.views), 'просм.')}${stat(nf(r.reactions), 'реакц.')}${stat(r.leads || 0, 'заявок')}` }))) : note('Сравнение появится, когда выйдут посты разных стилей.'));
 }
-function weekPanel(launches) {
-  return sec('week', 'calendar', 'Ближайшая неделя', 'Даты постов из контент-плана', launches.length ? list(launches.map((p) => item({ t: `<span class="tag">${esc(netName(p.network))}</span>${chip(ST_POST[p.status] || ['free', p.status])}`, s: dayLabel(p.day), b: `<p class="clamp2">${txt(clipT(p.text, 160))}</p>` }))) : note('На неделю вперёд постов нет. Рекламные кампании сюда пока не попадают.'), `<button type="button" class="pill-sm" data-nav="marketing/content">Контент ${I('chevR', 12)}</button>`);
-}
 function crmSteps(f, v) {
   const rows = stages().filter((x) => x.id !== 'dup').map((x) => [x, f.cl.filter((c) => c.stage === x.id).length]).filter(([, n]) => n), max = Math.max(1, ...rows.map(([, n]) => n));
   return sec('steps', 'layers', 'Заявки по шагам', esc(factWhen(f, v)), rows.length ? `<div class="fn">${rows.map(([x, n]) => `<div class="fn-r"><span class="fn-l">${esc(x.name)}</span><span class="fn-b"><i style="width:${pct(n, max)}%;background:${x.c}"></i></span><span class="fn-v num">${n}</span></div>`).join('')}</div>` : note('Заявок за период нет.'), `<button type="button" class="pill-sm" data-nav="crm">Продажи ${I('chevR', 12)}</button>`);
+}
+
+// «Что работает» (Аналитика): сети и стили рядом, числа в колонках. Сеть: вышло, средние просмотры, доля
+// реакций, заявки, лучшее время. На телефоне остаются главные колонки.
+function worksPanel(pl, c) {
+  const nets = pl?.networks || [], times = new Map((pl?.times || []).map((t) => [t.network, t.best.hour])), st = c.styles || [];
+  const n0 = (v) => (v ? `${v}` : '<span class="muted">0</span>');
+  const netT = nets.length ? `<table class="tbl static mk-tb"><thead><tr><th>Сеть</th><th class="r">Вышло</th><th class="r">Просм.</th><th class="r hm">Реакций</th><th class="r">Заявок</th><th class="r hm">Лучшее время</th></tr></thead><tbody>${nets.map((r) => `<tr><td><b>${esc(netName(r.network))}</b></td><td class="r num">${r.posts}</td><td class="r num">${nf(r.views)}</td><td class="r num hm">${r.er == null ? '–' : `${r.er}%`}</td><td class="r num">${n0(r.leads)}</td><td class="r num hm">${times.has(r.network) ? `${times.get(r.network)}:00` : '–'}</td></tr>`).join('')}</tbody></table>` : '';
+  const stT = st.length ? `<table class="tbl static mk-tb"><thead><tr><th>Стиль</th><th class="r">Вышло</th><th class="r">Просм.</th><th class="r hm">Реакций</th><th class="r">Заявок</th></tr></thead><tbody>${st.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td class="r num">${r.out || 0}</td><td class="r num">${nf(r.views)}</td><td class="r num hm">${nf(r.reactions)}</td><td class="r num">${n0(r.leads)}</td></tr>`).join('')}</tbody></table>` : '';
+  return sec('works', 'chart', 'Что работает', 'Вышедшие посты за 30 дней, просмотры в среднем на пост', netT || stT ? `${netT}${stT}` : note('Посчитается, когда у вышедших постов появятся цифры.'));
+}
+
+/* ---------- Привлечение: расход, цена заявки, каналы ---------- */
+function growthTiles(o, f) {
+  const m = o.m, leads = m.cohort ? m.cohort.length : f.n, cur = m.currency;
+  const cpl = m.spend != null && leads ? m.spend / leads : null, lim = 15;
+  const cplTile = tile({ lab:'Цена заявки', ic:'target', icr:true, val: cpl == null ? '<span class="muted">нет</span>' : money(cpl, cur || 'USD'),
+    cap: cpl == null ? (m.spend == null ? 'расходы месяца не внесены' : 'заявок пока нет') : `расход ${S.money ? money(m.spend, cur) : '•••'} на ${leads} ${plural(leads, 'заявку', 'заявки', 'заявок')}${cur === 'USD' && cpl > lim ? ' · выше $15 из плана' : ''}` });
+  return `<section class="tiles" style="--n:2">${o.spendTile}${cplTile}</section>`;
+}
+function channelsPanel(f, v) {
+  const by = new Map();
+  for (const c of f.cl) { const [k, lab, col] = rvSrc(c.source), x = by.get(k) || { lab, col, n:0, won:0 }; x.n++; if (['won', 'paid'].includes(c.stage)) x.won++; by.set(k, x); }
+  const rows = [...by.values()].sort((a, b) => b.n - a.n), max = Math.max(1, ...rows.map((x) => x.n));
+  return sec('chan', 'megaphone', 'Заявки по каналам', esc(factWhen(f, v)), rows.length ? `<div class="fn">${rows.map((x) => `<div class="fn-r"><span class="fn-l">${esc(x.lab)}</span><span class="fn-b"><i style="width:${pct(x.n, max)}%;background:${x.col}"></i></span><span class="fn-v num">${x.n}${x.won ? ` <small class="up">оплат ${x.won}</small>` : ''}</span></div>`).join('')}</div>` : note('Заявок за период нет.'), `<button type="button" class="pill-sm" data-nav="crm">Продажи ${I('chevR', 12)}</button>`);
 }
 
 /* ---------- Задачи и отчёты ---------- */
@@ -274,7 +329,7 @@ export function mktKanban(tasks, dept, depts = {}) {
   const staff = mktStaff().filter(([n, d]) => (dept === 'head' || d === dept) && mktProj(n));
   const card = (t) => { const i = MKT_COLS.findIndex(([k]) => k === t.status);
     const mv = (j, ic, lab) => `<button type="button" class="ibtn xs" data-mkt-mv="${t.id}" data-to="${esc(MKT_COLS[j][0])}" aria-label="${lab} «${esc(MKT_COLS[j][1])}»">${I(ic, 13)}</button>`;
-    return `<li class="kb-card"><p>${txt(t.title)}</p>${t.note ? `<small class="muted">${txt(t.note)}</small>` : ''}<div class="kb-m"><span>${esc(mktWho(t.owner))}${dept === 'head' && t.dept !== 'head' ? ` · ${esc(depts[t.dept] || DEPT_TITLE[t.dept] || '')}` : ''}</span><span class="kb-mv">${i > 0 ? mv(i - 1, 'arrowL', 'Назад в') : ''}${i < MKT_COLS.length - 1 ? mv(i + 1, 'arrowR', 'Дальше в') : ''}</span></div></li>`; };
+    return `<li class="kb-card"><p>${txt(t.title)}</p>${t.note ? `<small class="muted">${txt(t.note)}</small>` : ''}<div class="kb-m"><span>${esc(mktWho(t.owner))}${dept === 'head' && t.dept !== 'head' ? ` · ${esc(DEPT_TITLE[t.dept] || depts[t.dept] || '')}` : ''}</span><span class="kb-mv">${i > 0 ? mv(i - 1, 'arrowL', 'Назад в') : ''}${i < MKT_COLS.length - 1 ? mv(i + 1, 'arrowR', 'Дальше в') : ''}</span></div></li>`; };
   const add = `<form class="kb-add" data-form="mkt-add" data-id="${dept}"><label class="vh" for="mkAdd">Новая задача</label><input class="inp" id="mkAdd" name="title" data-keep="mkt-add" placeholder="Новая задача" maxlength="200" autocomplete="off">${staff.length > 1 ? `<label class="vh" for="mkOwn">Кому</label><select class="inp" id="mkOwn" name="owner">${staff.map(([n]) => `<option value="${esc(n)}">${esc(mktWho(n))}</option>`).join('')}</select>` : staff.length ? `<input type="hidden" name="owner" value="${esc(staff[0][0])}">` : ''}<button class="btn sm" type="submit">${I('plus', 14)}Добавить</button></form>`;
   const cols = MKT_COLS.map(([k, lab], i) => { const l = tasks.filter((t) => t.status === k); return `<div class="kb-col${k === MKT_WAIT ? ' wait' : ''}" role="group" aria-label="${lab}"><div class="kb-h"><span>${lab}</span><span class="cnt num">${l.length}</span></div><ul class="kb-list">${l.map(card).join('')}</ul>${i === 0 ? add : ''}</div>`; }).join('');
   const open = tasks.filter((t) => t.status !== 'готово').length, wait = tasks.filter((t) => t.status === MKT_WAIT).length;
@@ -309,11 +364,12 @@ function planForm(m) {
 
 /* ---------- Страницы ---------- */
 function head(dept) {
-  const lead = mktStaff().find(([, d]) => d === dept), p = lead ? mktProj(lead[0]) : null;
+  // Топ конкурентов собирает контент: у вкладки «Конкуренты» своего агента обычно нет.
+  const lead = mktStaff().find(([, d]) => d === dept) || (dept === 'product' ? mktStaff().find(([, d]) => d === 'content') : null), p = lead ? mktProj(lead[0]) : null;
   const title = dept === 'head' ? 'Маркетинг' : DEPT_TITLE[dept];
   return `${ph(esc(title), p ? `Ведёт ${esc(empName(p))}` : 'Агент не назначен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true) : '')}${subnav()}`;
 }
-const needs = () => ['projects', 'memory', 'mkt', ...(optionalAvailable('crm') ? ['crm'] : [])];
+const needs = () => ['projects', 'memory', 'mkt', 'tasks', ...(optionalAvailable('crm') ? ['crm'] : [])];
 const skel = `<div class="tiles" style="--n:4">${'<div class="sk" style="height:112px;border-radius:16px"></div>'.repeat(4)}</div><div class="sk" style="height:220px;border-radius:20px"></div>`;
 export function renderMktPage(dept) {
   if (!optionalAvailable('mkt')) return ph('Маркетинг', '') + `<div class="empty"><span class="e-ic">${I('megaphone', 15)}</span><b>Маркетинг не подключён</b><span>Этот раздел появится после подключения модуля.</span></div>`;
@@ -323,16 +379,25 @@ function headBody() {
   const b = D.mkt || {}, v = planNote(), f = mktFacts(v), c = b.content || {}, pl = b.pulse, reports = b.reports || [];
   const o = overviewParts(b.overview, dashboard().marketingPlan, optionalAvailable('crm') ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
   const alerts = [...mktAlertsOf(pl, 'head'), ...o.alerts.map((text) => ({ dept:'head', text }))];
-  return `<div class="mkt">${summary(reports)}${goalTiles(v, f, pl, o)}${waitingFor(c, reports, alerts)}${mktFunnel(pl)}
-    ${folded(() => `${mktKanban(b.tasks || [], 'head', b.depts)}${weekPanel(o.launches)}${mktFeed(reports)}${planPanel(v, f, planForm(o.m) + o.setup)}`)}</div>`;
+  return `<div class="mkt">${summary(reports)}${goalTiles(v, f, pl, o)}${waitingFor(c, reports)}${dayPanel('head', alerts)}${mktFunnel(pl)}
+    ${folded(() => `${mktKanban(b.tasks || [], 'head', b.depts)}${mktFeed(reports)}${planPanel(v, f, planForm(o.m) + o.setup)}`)}</div>`;
 }
+// Отдел: цифры, «ждёт тебя», день по расписанию, главное отдела; остальное свёрнуто. Свёрнутые панели строятся
+// внутри folded(), иначе они собираются раньше и остаются открытыми.
 function deptBody(dept) {
   const b = D.mkt || {}, v = planNote(), f = mktFacts(v), c = b.content || {}, pl = b.pulse;
   const tasks = (b.tasks || []).filter((t) => t.dept === dept), reports = (b.reports || []).filter((r) => r.dept === dept);
-  const main = dept === 'content' ? `${waitingFor(c, [], mktAlertsOf(pl, dept))}${postsPanel(c)}`
-    : dept === 'analytics' ? `${waitingFor({}, [], mktAlertsOf(pl, dept))}${mktFunnel(pl)}${bestPanel(pl)}`
-      : `${waitingFor({}, [], mktAlertsOf(pl, dept))}${dept === 'crm' && optionalAvailable('crm') ? crmSteps(f, v) : dept === 'product' ? mktTop(c) : ''}`;
-  const more = dept === 'content' ? `${mktFunnel(pl)}${bestPanel(pl)}${timesPanel(pl)}${mktTop(c)}${mktVideos(c)}${mktStyles(c)}`
-    : dept === 'analytics' ? `${timesPanel(pl)}${mktStyles(c)}` : '';
-  return `<div class="mkt">${deptTop(dept, v, f)}${main}${folded(() => `${more}${mktKanban(tasks, dept, b.depts)}${mktFeed(reports)}`)}</div>`;
+  const crm = optionalAvailable('crm') && D.crm;
+  const o = () => overviewParts(b.overview, dashboard().marketingPlan, crm ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
+  const top = `${deptTop(dept, v, f)}${dept === 'growth' ? growthTiles(o(), f) : ''}`;
+  const wait = waitingFor(dept === 'content' ? c : {}, []), day = dayPanel(dept, mktAlertsOf(pl, dept));
+  const main = {
+    content: () => postsPanel(c, b.overview?.launches || []),
+    growth: () => (crm ? channelsPanel(f, v) : ''),
+    crm: () => (crm ? `${todayPanel()}${crmSteps(f, v)}` : ''),
+    analytics: () => `${worksPanel(pl, c)}${bestPanel(pl)}`,
+    product: () => `${mktTop(c)}${mktVideos(c)}`,
+  }[dept]?.() || '';
+  const more = { analytics: () => mktFunnel(pl) }[dept] || (() => '');
+  return `<div class="mkt">${dept === 'analytics' ? summary(reports, 'analytics') : ''}${top}${wait}${day}${main}${folded(() => `${more()}${mktKanban(tasks, dept, b.depts)}${mktFeed(reports)}`)}</div>`;
 }
