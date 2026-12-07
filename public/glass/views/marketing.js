@@ -29,8 +29,9 @@ export const MKT_COLS = [['сделать', 'Сделать'], ['в работе
 export const mktStaff = () => listOf(dashboard().marketingStaff)
   .filter((entry) => entry?.name && entry?.department)
   .map(({ name, department }) => [name, department]);
-export const MKT_CALLED = ['talk', 'offer', 'thinking', 'invoice', 'won', 'expensive'];
-export const MKT_HELD = ['offer', 'thinking', 'invoice', 'won', 'expensive'];
+// CRM stages (7.12.2026): new Заявка → booking Связались → talk Созвон назначен → offer Созвон прошёл → won Оплата / lost Отказ.
+export const MKT_CALLED = ['talk', 'offer', 'won'];
+export const MKT_HELD = ['offer', 'won'];
 export const mktProj = (name) => (D.projects || []).find((x) => sameName(x.name, name) || sameName(empName(x), name));
 export const mktWho = (name) => { const p = mktProj(name); return p ? empName(p) : name || ownerName(); };
 export const dmy = (s) => { const m = String(s || '').match(/(\d\d)\.(\d\d)\.(\d{4})/); return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime() : 0; };
@@ -347,7 +348,7 @@ const CURS = ['USD', 'RUB', 'KZT', 'EUR'];
 function planForm(m) {
   const p = dashboard().marketingPlan || {}, now = new Date(), cur = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const t = m?.active ? p.targets || {} : {}, all = p.sources === 'all', srcs = [...new Set((D.crm?.clients || []).map((c) => c.source).filter(Boolean))].sort();
-  const st = stages().filter((x) => x.id !== 'dup' && x.kind !== 'lost'), qs = Array.isArray(p.qualifiedStages) && p.qualifiedStages.length ? p.qualifiedStages : ['talk', 'offer', 'thinking', 'invoice', 'won'];
+  const st = stages().filter((x) => x.id !== 'dup' && x.kind !== 'lost'), qs = Array.isArray(p.qualifiedStages) && p.qualifiedStages.length ? p.qualifiedStages : ['talk', 'offer', 'won'];
   const numIn = (k, lab) => `<label>${lab}<input class="inp" name="${k}" type="number" min="0" step="any" inputmode="decimal" value="${t[k] ?? ''}" placeholder="не задан"></label>`;
   const box = (name, v, lab, on) => `<label class="ck"><input type="checkbox" name="${name}" value="${esc(v)}" ${on ? 'checked' : ''}><span>${esc(lab)}</span></label>`;
   return `<details class="fold-s mk-plan" ${m?.active ? '' : 'open'}><summary>${m?.active ? 'Изменить план месяца' : 'Задать план месяца'}</summary>

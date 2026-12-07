@@ -2,22 +2,18 @@
 import { CLOSED, D, NEG, SRC_IC, clients, dealSum, openDeals, optionalAvailable, stageOf, stages } from '../data.js';
 import { clean, dayWord, esc, isoDay, money, plural, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
-import { btn, emptyBox, foldPanel, need, ph, phPlace } from '../parts.js';
+import { btn, emptyBox, need, ph, phPlace } from '../parts.js';
 import { S } from '../state.js';
-import { netName, riverHtml, rvSrc } from './crm.js';
-import { meetBtn, meetPanel } from './meeting.js';
 
 /* ================= Сделки ================= */
 // An empty column says what comes here and what to do, not just «Пусто» (audit 4.12.2026).
 export const COL_EMPTY = {
   new:['inbox', 'Заявок нет', 'Заявки с сайта, из рекламы и постов появятся тут сами'],
-  booking:['send', 'Не с кем договариваться', 'Перетащи сюда заявку, когда написал человеку'],
-  talk:['calendar', 'Созвонов нет', 'Перетащи сюда сделку, когда созвон назначен'],
-  offer:['doc', 'Предложений нет', 'Сюда после созвона, когда отправил цену'],
-  thinking:['clock', 'Никто не думает', 'Сюда, если человек взял время подумать'],
-  invoice:['card', 'Счетов нет', 'Сюда, когда отправил счёт'],
+  booking:['send', 'Пока никому не написали', 'Сюда, когда написал человеку и ждёшь ответа'],
+  talk:['calendar', 'Созвонов не назначено', 'Сюда, когда договорились о созвоне'],
+  offer:['check', 'Созвонов не было', 'Сюда после созвона, пока ждёшь решения и оплаты'],
   won:['coins', 'Оплат пока нет', 'Сюда, когда деньги пришли'],
-  lost:['check', 'Пока всё в работе', 'Сюда сделки, которые не сложились, с причиной'],
+  lost:['check', 'Отказов нет', 'Сюда, если человек отказался, с причиной'],
 };
 export const colEmpty = (s) => { const [ic, b, t] = COL_EMPTY[s.id] || COL_EMPTY[s.kind === 'won' ? 'won' : s.kind === 'lost' ? 'lost' : ''] || ['plus', 'Пусто', 'Перетащи сюда карточку'];
   return `<div class="empty"><span class="e-ic">${I(ic, 15)}</span><b>${b}</b><span>${t}</span></div>`; };
@@ -87,39 +83,11 @@ export function todayPanel() {
     ${L.length ? `<div class="tw-l">${L.map(row).join('')}</div>` : `<div class="empty"><span class="e-ic">${I('check', 15)}</span><b>Сегодня писать никому не нужно</b><span>${next ? `Следующий шаг: ${txt(clean(next.name))}, ${dayWord(next.next_at)}` : 'У всех сделок в работе есть шаг с датой'}</span></div>`}
   </section>`;
 }
-// Where the paying people come from: leads, in work, paid and lost per source, and one plain conclusion.
-export function srcPanel() {
-  const all = clients().filter((c) => c.stage !== 'dup'); if (!all.length) return '';
-  const by = new Map();
-  for (const c of all) { const [id, name, col] = rvSrc(c.source); if (!by.has(id)) by.set(id, { name, col, ppl: [] }); by.get(id).ppl.push(c); }
-  const rows = [...by.values()].map((s) => ({ ...s, n: s.ppl.length, work: s.ppl.filter((c) => !CLOSED.includes(c.stage)).length, paid: s.ppl.filter(isWon).length, lost: s.ppl.filter((c) => NEG.includes(c.stage)) })).sort((a, b) => b.n - a.n || b.paid - a.paid);
-  const top = rows[0], best = [...rows].sort((a, b) => b.paid - a.paid)[0];
-  const noWhy = top.lost.filter((c) => !lostWhy(c)).length;
-  const say = best?.paid ? `Платят чаще всего из источника «${best.name}»: ${best.paid} из ${best.n}.`
-    : top.n >= 3 ? `${top.name}: ${top.n} ${plural(top.n, 'заявка', 'заявки', 'заявок')}, оплат пока нет${top.lost.length ? `, не сложилось ${top.lost.length}${noWhy ? ` (у ${noWhy} нет причины)` : ''}` : ''}.` : 'Оплат пока нет.';
-  return `<section class="panel sp" aria-labelledby="sp-h"><div class="p-h"><span class="p-ic">${I('wallet', 12)}</span><div><h2 id="sp-h">Откуда платят</h2><div class="sub">${esc(say)}</div></div></div>
-    <table class="tbl sp-t"><thead><tr><th>Откуда</th><th class="r">Заявок</th><th class="r">В работе</th><th class="r">Оплатили</th><th class="r">Не сложилось</th></tr></thead><tbody>${rows.map((s) => `<tr><td><span class="st-dot" style="--c:${s.col}"></span>${esc(s.name)}</td><td class="r num">${s.n}</td><td class="r num">${s.work || '<span class="muted">0</span>'}</td><td class="r num">${s.paid ? `<b class="ok">${s.paid}</b>` : '<span class="muted">0</span>'}</td><td class="r num">${s.lost.length || '<span class="muted">0</span>'}</td></tr>`).join('')}</tbody></table>
-  </section>`;
-}
-export function postAttribution() {
-  const rows = clients().filter((c) => c.stage !== 'dup'), posts = new Map();
-  const paid = new Set(['won', 'paid', ...(D.crm?.stageList || []).filter((x) => x.kind === 'won').map((x) => x.id)]);
-  for (const c of rows) {
-    if (!c.post || !c.post_id) continue;
-    const x = posts.get(c.post_id) || { post:c.post, leads:0, paid:0 };
-    x.leads++; if (paid.has(c.stage)) x.paid++;
-    posts.set(c.post_id,x);
-  }
-  const ranked = [...posts.values()].sort((a,b) => b.paid-a.paid || b.leads-a.leads);
-  const publishable = (D.crmPosts?.posts || []).slice(0, 30);
-  const tools = publishable.length && D.state?.postUrl ? `<form class="addbar gap" data-form="attribution-link"><label for="attrPost" class="vh">Опубликованный пост</label><select id="attrPost" class="inp" name="post" required><option value="">Выбери опубликованный пост</option>${publishable.map((x) => `<option value="${esc(x.id)}">${esc(netName(x.network)+' · '+(x.title || 'Пост'))}</option>`).join('')}</select><button class="btn" type="submit">Скопировать ссылку</button></form>` : '';
-  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('chart',12)}</span><div><h2>От публикации до оплаты</h2><div class="sub">${rows.length-ranked.reduce((n,x) => n+x.leads,0)} без подтверждённой связи с постом</div></div></div>${ranked.length ? ranked.slice(0,20).map((x) => `<div class="lrow"><span class="grow"><b>${txt(x.post.title || 'Публикация')}</b><small>${txt(netName(x.post.network))}</small></span><span class="chip">${x.leads} заявок</span><span class="chip">${x.paid} оплат</span></div>`).join('') : '<p class="muted">Пока нет связанных заявок. Для новых постов используй помеченную ссылку на форму, а для существующих сделок можно выбрать пост вручную.</p>'}${tools}</section>`;
-}
 export function renderDeals() {
   if (!optionalAvailable('crm')) return ph('Продажи', '') + emptyBox('deals', 'CRM не подключена', 'Воронка появится после подключения модуля.');
   const all = clients(), open = openDeals();
   const none = Boolean(D.crm) && !all.length;
-  const head = phPlace(D.crm ? (none ? 'Воронка продаж: сделок пока нет' : `Воронка: ${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'Воронка продаж', `${meetBtn('crm')}${none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}`) + meetPanel('crm');
+  const head = phPlace(D.crm ? (none ? 'Сделок пока нет' : `${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'CRM', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
   if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
   const body = need(['crm'], () => {
     const st = stages();
@@ -133,17 +101,14 @@ export function renderDeals() {
     // «Не ответили» has no column: its deals stay in the stage before it with a red mark.
     const open = st.filter((x) => !NEG.includes(x.id) && !TAG_ST.includes(x.id));
     const host = (id) => { for (let j = st.findIndex((x) => x.id === id) - 1; j >= 0; j--) if (open.includes(st[j])) return st[j].id; return open[0]?.id; };
-    const cols = [...open, { id:'lost', name:'Не сложилось', c:'#ff8d8d', group: NEG }];
+    const cols = [...open, { id:'lost', name:'Отказ', c:'#ff8d8d', group: NEG }];
     const whyCount = (ds) => { const m = new Map(); for (const c of ds) { const w = (lostWhy(c) || 'без причины').toLowerCase(); m.set(w, (m.get(w) || 0) + 1); } return [...m].map(([w, n]) => `${esc(w)} ${n}`).join(', '); };
     return `${banner}<div class="board" role="list" aria-label="Воронка по этапам" style="grid-template-columns:repeat(${cols.length},minmax(196px,1fr))">${cols.map((s) => {
       const ds = all.filter((c) => (s.group || [s.id]).includes(c.stage) || (TAG_ST.includes(c.stage) && host(c.stage) === s.id)), sm = dealSum(ds);
-      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Этапы «Не сложилось»' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur, { approx: sm.mixed }) : 'пусто'}</small></div>
+      return `<section class="col" role="listitem" style="--top:${s.c}" aria-label="${esc(s.name)}" data-stage="${esc(s.id)}"><div class="col-h"><div class="r1"><h3>${esc(s.name)}</h3><span class="cnt num">${ds.length}</span><button class="ibtn xs col-ed" type="button" ${s.group ? 'data-stage-list' : `data-stage-edit="${esc(s.id)}"`} aria-label="${s.group ? 'Причины отказа' : `Изменить этап «${esc(s.name)}»`}">${I(s.group ? 'dots' : 'settings', 13)}</button></div><small>${s.group ? (ds.length ? whyCount(ds) : 'пусто') : ds.length ? money(sm.v, sm.cur, { approx: sm.mixed }) : 'пусто'}</small></div>
       <div class="col-list">${ds.length ? ds.map(dealCard).join('') : `${colEmpty(s)}`}</div></section>`;
     }).join('')}</div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
-  // На виду: кому написать сегодня и доска. Откуда платят, связь с постами и поток клиентов свёрнуты (Kai 7.12.2026).
-  const more = need(['crm'], () => [srcPanel(), postAttribution(), riverHtml()].filter(Boolean).map((x) => foldPanel(x)).join(''), '');
-  return `${head}${need(['crm'], todayPanel, '<div class="sk" style="height:220px;border-radius:20px"></div>')}
-  <div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div><button class="pill-sm" type="button" data-stage-list>${I('settings', 12)}Этапы</button></div>${body}
-  <div class="crm-more">${more}</div>`;
+  // Kai 7.12.2026: в Продажах только CRM, доска или список, без панелей вокруг.
+  return `${head}<div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div></div>${body}`;
 }

@@ -8,7 +8,7 @@ import { notifNew, openNotif } from './notify.js';
 import { errBox, ph, placeOf } from './parts.js';
 import { LS, OPTIONAL_FEATURES, S, TEAMK } from './state.js';
 import { closeMenu, renderNavigation, toast } from './ui.js';
-import { drawFlow, drawRiver } from './views/crm.js';
+import { drawFlow } from './views/crm.js';
 import { renderDeals } from './views/deals.js';
 import { renderFinance } from './views/finance.js';
 import { renderHome } from './views/home.js';
@@ -44,7 +44,7 @@ export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'team', 'agenda', 'tasks', 'inboxAll', 'meet'] },
   ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks'] }])),
-  crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'crmPosts', 'state', 'tasks', 'meet', ...TEAMK] },
+  crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   school:{ t:'Школа', r:renderSchool, needs:['school'] },
@@ -106,7 +106,6 @@ export function render({ calm = false } = {}) {
   if (calm) sc.scrollTop = top;
   topbar();
   if (document.querySelector('.fl-board')) requestAnimationFrame(drawFlow);
-  if (document.querySelector('[data-river]')) requestAnimationFrame(drawRiver);
 }
 export function topbar() {
   $('#nkFab')?.classList.toggle('has', asked().length > 0);

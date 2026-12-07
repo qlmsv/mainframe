@@ -1219,28 +1219,6 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 }
 
 /* CRM: река продаж (Kai 3.12.2026) */
-.rv-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 14px}
-.rv-kpi>div{padding:11px 14px;border-radius:16px;background:var(--glass-2);border:1px solid var(--line);min-width:0}
-.rv-kpi b{display:block;font-size:20px;font-weight:700;line-height:1.15}
-.rv-kpi small{display:block;margin-top:3px;color:var(--ink-3);font-size:12px;line-height:1.35}
-.rv-board{position:relative;padding:12px 8px 8px;border-radius:22px;background:rgba(20,15,12,.28);border:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-.rv-svg{display:block;min-height:200px}
-.rv-svg text{fill:var(--ink);font-size:12px;font-family:inherit;paint-order:stroke;stroke:rgba(20,15,12,.55);stroke-width:3px;stroke-linejoin:round}
-.rv-svg .t2{fill:var(--ink-3);font-size:12px}
-.rv-svg .big{font-size:20px;font-weight:700}
-.rv-svg .rv-h{fill:var(--ink-3);font-size:12px;font-weight:600;letter-spacing:.06em;stroke:none}
-.rv-lk{fill:none;stroke-opacity:.36;cursor:pointer;transition:stroke-opacity .2s;outline:none}
-.rv-lk.faint{stroke-opacity:.15}
-.rv-lk:hover,.rv-lk:focus-visible{stroke-opacity:.62}
-.rv-lk.sel{stroke-opacity:.75}
-.rv-pt{fill:#fff;pointer-events:none}
-.rv-nd{cursor:pointer;outline:none}
-.rv-nd:hover rect,.rv-nd:focus-visible rect,.rv-nd.sel rect{filter:brightness(1.25);stroke:#fff;stroke-width:1.5}
-.rv-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:34px;margin-top:12px;font-size:12px}
-.rv-pick b{font-weight:600;margin-right:4px}
-.rv-pick .chip{cursor:pointer;font:inherit;font-size:12px;display:inline-flex;gap:6px;align-items:baseline}
-.rv-pick .chip small{color:var(--ink-3);font-size:12px}
-@media (max-width:760px){.rv-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.rv-kpi b{font-size:20px}.rv-board{padding:10px 8px 6px;border-radius:18px}.rv-svg text{font-size:12px}.rv-svg .t2{font-size:12px}}
 
 /* Маркетинг → Видео: генерация по API (Kai 4.12.2026) */
 .vg .vg-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden;margin:4px 0 8px}
@@ -1773,7 +1751,6 @@ button.fac-st:hover{background:var(--glass-2)}
 .wf-al{margin:0;padding-left:18px;display:grid;gap:4px;font-size:var(--fs-s);color:var(--ink-2)}
 .wf-al .lnk{color:var(--ink-3);font-size:var(--fs-xs)}
 @media (max-width:760px){.fold-p > summary.p-h{padding:var(--sp-3)}.fold-p > :not(summary){margin:0 var(--sp-3) var(--sp-3)}.mk-sum p{font-size:var(--fs-m)}}
-.crm-more{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
 .panel.tw{margin-bottom:var(--sp-3)}
 .fold-p:not([open]) > summary .right > :not(.cnt):not(.st){display:none}
 /* Собрание руководителей (views/meeting.js) */

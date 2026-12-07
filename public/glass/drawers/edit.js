@@ -124,17 +124,17 @@ export function openDealEdit(id) {
     del: { label:'Удалить сделку', ask:`Удалить сделку «${clean(c.name)}» вместе с заметками? Это не отменить.`, ok:'Сделка удалена', run: () => api(`/api/crm/${c.id}`, { method:'DELETE' }) },
   });
 }
+// Every reason is the one «Отказ» stage with the reason in a note; own lost stages, if any were added, stay as options.
 export function whyOpts() {
-  const ids = stages().map((s) => s.id), base = [['expensive', 'Дорого'], ['lost', 'Не сейчас'], ['lost', 'Пропал, не отвечает'], ['unfit', 'Не наш клиент'], ['wrongnum', 'Неправильный номер'], ['dup', 'Дубль']];
-  const known = new Set(base.map(([k]) => k));
-  return [...base.filter(([k]) => k === 'lost' || ids.includes(k)), ...base.filter(([k]) => k === 'unfit' && !ids.includes(k)).map(([, t]) => ['lost', t]), ...stages().filter((s) => NEG.includes(s.id) && !known.has(s.id)).map((s) => [s.id, s.name])];
+  const base = ['Дорого', 'Не сейчас', 'Пропал, не отвечает', 'Не наш клиент', 'Неправильный номер', 'Дубль'].map((t) => ['lost', t]);
+  return [...base, ...stages().filter((s) => NEG.includes(s.id) && s.id !== 'lost').map((s) => [s.id, s.name])];
 }
 export function whyDrawer(id) {
   const c = clients().find((x) => String(x.id) === String(id)); if (!c) return '';
   const cur = NEG.includes(c.stage) ? lostWhy(c) : '';
   return `<aside class="drawer g-crimson" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I('x', 12)}Не сложилось</span></span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
-      <h2 id="dr-t">Почему не сложилось: ${txt(clean(c.name))}?</h2><p>Причина попадёт в «Откуда платят». Так видно, что менять: цену, рекламу или скорость ответа</p></div>
+    <div class="dr-hero"><div class="r1"><span class="r1l">${backBtn()}<span class="chip">${I('x', 12)}Отказ</span></span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+      <h2 id="dr-t">Почему отказ: ${txt(clean(c.name))}?</h2><p>Причина останется в сделке. Так видно, что менять: цену, рекламу или скорость ответа</p></div>
     <div class="dr-body"><section class="dr-s"><div class="why-g" role="group" aria-label="Причина">${whyOpts().map(([st, t]) => `<button class="why" type="button" data-why="${esc(st)}" data-why-t="${esc(t)}" data-id="${esc(c.id)}" aria-pressed="${cur.toLowerCase() === t.toLowerCase()}">${esc(t)}</button>`).join('')}</div></section>
       <section class="dr-s"><h3>Своя причина</h3><form class="form" data-form="why" data-id="${esc(c.id)}"><label class="vh" for="whyTxt">Своя причина</label><input class="inp" id="whyTxt" name="text" maxlength="200" placeholder="Например: выбрал другого" required><div><button class="btn pri sm" type="submit">${I('check', 14)}Сохранить</button></div></form></section></div>
   </aside>`;
@@ -142,7 +142,7 @@ export function whyDrawer(id) {
 export async function setWhy(id, stage, t) {
   const sel = `[data-why][data-id="${CSS.escape(String(id))}"]`;
   return once(sel, async () => {
-    const ok = await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage, ...(stage === 'lost' ? { note:`Причина отказа: ${t}` } : {}) } }), `Не сложилось: ${t.toLowerCase()}`, ['crm']);
+    const ok = await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage, ...(stage === 'lost' ? { note:`Причина отказа: ${t}` } : {}) } }), `Отказ: ${t.toLowerCase()}`, ['crm']);
     if (ok && S.drawer?.type === 'why') backOrClose();
   });
 }
