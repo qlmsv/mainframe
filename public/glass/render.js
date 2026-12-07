@@ -17,6 +17,7 @@ import { pushStatus } from './views/install.js';
 import { MKT, MKT_DEPT, renderMktPage } from './views/marketing.js';
 import { renderSystem } from './views/system.js';
 import { renderAI, renderMemory } from './views/team.js';
+import { renderSchool } from './views/school.js';
 import { renderTrading } from './views/trading.js';
 
 /* ================= Render ================= */
@@ -27,15 +28,16 @@ export const PLACES = {
   marketing:{ t:'Маркетинг', ic:'megaphone', subs: MKT.map(([r, t]) => [r, t]) },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
+  school:{ t:'Школа', ic:'cap' },
   team:{ t:'Команда', ic:'ai' },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
 };
-export const MAIN = ['home', 'inbox', 'marketing', 'crm', 'team', 'finance'];
+export const MAIN = ['home', 'inbox', 'marketing', 'crm', 'team', 'finance', 'school'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
 export const MAIN_PHONE = ['home', 'inbox', 'crm', 'team'];
 export const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings']];
-export const MORE_PHONE = [['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ...MENU];
+export const MORE_PHONE = [['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ['school', 'Школа', 'cap'], ...MENU];
 export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
@@ -45,6 +47,7 @@ export const ROUTES = {
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'crmPosts', 'state', 'tasks', ...TEAMK] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
+  school:{ t:'Школа', r:renderSchool, needs:['school'] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
   system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox'], after:() => pushStatus() },
   team:{ t:'Сотрудники', r:renderAI, needs:[...TEAMK, 'worklog', 'state', 'tasks'] },

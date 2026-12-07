@@ -5,9 +5,13 @@ import { financeSummary, addExpense, deleteExpense, rates } from '../finance.js'
 import * as memory from '../memory.js';
 import { photosOf, stripPhotos } from '../photos.js';
 import { route } from '../router.js';
+import { schoolSummary } from '../school.js';
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
+
+// The paid Telegram school: its own service, read from its database file.
+route('GET', '/api/school', () => schoolSummary());
 
 // The home screen in one request: money, what runs now (with progress), what waits for the owner.
 const PROGRESS_RE = /(\d+)\s*\/\s*(\d+)\s*(готов|сделан|done)?/i;
