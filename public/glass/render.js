@@ -11,6 +11,7 @@ import { closeMenu, renderNavigation, toast } from './ui.js';
 import { drawFlow } from './views/crm.js';
 import { renderDeals } from './views/deals.js';
 import { renderFinance } from './views/finance.js';
+import { renderDash } from './views/dash.js';
 import { renderHome } from './views/home.js';
 import { inbAll, inboxBadge, openMsg, renderInbox } from './views/inbox.js';
 import { pushStatus } from './views/install.js';
@@ -42,7 +43,7 @@ export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
-  home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'reminders', 'pipeline'] },
+  home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'reminders', 'pipeline'] },
   ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet'] }])),
   crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
@@ -129,7 +130,7 @@ export function routeOf(h) {
 // Which nav buttons light up: the place pill and rail icon, the phone tab (or «Ещё»), the menu item.
 export function markNav() {
   const s = S.route, pl = placeOf(s);
-  document.querySelectorAll('#tabs [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
+  document.querySelectorAll('#tabs [data-nav], #rail [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
     if (placeOf(b.dataset.nav) === pl) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   // «⋯» lights up when the open page lives in its list.

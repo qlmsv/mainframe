@@ -178,7 +178,7 @@ export async function pipelineState(at = Date.now()) {
     const busy = ag ? live.filter((r) => r.project_id === ag.id).map((r) => ({ id: r.id, status: r.status, what: shortPrompt(r.prompt), since: r.started_at })) : [];
     const why = needs(st.key, c, crm, at);
     return { key: st.key, name: st.name, nav: st.nav, agent: ag ? { id: ag.id, name: nickOf(ag, dash), project: ag.name, mac: isMacProject(ag.cwd) } : null,
-      busy, stuck: s[st.key], need: why, last: last && { at: last.at, status: last.status, reason: last.reason, result: last.result, run_id: last.run_id } };
+      busy, stuck: s[st.key], need: why, today: movesToday(st.key, at), perDay: st.perDay, last: last && { at: last.at, status: last.status, reason: last.reason, result: last.result, run_id: last.run_id } };
   });
   return { on: isOn(), hours: HOURS, at, counts: c, crm, stages,
     moves: all('SELECT id, stage, agent, reason, status, result, run_id, at FROM pipeline_moves ORDER BY id DESC LIMIT 12'),

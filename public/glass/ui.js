@@ -32,6 +32,9 @@ export function renderNavigation() {
   navigationKey = key;
   const focus = focusSel(document.activeElement);
   $('#tabs').innerHTML = `${desktop.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}<button class="tab tab-more" type="button" data-menu="tabs" aria-haspopup="true" aria-expanded="${S.menu === 'tabs'}" aria-controls="menu" aria-label="Ещё: память, система" title="Ещё">${I('dots', 18)}</button>`;
+  // Боковая панель (темы Стекло и Финансы на компьютере): иконки разделов, по наведению раскрывается с подписями.
+  const rail = $('#rail');
+  if (rail) rail.innerHTML = `<span class="r-logo" aria-hidden="true">${I('ai', 16)}</span>${desktop.map((k) => `<button class="rbtn" type="button" data-nav="${goOf(k)}" aria-label="${PLACES[k].t}">${I(PLACES[k].ic, 18)}<span class="rl">${PLACES[k].t}</span></button>`).join('')}<span class="r-sp"></span>${MENU.filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button class="rbtn" type="button" data-nav="${goOf(k)}" aria-label="${t}">${I(ic, 18)}<span class="rl">${t}</span></button>`).join('')}`;
   $('#tabbar').innerHTML = `${phone.map((k) => `<button class="tb" type="button" data-nav="${goOf(k)}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="${S.menu === 'bar'}" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
   markNav();
   if (focus) document.querySelector(`#tabs ${focus}, #tabbar ${focus}`)?.focus({ preventScroll:true });
@@ -60,6 +63,7 @@ export function setTheme(k) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = { base:'#3a2f28', planner:'#f1ede6', glass:'#262824', finance:'#ffffff' }[k];
   document.querySelectorAll('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === k)));
+  render({ calm:true });
 }
 // The avatar menu (desktop) and «Ещё» (phone) are one list, placed next to whichever opened it.
 export function openMenu(from) {
