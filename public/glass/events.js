@@ -9,7 +9,7 @@ import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
 import { hintsOn, render, setRoute } from './render.js';
 import { EP, S } from './state.js';
-import { closeMenu, openMenu, search, setEye, toast } from './ui.js';
+import { closeMenu, openMenu, search, setEye, setTheme, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
 import { openMsg, readAll, refreshMsg, waWatch, zlWatch } from './views/inbox.js';
 import { PWA, dashboardUrl, installApp, pushOff, pushOn, pushPref, pushStatus } from './views/install.js';
@@ -21,6 +21,7 @@ document.addEventListener('click', async (e) => {
   if (!t.closest('.search')) $('#sres').classList.remove('on');
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
+  const ths = t.closest('[data-theme-set]'); if (ths) { setTheme(ths.dataset.themeSet); return; }
   if (t.closest('[data-undo]')) return undoLater();
   const rd = t.closest('[data-rem-done]'); if (rd) { const id = rd.dataset.remDone; return once(`[data-rem-done="${CSS.escape(id)}"]`, () => act(() => api('/api/reminders/complete', { method:'POST', body:{ id } }), 'Готово', ['reminders'], () => { S.gone.add(`r${id}`); render({ calm:true }); })); }
   const mpo = t.closest('[data-mkt-post]'); if (mpo) { await act(() => api(`/api/mkt/posts/${mpo.dataset.mktPost}`, { method:'PATCH', body:{ status: mpo.dataset.to } }), mpo.dataset.to === 'одобрен' ? 'Одобрено' : 'Отклонено', ['mkt']); return; }

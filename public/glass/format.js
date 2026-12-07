@@ -140,7 +140,7 @@ export function smooth(p) {
   }
   return d;
 }
-export function lineSvg(vals, { w = 200, h = 80, color = '#fff', fill = .3, sw = 2, cls = '', min, max } = {}) {
+export function lineSvg(vals, { w = 200, h = 80, color = 'currentColor', fill = .3, sw = 2, cls = '', min, max } = {}) {
   if (vals.length < 2) vals = [vals[0] || 0, vals[0] || 0];
   const p = pts(vals, w, h, 6, 4, min, max), d = smooth(p), id = `lg${nextUid()}`;
   return `<svg class="draw ${cls}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${fill}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${fill ? `<path d="${d} L${w},${h} L0,${h}Z" fill="url(#${id})"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`;

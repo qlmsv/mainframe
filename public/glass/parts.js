@@ -14,7 +14,7 @@ export function tile(o) {
     <div class="t-v">${o.val}</div>
     ${o.meter != null ? `<div class="meter" role="progressbar" aria-label="${esc(String(o.lab).replace(/<[^>]*>/g, ''))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${o.meter}"><i style="width:${o.meter}%"></i></div>` : ''}
     <div class="t-c">${o.cap}</div>
-    ${o.spark ? `<div class="t-sp">${lineSvg(o.spark, { w:100, h:30, color:o.c || '#fff', fill:.25, sw:1.6 })}</div>` : ''}
+    ${o.spark ? `<div class="t-sp">${lineSvg(o.spark, { w:100, h:30, color:o.c || 'currentColor', fill:.25, sw:1.6 })}</div>` : ''}
   </${tag}>`;
 }
 // A panel shown as one header line that opens on tap (Kai 7.12.2026: less on screen at once).

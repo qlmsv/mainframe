@@ -48,11 +48,24 @@ export function buildNav() {
   m.id = 'menu'; m.className = 'menu'; m.setAttribute('aria-label', 'Ещё'); m.hidden = true;
   $('#win').appendChild(m);
 }
+// Темы пульта по референсам Кая: стандартное тёмное стекло, Планер, Стекло (салатовый акцент), Финансы.
+// theme.js ставит сохранённую тему до отрисовки; здесь только выбор.
+export const THEMES = [['base', 'Как было', '#5a4a3e'], ['planner', 'Планер', '#f3efe9'], ['glass', 'Стекло', '#d4f36a'], ['finance', 'Финансы', '#0d0d0d']];
+export const themeNow = () => document.documentElement.dataset.theme || 'base';
+const themeRow = () => `<div class="th-h">Тема</div><div class="th-row" role="group" aria-label="Тема">${THEMES.map(([k, t, c]) => `<button type="button" data-theme-set="${k}" aria-pressed="${themeNow() === k}"><i class="th-sw" style="background:${c}"></i>${t}</button>`).join('')}</div>`;
+export function setTheme(k) {
+  if (!THEMES.some(([x]) => x === k)) return;
+  if (k === 'base') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = k;
+  LS.set('pult-theme', k);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = { base:'#3a2f28', planner:'#f1ede6', glass:'#262824', finance:'#ffffff' }[k];
+  document.querySelectorAll('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === k)));
+}
 // The avatar menu (desktop) and «Ещё» (phone) are one list, placed next to whichever opened it.
 export function openMenu(from) {
   const m = $('#menu'); S.menu = from;
   // The phone «Ещё» also holds the places that did not fit the bar.
-  m.innerHTML = (from === 'bar' ? MORE_PHONE : MENU).filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button type="button" data-nav="${goOf(k)}">${I(ic, 17)}<span>${t}</span></button>`).join('');
+  m.innerHTML = (from === 'bar' ? MORE_PHONE : MENU).filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button type="button" data-nav="${goOf(k)}">${I(ic, 17)}<span>${t}</span></button>`).join('') + themeRow();
   m.hidden = false; m.className = `menu from-${from}`;
   document.body.classList.add('menu-open');
   m.style.left = m.style.top = '';
