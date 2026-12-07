@@ -58,16 +58,10 @@ export function saveMode(mode) {
   return modeState();
 }
 
-// ---------- is the bridge alive (cached, checked in the background) ----------
+// ---------- is the bridge alive (checked on request: the settings page, a session that needs the Mac) ----------
 const alive = {};
-const probe = (port) => portOpen(port, { timeout: 2000 });
-async function refresh() { for (const [k, p] of Object.entries(BRIDGE_PORTS)) alive[k] = await probe(p); }
-let started = false;
-export function watchBridge() {
-  if (started) return;
-  started = true;
-  refresh();
-  setInterval(refresh, 60000).unref();
+export async function checkBridge() {
+  await Promise.all(Object.entries(BRIDGE_PORTS).map(async ([k, p]) => { alive[k] = await portOpen(p, { timeout: 2000 }); }));
 }
 export const bridgeOnline = (name) => Boolean(alive[name]);
 
@@ -161,7 +155,7 @@ export function bridgeRegister({ token, os: kind, user, pubkey, hostname, featur
   writeEnv(pairs);
   kvSet('bridge_computer', { os: kind, user: safeUser, hostname: name, features, at: Date.now() });
   addLog('system', `Подключён компьютер (${kind === 'mac' ? 'Mac' : 'Windows'}, ${name}): ${Object.keys(features).filter((k) => features[k]).join(', ')}`);
-  setTimeout(refresh, 15000);
+  setTimeout(() => { checkBridge().catch(() => {}); }, 15000);
   return {
     sshUser: os.userInfo().username, sshHost: sshHost(), sshPort: 22, hostKey,
     serverKey: fs.readFileSync(`${toMac}.pub`, 'utf8').trim(), ports: BRIDGE_PORTS,

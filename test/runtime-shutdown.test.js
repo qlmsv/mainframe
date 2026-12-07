@@ -100,7 +100,7 @@ test('SIGTERM ends the local SSE stream and closes the service without waiting f
     env: {
       ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: data, TUNNEL: 'off', MAIL: 'off',
       CHANNEL: 'telegram', BOT_TOKEN: '', TELEGRAM_SESSION_STRING: '', TG_MCP_URL: '',
-      MAC_RUNNER: '', BRIDGE_WATCH: '0', MEMORY_SLEEP: '0', PUBLIC_URL: '',
+      MAC_RUNNER: '', MEMORY_SLEEP: '0', PUBLIC_URL: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

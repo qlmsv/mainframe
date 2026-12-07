@@ -28,7 +28,7 @@ import './routes/home.js';
 import './routes/settings.js';
 import './routes/personal.js';
 import './routes/tasks.js';
-import { baseUrl, connectState, saveMail } from './routes/settings.js';
+import { baseUrl, connectState, connectStateFresh, saveMail } from './routes/settings.js';
 
 export const PUBLIC = path.join(ROOT, 'public');
 // The owner's own public pages (kept out of git), served over public/ (src/webstatic.js).
@@ -123,7 +123,7 @@ export const SETUP_API = {
   'POST model-test': (b) => setup.checkModel(b),
   'POST claude-start': () => setup.claudeStart(),
   'POST claude-code': (b) => setup.claudeCode(b),
-  'GET connect': () => connectState(),
+  'GET connect': () => connectStateFresh(),
   'POST connect-done': () => setup.connectDone(),
   'POST claude-token': (b) => setup.claudeTokenPaste(b),
   'POST mode': (b) => { modes.saveMode(b.mode); return setup.setupState(); },

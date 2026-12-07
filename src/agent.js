@@ -20,7 +20,8 @@ import { failureKind, noteLimit, limitUntil, breakerOpen, noteAccessFailure, not
 
 import { workLogTail, workLogBlock } from './worklog.js';
 
-import { bridgesDown } from './bridges.js';
+import { bridgesDown, checkBridges } from './bridges.js';
+import { checkBridge } from './modes.js';
 
 import { consentOf, sysConsent, asksNeedlessly } from './guards.js';
 
@@ -355,6 +356,8 @@ async function execute(runId, { fork = false } = {}) {
     .map((x) => String(x.prompt || '').slice(0, 2000)).join('\n');
   const tools = isolatedInbox ? { mac: false, telegram: false, why: 'входящие: только чтение базы знаний' }
     : chooseTools({ prompt: r.prompt, recent, projectId: project.id, origin: r.origin, composioOn: composioConfigured() });
+  // The Mac is asked about its bridges only here, when the work needs it (Kai 7.12.2026: no background checks).
+  if (tools.mac) await Promise.all([checkBridges(), checkBridge()]).catch((e) => addLog('error', `Проверка мостов: ${e.message.slice(0, 160)}`));
   // A resumed (or forked) session keeps the model its last run used: switching loses the cache.
   const resume = !isolatedInbox && Boolean(project.session_id);
   const lastModel = resume ? get('SELECT model FROM runs WHERE project_id = ? AND session_id = ? AND model IS NOT NULL AND id < ? ORDER BY id DESC LIMIT 1', project.id, project.session_id, runId)?.model : null;

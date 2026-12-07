@@ -193,7 +193,10 @@ config.owner = {
   username: env('OWNER_TG_USERNAME').replace(/^@/, ''),
 };
 // Apple Mail (all accounts added in Mail, Gmail included) into the inbox; MAIL=off disables.
-config.mail = { enabled: !['off', '0', 'no', 'false'].includes(env('MAIL', 'on').toLowerCase()), pollSec: Math.max(30, Number(env('MAIL_POLL_SEC', '90')) || 90) };
+// Mail is checked at fixed local times, not polled (Kai 7.12.2026: morning and evening). MAIL_TIMES=09:00,19:00
+const mailTimes = env('MAIL_TIMES', '09:00,19:00').split(',').map((t) => /^\s*([01]?\d|2[0-3]):([0-5]\d)\s*$/.exec(t)).filter(Boolean)
+  .map((m) => `${m[1].padStart(2, '0')}:${m[2]}`);
+config.mail = { enabled: !['off', '0', 'no', 'false'].includes(env('MAIL', 'on').toLowerCase()), times: [...new Set(mailTimes.length ? mailTimes : ['09:00', '19:00'])].sort() };
 // Local whisper.cpp server for voice messages; WHISPER_URL=off disables transcription.
 config.whisper = {
   url: ['off', 'none', '0'].includes(env('WHISPER_URL').toLowerCase()) ? '' : env('WHISPER_URL', 'http://127.0.0.1:8178').replace(/\/+$/, ''),
@@ -229,9 +232,9 @@ config.autoContinueSkip = env('AUTO_CONTINUE_SKIP', 'Руководитель м
 config.earlyAnswerMs = (() => { const v = Number(env('EARLY_ANSWER_SEC', '60')); return Math.max(3, Number.isFinite(v) ? v : 60) * 1000; })();
 // Work log («что сделано»): its tail goes in front of requests; WORK_LOG_AUTO=0 stops filling it from run results.
 config.workLog = { inject: flag('WORK_LOG_INJECT', true), auto: flag('WORK_LOG_AUTO', true), days: Number(env('WORK_LOG_DAYS', '7')) || 7, max: Number(env('WORK_LOG_MAX_CHARS', '1500')) || 1500 };
-// The computer's bridges (local http MCP servers from mcp.json): checked every minute, restarted over
-// SSH when down (BRIDGE_REPAIR=0: only check), one message after BRIDGE_ALERT_MIN minutes of downtime by day.
-config.bridges = { watch: flag('BRIDGE_WATCH', true), repair: flag('BRIDGE_REPAIR', true), skipDown: flag('BRIDGE_SKIP_DOWN', true), alertMin: Number(env('BRIDGE_ALERT_MIN', '10')) || 10 };
+// The computer's bridges (local http MCP servers from mcp.json): checked only when a session needs the Mac;
+// BRIDGE_SKIP_DOWN=0 still offers the ones that did not answer.
+config.bridges = { skipDown: flag('BRIDGE_SKIP_DOWN', true) };
 // claude.ai connectors or other MCP servers never to connect (exact names, comma separated),
 // e.g. MCP_DENY=claude.ai Old connector
 config.mcpDeny = env('MCP_DENY').split(',').map((s) => s.trim()).filter(Boolean);

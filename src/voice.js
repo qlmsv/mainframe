@@ -25,9 +25,11 @@ export async function transcribeAudio(bytes, filename = 'voice.ogg') {
     if (wait) await new Promise((r) => setTimeout(r, wait * 1000));
     try {
       res = await fetch(`${config.whisper.url}/v1/audio/transcriptions`, { method: 'POST', body: form, signal: AbortSignal.timeout(180000) });
+      seen(res.ok ? 'running' : 'error');
       break;
     } catch (e) {
       if (e.name === 'TimeoutError' || wait === waits[waits.length - 1]) {
+        seen('down');
         if (localWhisperReady()) return transcribeLocal(bytes, filename);
         throw new Error(e.name === 'TimeoutError' ? 'расшифровка не уложилась в 3 минуты' : 'Mac не на связи 3 минуты, расшифровка на нём');
       }
@@ -78,17 +80,7 @@ export function transcribeLocal(bytes, filename = 'voice.ogg') {
   return job;
 }
 
-// Shown on the System page: is the whisper.cpp service answering?
-export const voiceState = { status: 'off', checkedAt: null };
-async function checkVoice() {
-  if (!voiceEnabled()) { voiceState.status = 'off'; return; }
-  try {
-    const res = await fetch(`${config.whisper.url}/`, { signal: AbortSignal.timeout(3000) });
-    voiceState.status = res.ok ? 'running' : 'error';
-  } catch {
-    voiceState.status = 'down';
-  }
-  voiceState.checkedAt = Date.now();
-}
-checkVoice();
-setInterval(checkVoice, 30000).unref();
+// Shown on the System page: how whisper answered the last voice message. Kai 7.12.2026: it lives on
+// the Mac, so it is not polled; it is known only from real transcriptions.
+export const voiceState = { status: voiceEnabled() ? 'unchecked' : 'off', checkedAt: null };
+const seen = (status) => Object.assign(voiceState, { status, checkedAt: Date.now() });

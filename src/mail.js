@@ -1,6 +1,7 @@
 // Mail → inbox. Reads Apple Mail (iCloud, Gmail and any other account added there)
 // through the signed macos-apps-mcp app: its index search is fast and never needs a
-// Claude session, so polling costs nothing from the subscription.
+// Claude session. Checked only at config.mail.times (morning and evening), never in between.
+import { Cron } from 'croner';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -11,7 +12,7 @@ import { readMcpConfig } from './mcp.js';
 import { mailboxConfigured, fetchNew, replyTo } from './mailbox.js';
 import { logged } from './oops.js';
 
-export const mailState = { status: 'off', lastCheck: null, error: null };
+export const mailState = { status: 'off', lastCheck: null, error: null, times: config.mail.times };
 const setState = (patch) => { Object.assign(mailState, patch); bus.change('mail'); };
 
 let client = null;
@@ -90,12 +91,16 @@ async function senderOf(id, subject) {
 // Mail bodies come with object-replacement marks for images and long blank runs.
 const cleanBody = (s) => String(s || '').replace(/￼/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
-let timer = null;
+let jobs = [];
 let busy = false;
+// No check at start and no polling: only at the set times, so a deploy or a sleeping Mac costs nothing.
+function onSchedule(tick) {
+  jobs = config.mail.times.map((t) => { const [h, m] = t.split(':').map(Number); return new Cron(`${m} ${h} * * *`, { protect: true }, tick); });
+}
 
 // Mail over IMAP (MAIL_ADDRESS in .env, src/mailbox.js): works on any server, no Mac needed.
 function watchImap(onMail) {
-  setState({ status: 'starting' });
+  setState({ status: 'scheduled' });
   const tick = async () => {
     if (busy) return;
     busy = true;
@@ -113,9 +118,7 @@ function watchImap(onMail) {
       busy = false;
     }
   };
-  tick();
-  timer = setInterval(tick, config.mail.pollSec * 1000);
-  timer.unref();
+  onSchedule(tick);
 }
 
 export function watchMail(onMail) {
@@ -123,7 +126,7 @@ export function watchMail(onMail) {
   if (mailboxConfigured()) return watchImap(onMail);
   // A server without a connected Mac has no Apple Mail to read.
   if (process.platform !== 'darwin' && !readMcpConfig().apple?.url) { setState({ status: 'off', error: 'Почта не подключена: пульт → Ещё → Система → Почта (или подключи Mac)' }); return; }
-  setState({ status: 'starting' });
+  setState({ status: 'scheduled' });
   const tick = async () => {
     if (busy) return;
     busy = true;
@@ -132,7 +135,7 @@ export function watchMail(onMail) {
       const since = kvGet('mail_since', null);
       // First start: only mail that arrives from now on, not the whole history.
       if (!since) { kvSet('mail_since', nowSec - 60); setState({ status: 'running', lastCheck: Date.now(), error: null }); return; }
-      const res = await appleCall('mail_search', { mailbox: 'INBOX', since: since - 300, limit: 25 });
+      const res = await appleCall('mail_search', { mailbox: 'INBOX', since: since - 300, limit: 200 });
       const fresh = (res?.results || []).filter((r) => !get("SELECT id FROM inbox WHERE source = 'mail' AND external_id = ?", bare(r.id)));
       for (const r of fresh.reverse()) {
         const subject = (r.summary || '').trim() || '(без темы)';
@@ -147,20 +150,19 @@ export function watchMail(onMail) {
       // On the server a switched-off Mac is normal: wait quietly, catch up when it is back (mail_since stays).
       const offline = /ECONNREFUSED|fetch failed|Нет связи/i.test(e.message) && readMcpConfig().apple?.url;
       const was = mailState.status;
-      setState({ status: offline ? 'mac_offline' : 'error', lastCheck: Date.now(), error: offline ? 'Mac выключен: почта догрузится, когда он включится' : e.message.slice(0, 300) });
+      setState({ status: offline ? 'mac_offline' : 'error', lastCheck: Date.now(), error: offline ? 'Mac выключен: почта догрузится на следующей проверке' : e.message.slice(0, 300) });
       if (!offline && was !== 'error') addLog('error', `Почта: ${e.message.slice(0, 200)}`);
       if (offline && was !== 'mac_offline') addLog('system', 'Почта ждёт Mac: он выключен');
     } finally {
       busy = false;
     }
   };
-  tick();
-  timer = setInterval(tick, config.mail.pollSec * 1000);
-  timer.unref();
+  onSchedule(tick);
 }
 
 export function stopMail() {
-  clearInterval(timer);
+  for (const j of jobs) j.stop();
+  jobs = [];
   client?.close().catch(logged('Почта: закрытие'));
   client = null;
 }

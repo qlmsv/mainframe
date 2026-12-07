@@ -17,10 +17,16 @@ export function lampsList(st) {
   if (st.paused) L.push(['wait', 'Автоматика', 'на паузе']);
   L.push([st.telegram?.client === 'connected' ? 'ok' : st.telegram?.enabled ? 'bad' : 'free', 'Telegram', esc(st.telegram?.account || st.telegram?.client || 'выключен')]);
   L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(stRu(st.bot?.status))]);
-  if (st.mail) L.push([st.mail.error ? 'bad' : st.mail.status === 'running' ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : esc(stRu(st.mail.status))]);
-  if (st.voice) L.push([st.voice.status === 'running' ? 'ok' : 'free', 'Голос', st.voice.status === 'running' ? 'работает' : 'выключен']);
+  if (st.mail) {
+    const at = (st.mail.times || []).join(' и ');
+    const ok = ['running', 'scheduled'].includes(st.mail.status);
+    L.push([st.mail.error ? 'bad' : ok ? 'ok' : 'free', 'Почта', st.mail.error ? 'ошибка' : ok ? [st.mail.lastCheck ? `проверена ${when(st.mail.lastCheck)}` : '', at ? `проверка в ${esc(at)}` : ''].filter(Boolean).join(', ') : esc(stRu(st.mail.status))]);
+  }
+  // Голос не опрашивается (он на Mac): статус по последней расшифровке.
+  const VOICE = { running:['ok', 'работает'], unchecked:['free', 'включён, проверится на первом голосовом'], down:['bad', 'не ответил'], error:['bad', 'ошибка'] };
+  if (st.voice) { const [c, t] = VOICE[st.voice.status] || ['free', 'выключен']; L.push([c, 'Голос', st.voice.checkedAt && st.voice.status !== 'running' ? `${t}, ${when(st.voice.checkedAt)}` : t]); }
   const BR = { apple:'Почта и календарь Apple', computer:'Управление Mac', chrome:'Браузер', jev:'Подбор инструментов', cua:'Управление экраном' };
-  for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', BR[k] || txt(k), b.up ? 'на связи' : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
+  for (const [k, b] of Object.entries(st.bridges || {})) L.push([b.up ? 'ok' : 'bad', BR[k] || txt(k), b.up ? `на связи${b.checkedAt ? `, проверен ${when(b.checkedAt)}` : ''}` : `нет связи${b.downSince ? ` с ${when(b.downSince)}` : ''}`]);
   if (st.tunnel) L.push([['static', 'running', 'up'].includes(st.tunnel.status) ? 'ok' : 'wait', 'Пульт из интернета', ['static', 'running', 'up'].includes(st.tunnel.status) ? 'открывается' : esc(stRu(st.tunnel.status))]);
   return L;
 }

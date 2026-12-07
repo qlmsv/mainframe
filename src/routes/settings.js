@@ -18,13 +18,18 @@ export function connectState() {
   const m = mailbox.mailboxState();
   return { ...modes.modeState(), mail: m, mailPreset: mailbox.presetFor(m.address), google: google.googleState() };
 }
+// Opening the page is the only time the bridge ports are checked outside a session that needs the Mac.
+export async function connectStateFresh() {
+  await modes.checkBridge();
+  return connectState();
+}
 export async function saveMail(body) {
   const t = await mailbox.testMailbox(body);
   if (!t.ok) throw new Error(`Почта не подключилась: ${t.error}`);
   mailbox.saveMailbox(body);
   return { ...connectState(), test: t };
 }
-route('GET', '/api/connect', () => connectState());
+route('GET', '/api/connect', () => connectStateFresh());
 route('POST', '/api/connect/mode', ({ body }) => { modes.saveMode(body.mode); return connectState(); });
 route('POST', '/api/connect/bridge', ({ req }) => modes.bridgeCommands(baseUrl(req)));
 route('POST', '/api/connect/mail', ({ body }) => saveMail(body));

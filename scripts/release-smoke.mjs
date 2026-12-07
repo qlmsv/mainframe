@@ -15,7 +15,7 @@ assert.equal(fs.realpathSync(process.env.DATA_DIR), process.env.DATA_DIR);
 assert.ok(!fs.existsSync(path.join(root, '.env')) && !fs.existsSync(path.join(root, 'personal')), 'Только в изолированном дереве без личных настроек');
 Object.assign(process.env, {
   PORT: '0', HOST: '127.0.0.1', MAIL: 'off', TUNNEL: 'off', WHISPER_URL: 'off',
-  MEMORY_SLEEP: '0', BRIDGE_WATCH: '0', WORKSPACE_DIR: path.join(scratch, 'workspace'),
+  MEMORY_SLEEP: '0', WORKSPACE_DIR: path.join(scratch, 'workspace'),
 });
 // Import the real application entrypoint, not a second implementation of its HTTP shell.
 // It binds to port 0 (a free port); only wait for the application's listen call.

@@ -1,17 +1,14 @@
 // Failures should not drown in the journal. Only what needs the owner reaches him at once (one
 // line, at most once per 30 minutes per kind): the bot cannot send, a site is down, payments
-// broke, the Mac silent for 2+ hours in the daytime. Everything else (failed sessions, search
+// broke. Everything else (failed sessions, search
 // indexing...) goes into the evening message (alertsDigest), or a digest at 21:00 without one.
 import fs from 'node:fs';
 import { Cron } from 'croner';
 import { all, get, kvGet, kvSet } from './db.js';
-import { config, DATA_DIR } from './config.js';
-import { macOnline } from './mac-runner.js';
+import { DATA_DIR } from './config.js';
 import { logged } from './oops.js';
 
 const THROTTLE_MS = 30 * 60000;
-const MAC_DOWN_MS = 2 * 3600000;
-const DAY_HOURS = [9, 22]; // the Mac's silence matters only while the owner is up (local time)
 const DISK_WARN = 0.85; // share of the disk in use that warns the owner (every 6 hours at most)
 const SITE_FAILS = 3; // a site counts as down after this many failed checks in a row (5 min apart)
 
@@ -101,25 +98,6 @@ export function startAlerts(send) {
           sent.disk = Date.now();
         }
       } catch { /* statfs is not available everywhere */ }
-    }
-    // The Mac: silent for 2+ hours while the owner is up.
-    const h = new Date().getHours();
-    if (config.macRunner) {
-      const up = await macOnline();
-      const st = kvGet('alerts_mac', { downSince: null, told: false });
-      if (up) {
-        if (st.told) notify(`✅ Mac снова на связи (не было ${Math.round((Date.now() - st.downSince) / 60000)} мин).`);
-        kvSet('alerts_mac', { downSince: null, told: false });
-      } else {
-        const downSince = st.downSince || Date.now();
-        let told = st.told;
-        if (!told && Date.now() - downSince > MAC_DOWN_MS && h >= DAY_HOURS[0] && h < DAY_HOURS[1] && due('mac')) {
-          notify('⚠️ Mac не отвечает больше 2 часов: задачи с файлами на Mac, голос и почта ждут. Проверь, что он включён и на зарядке.');
-          sent.mac = Date.now();
-          told = true;
-        }
-        kvSet('alerts_mac', { downSince, told });
-      }
     }
     kvSet('alerts_sent', sent);
     kvSet('alerts_last_log', maxLog);

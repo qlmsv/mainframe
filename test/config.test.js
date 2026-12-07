@@ -87,3 +87,8 @@ test('config accepts first-run defaults and valid local endpoint settings', () =
     WHISPER_URL: 'none', TG_MCP_URL: 'http://127.0.0.1:8765/mcp', BOT_TOKEN: '', SESSION_GAP_HOURS: '0.5',
   }));
 });
+
+test('mail is checked twice a day by default, at sorted local times', async () => {
+  const { config } = await import('../src/config.js');
+  assert.deepEqual(config.mail.times, ['09:00', '19:00']);
+});

@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { addLog, all, get, recoverInterrupted, closeDb } from './db.js';
+import { addLog, all, recoverInterrupted, closeDb } from './db.js';
 import { startWeb, closeEventStreams } from './web.js';
 import { route } from './router.js';
 import { loadModules, registerRoutes, startModules } from './modules.js';
@@ -16,11 +16,9 @@ import { addExpense, listExpenses, financeSummary, rescanInbox, setBalance } fro
 import { reloadTasks, createTask, resetInterruptedTasks, stopTasks, ensureMemorySleepTask } from './scheduler.js';
 import { setMainframeHandlers } from './mcp.js';
 import { activeRuns, onRunFinished, startRun, startDeferred, structured, restoreQueuedRuns, stopAgent } from './agent.js';
-import { isMacProject } from './mac-runner.js';
 import { startBreakerProbe, onClaudeRecovered } from './limits.js';
 import { logFromRun } from './worklog.js';
 import { resumeOutbox, stopOutbox } from './outbox.js';
-import { watchBridges, stopBridges } from './bridges.js';
 import { stopSemantic } from './semantic.js';
 import { startTunnel, stopTunnel } from './tunnel.js';
 import { logged } from './oops.js';
@@ -80,15 +78,8 @@ onClaudeRecovered(() => {
 onRunFinished((r, project) => {
   if (!shuttingDown) return logFromRun(r, project, structured).catch((e) => addLog('error', `Реестр работ: ${e.message.slice(0, 160)}`));
 });
-// The computer's bridges: checked every minute, restarted when down, one message after a long outage.
-watchBridges({
-  notify: (t) => sendOwner(t, { disable_notification: false }).catch(logged('Мосты: сообщение владельцу')),
-  busyMac: () => activeRuns().some((id) => { const x = get('SELECT p.cwd FROM runs r JOIN projects p ON p.id = r.project_id WHERE r.id = ?', id); return x && isMacProject(x.cwd); }),
-});
 startTunnel(() => updateMenuButton());
 const stopHeartbeat = startHeartbeat();
-import('./modes.js').then(({ watchBridge }) => { if (!shuttingDown) watchBridge(); });
-import('./macwatch.js').then(({ watchMacTunnel }) => { if (!shuttingDown && process.env.MAC_RUNNER) watchMacTunnel(); });
 
 let stopFeed, stopRecall;
 if (config.tg.enabled) {
@@ -153,7 +144,7 @@ const shutdown = async (signal) => {
       // A stream that just ended may turn into an idle keep-alive socket on the next turn.
       setImmediate(() => webServer.closeIdleConnections());
     }),
-    stop('bridges', stopBridges), stop('schedules', stopTasks), stop('feed', stopFeed),
+    stop('schedules', stopTasks), stop('feed', stopFeed),
     stop('recall', stopRecall), stop('groups', stopGroups),
     stop('runs', stopAgent), stop('outbox', stopOutbox), stop('semantic', stopSemantic),
     stop('bot', () => config.channel === 'max' ? import('./max.js').then(({ stopMax }) => stopMax()) : stopBot()),

@@ -2,7 +2,6 @@
 // A widget is one HTML document run by the app (no network); its state is chat_data (≤1024 bytes),
 // and it can ask the bot for fresh data with TelegramWidget.request() → update widget_query,
 // answered by answerWidgetQuery (≤1024 bytes). Every widget also gets a text caption for old apps.
-import net from 'node:net';
 import { LOCAL_OFFSET, config } from './config.js';
 import { all, get, kvGet, kvSet, addLog } from './db.js';
 import { financeSummary, rates } from './finance.js';
@@ -152,9 +151,8 @@ export async function moneyData() {
 const BOARD = page('', `const SPK=${JSON.stringify(SPARK(30))};function render(d){const w=document.getElementById('w');const dot=(ok,t)=>'<span class="tile" style="flex:none;padding:4px 8px">'+(ok?'🟢':'🔴')+' '+t+'</span>';w.innerHTML='<div class="row">'+SPK.replace('class="spk"','class="spk '+(d.r?'working':d.i?'waiting':'')+'"')+'<div class="sp b">${config.assistantName.replace(/['\\<]/g, '')} сейчас</div><span class="m">'+(d.tm||'')+'</span></div>'
 +'<div class="row" style="margin:8px 0">'+[['В работе',d.r],['Ждут тебя',d.i],['За сегодня',d.d]].map(x=>'<div class="tile"><span class="m">'+x[0]+'</span><b>'+(x[1]??0)+'</b></div>').join('')+'</div>'
 +(d.n||[]).map(x=>'<div class="l fade">⚙️ '+x+'</div>').join('')
-+'<div class="row" style="flex-wrap:wrap;margin-top:6px">'+dot(d.mac,'Mac')+dot(d.tg,'Telegram')+dot(d.cl,'Claude')+'</div>'}`, 'board', 15);
++'<div class="row" style="flex-wrap:wrap;margin-top:6px">'+dot(d.tg,'Telegram')+dot(d.cl,'Claude')+'</div>'}`, 'board', 15);
 
-const portUp = (port) => new Promise((res) => { const s = net.connect({ host: '127.0.0.1', port }); s.setTimeout(1500, () => { s.destroy(); res(false); }); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
 export async function boardData() {
   const ids = activeRuns();
   const n = ids.map((id) => get('SELECT r.prompt, p.name FROM runs r JOIN projects p ON p.id=r.project_id WHERE r.id=?', id)).filter(Boolean)
@@ -164,7 +162,7 @@ export async function boardData() {
     tm: new Date().toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }),
     r: ids.length, i: get("SELECT COUNT(*) n FROM inbox WHERE status IN ('new','routed')").n,
     d: get('SELECT COUNT(*) n FROM runs WHERE started_at >= ?', d0.getTime()).n, n,
-    mac: await portUp(2222), tg: true, cl: !kvGet('auth_error', null),
+    tg: true, cl: !kvGet('auth_error', null),
   });
 }
 
@@ -200,7 +198,7 @@ export async function todayData() {
 const WORK = page('', `const SPK=${JSON.stringify(SPARK(44, 'sw'))};function render(d){const w=document.getElementById('w');const n=(d.r||[]).length;w.innerHTML='<div class="row">'+SPK.replace('class="spk"','class="spk '+(d.st?'waiting':n?'working':'done')+'"')+'<div class="sp"><div class="b">'+(d.st?'${NAME} на паузе':n?'${NAME} работает':'${NAME} отдыхает')+'</div><div class="m">'+(n?'дел сейчас: '+n:'новых дел нет')+(d.q?' · в очереди '+d.q:'')+'</div></div><span class="m">'+(d.tm||'')+'</span></div>'
 +'<div class="row" style="margin:8px 0">'+[['Сейчас',n],['Ждут тебя',d.i],['Сделано',d.d]].map(x=>'<div class="tile"><span class="m">'+x[0]+'</span><b>'+(x[1]??0)+'</b></div>').join('')+'</div>'
 +(d.r||[]).map(r=>'<div class="row l fade"><span>'+(r[2]?'⏰':'⚙️')+'</span><span class="sp nw">'+r[0]+'</span><span class="m">'+r[1]+' мин</span></div>').join('')
-+'<div class="row" style="margin-top:8px"><span class="m sp">'+(d.mac?'🟢':'🔴')+' Mac '+(d.cl?'🟢':'🔴')+' Claude</span>'+(n&&!d.st?'<button class="btn r" onclick="stop(this)">⏹ Стоп</button>':'')+'</div>'}
++'<div class="row" style="margin-top:8px"><span class="m sp">'+(d.cl?'🟢':'🔴')+' Claude</span>'+(n&&!d.st?'<button class="btn r" onclick="stop(this)">⏹ Стоп</button>':'')+'</div>'}
 function stop(b){b.disabled=true;b.textContent='Останавливаю…';W.request('work:stop').then(a=>{if(a&&a.result){D=JSON.parse(a.result);draw()}W.HapticFeedback&&W.HapticFeedback.notificationOccurred('success')},()=>{b.disabled=false;b.textContent='⏹ Стоп'})}`, 'work', 10);
 
 export async function workData() {
@@ -213,7 +211,7 @@ export async function workData() {
     q: get("SELECT COUNT(*) n FROM runs WHERE status='queued'").n,
     i: get("SELECT COUNT(*) n FROM inbox WHERE status IN ('new','routed')").n,
     d: get("SELECT COUNT(*) n FROM runs WHERE started_at >= ? AND status='done'", d0.getTime()).n,
-    st: kvGet('paused', false) ? 1 : 0, mac: await portUp(2222), cl: !kvGet('auth_error', null),
+    st: kvGet('paused', false) ? 1 : 0, cl: !kvGet('auth_error', null),
   });
 }
 
