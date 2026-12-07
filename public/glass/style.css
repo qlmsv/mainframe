@@ -1777,3 +1777,15 @@ button.fac-st:hover{background:var(--glass-2)}
 .rem-ck{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;border:1.5px solid var(--ink-3);background:none;color:transparent;display:grid;place-items:center;cursor:pointer}
 .rem-ck:hover,.rem-ck:focus-visible{border-color:var(--ok);color:var(--ok)}
 
+/* Маркетинг: банк идей и завод коротких видео (7.12.2026) */
+.mk-ist{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--sp-2)}
+.mk-ist button.st{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}
+.mk-nets{align-items:center;margin-top:var(--sp-2)}
+.mk-add{margin-bottom:var(--sp-3)}
+.mk-add .form{display:grid;gap:var(--sp-2);margin-top:var(--sp-2)}
+.mk-kb3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mk-sh p{margin:0 0 4px}
+.mk-sh .it-a{margin-top:var(--sp-2);display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:640px){ .mk-kb3{grid-template-columns:1fr} }
+#mk-top ~ * .it-r,.panel:has(#mk-top) .it-r{align-items:center}
+.mk-tk{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600}

@@ -43,7 +43,7 @@ export const goOf = (k) => PLACES[k]?.go || k;
 export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'reminders'] },
-  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks'] }])),
+  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet'] }])),
   crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
@@ -53,9 +53,9 @@ export const ROUTES = {
   team:{ t:'Сотрудники', r:renderAI, needs:[...TEAMK, 'worklog', 'state', 'tasks'] },
 };
 // Old addresses from the first version keep working.
-export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/video':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/growth', more:'home' };
+export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/analytics', 'marketing/content':'marketing/threads', 'marketing/growth':'marketing/analytics', 'marketing/crm':'marketing/analytics', 'marketing/product':'marketing', 'marketing/video':'marketing/shorts', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
-export const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|rem-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|inbread|inbsend|inbskip|inbclose|ign|ignt|ignchat|suggest|wa|wa-link|wa-unlink|mknet|mkday|mkt-post|mkt-vid|mkt-mv))$/;
+export const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|rem-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|inbread|inbsend|inbskip|inbclose|ign|ignt|ignchat|suggest|wa|wa-link|wa-unlink|mknet|mkday|mkt-take|mkt-topost|mkt-toscript|mkt-post|mkt-vid|mkt-mv))$/;
 export function focusSel(el) {
   if (!el || el === document.body || el.id === 'page') return null;
   const a = [...el.attributes].filter((x) => FOCUS_ATTR.test(x.name));

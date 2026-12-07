@@ -28,6 +28,10 @@ document.addEventListener('click', async (e) => {
   const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
   if (t.closest('[data-gpt-login]')) { await act(() => api('/api/gpt/login', { method:'POST', body:{} }), '', ['state']); return; }
   if (t.closest('[data-gpt-logout]')) { await act(() => api('/api/gpt/logout', { method:'POST', body:{} }), 'GPT отключён', ['state']); return; }
+  // Банк идей (7.12.2026): пост конкурента в банк, идея в пост для сети или в сценарий (пишет агент контента).
+  const mtk = t.closest('[data-mkt-take]'); if (mtk) { await act(() => api(`/api/mkt/top/${mtk.dataset.mktTake}/idea`, { method:'POST', body:{} }), 'В банке идей', ['mkt']); return; }
+  const mtp = t.closest('[data-mkt-topost]'); if (mtp) { await act(() => api(`/api/mkt/video/${mtp.dataset.mktTopost}/post`, { method:'POST', body:{ network: mtp.dataset.net } }), 'Агент пишет пост, он встанет на одобрение', ['mkt']); return; }
+  const mts = t.closest('[data-mkt-toscript]'); if (mts) { await act(() => api(`/api/mkt/video/${mts.dataset.mktToscript}/script`, { method:'POST', body:{} }), 'Агент пишет сценарий, он появится в «Шортс и рилсы»', ['mkt']); return; }
   const mvd = t.closest('[data-mkt-vid]'); if (mvd) { await act(() => api(`/api/mkt/video/${mvd.dataset.mktVid}`, { method:'PATCH', body:{ status: mvd.dataset.to } }), '', ['mkt']); return; }
   const mkv = t.closest('[data-mkt-mv]'); if (mkv) { await act(() => api(`/api/mkt/tasks/${mkv.dataset.mktMv}`, { method:'PATCH', body:{ status: mkv.dataset.to } }), '', ['mkt']); return; }
   const pr2 = t.closest('[data-post-raw]'); if (pr2) { S.ui.postRaw = Number(pr2.dataset.postRaw) || pr2.dataset.postRaw; return renderDrawer(); }
@@ -222,6 +226,9 @@ document.addEventListener('submit', async (e) => {
     } else if (kind === 'mkt-post-edit') {
       const text = str(fd.text), approve = e.submitter?.value === 'одобрен'; if (!text) return;
       await act(() => api(`/api/mkt/posts/${id}`, { method:'PATCH', body:{ text, ...(approve ? { status:'одобрен' } : {}) } }), approve ? 'Сохранено и одобрено' : 'Текст сохранён', ['mkt']);
+    } else if (kind === 'mkt-idea') {
+      const title = str(fd.title); if (!title) return;
+      await act(() => api('/api/mkt/video', { method:'POST', body:{ title, hook: str(fd.hook) } }), 'Идея в банке', ['mkt'], clear);
     } else if (kind === 'mkt-cover') {
       await act(() => api(`/api/mkt/posts/${id}/cover`, { method:'POST', body:{ prompt: str(fd.prompt) } }), 'GPT рисует обложку', ['mkt']);
     } else if (kind === 'mkt-post-stats') {

@@ -9,21 +9,22 @@ import { btn, need, ph, subnav, tile } from '../parts.js';
 import { render } from '../render.js';
 import { S } from '../state.js';
 import { rvSrc } from './crm.js';
-import { todayPanel } from './deals.js';
 import { DAY_ST, dayRows } from './marketing-day.js';
+import { meetBtn, meetPanel } from './meeting.js';
 import { overviewParts } from './marketing-overview.js';
 
+// Вкладки (Kai 7.12.2026): конкуренты → банк идей → контент по каждой сети и завод коротких видео → аналитика
+// всего отдела. Ключ страницы: rivals, ideas, net:<сеть>, shorts, analytics.
+export const MKT_NETS = ['threads', 'linkedin', 'telegram', 'instagram'];
 export const MKT = [
-  ['marketing', 'Обзор', 'target', 'Руководитель маркетинга: приоритеты, бюджет, общие цели с продажами и продуктом.'],
-  ['marketing/content', 'Контент и бренд', 'doc', 'Сайт, соцсети, кейсы, рассылки, дизайн и PR.'],
-  ['marketing/growth', 'Привлечение', 'megaphone', 'Реклама, SEO, партнёрства, мероприятия. Смотрит, сколько заявок становятся покупателями.'],
-  ['marketing/crm', 'CRM-маркетинг', 'users', 'Те, кто уже оставил контакт или купил: первая покупка, возврат, следующий продукт.'],
-  ['marketing/analytics', 'Аналитика', 'chart', 'Путь от первого касания до сделки: куда выгоднее вложить следующий рубль.'],
-  ['marketing/product', 'Конкуренты', 'bulb', 'Что набирает у конкурентов и идеи для видео из их топа.'],
+  ['marketing', 'Конкуренты', 'flame'],
+  ['marketing/ideas', 'Банк идей', 'bulb'],
+  ...MKT_NETS.map((n) => [`marketing/${n}`, { threads:'Threads', linkedin:'LinkedIn', telegram:'Telegram', instagram:'Instagram' }[n], 'send']),
+  ['marketing/shorts', 'Шортс и рилсы', 'film'],
+  ['marketing/analytics', 'Аналитика', 'chart'],
 ];
-export const MKT_DEPT = { 'marketing':'head', 'marketing/product':'product', 'marketing/growth':'growth', 'marketing/content':'content', 'marketing/crm':'crm', 'marketing/analytics':'analytics' };
+export const MKT_DEPT = { 'marketing':'rivals', 'marketing/ideas':'ideas', 'marketing/shorts':'shorts', 'marketing/analytics':'analytics', ...Object.fromEntries(MKT_NETS.map((n) => [`marketing/${n}`, `net:${n}`])) };
 export const DEPT_TITLE = { head:'Руководитель маркетинга', product:'Конкуренты', growth:'Привлечение', content:'Контент и бренд', crm:'CRM-маркетинг', analytics:'Аналитика' };
-const ROUTE_OF = Object.fromEntries(Object.entries(MKT_DEPT).map(([r, d]) => [d, r]));
 export const MKT_WAIT = 'ждёт Кая'; // значение в базе; на экране всегда «ждёт тебя»
 export const MKT_COLS = [['сделать', 'Сделать'], ['в работе', 'В работе'], [MKT_WAIT, 'Ждёт тебя'], ['готово', 'Готово']];
 export const mktStaff = () => listOf(dashboard().marketingStaff)
@@ -87,13 +88,12 @@ const list = (items) => `<ul class="list">${items.join('')}</ul>`;
 const kvl = (rows) => `<dl class="kvl">${rows.filter(Boolean).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join('')}</dl>`;
 const stat = (n, lab) => `<span class="it-n"><b class="num">${n}</b><small>${lab}</small></span>`;
 const ST_POST = { 'черновик':['free', 'черновик'], [MKT_WAIT]:['wait', 'ждёт тебя'], 'одобрен':['ok', 'одобрен'], 'вышел':['ok', 'вышел'], 'отказ':['bad', 'отклонён'] };
-const ST_VID = { 'новая':['free', 'новая'], 'снять':['wait', 'к съёмке'], 'снято':['ok', 'снято'], 'отказ':['bad', 'убрана'] };
 const chip = ([k, lab]) => `<span class="st ${k}">${esc(lab)}</span>`;
 const sbtn = (attrs, label, pri = false) => `<button ${/\btype=/.test(attrs) ? '' : 'type="button" '}class="btn sm${pri ? ' pri' : ''}" ${attrs}>${label}</button>`;
 const link = (url, label) => (/^https?:\/\//i.test(String(url || '')) ? `<a class="lnk" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label);
 
 /* ---------- Цели, план ---------- */
-function goalTiles(v, f, pl, m) {
+function goalTiles(v, f, pl, m, extra = '') {
   const tiles = [];
   if (v?.n) {
     const left = v.z ? Math.max(0, Math.ceil((v.z - Date.now()) / (7 * 864e5))) : 0, need_ = Math.max(0, v.n - f.goalWon);
@@ -104,6 +104,7 @@ function goalTiles(v, f, pl, m) {
   tiles.push(tile({ lab:'Заявки', ic:'inbox', icr:true, nav:'crm', val:`<span class="num">${f.n}</span>${g ? `<span class="t-of"> из ${g}</span>` : ''}`,
     cap: [factWhen(f, v), m?.qualified != null ? `квалифицированных ${m.qualified}` : '', f.won ? `оплатили ${f.won}` : ''].filter(Boolean).join(' · '), meter: g ? pct(f.n, g) : null }));
   if (m) tiles.push(m.spendTile);
+  if (extra) tiles.push(extra);
   if (pl?.funnel) { const c = pl.funnel.cur, p = pl.funnel.prev; tiles.push(tile({ lab:'Вышло постов за 7 дней', ic:'send', icr:true, nav:'marketing/content', val:`<span class="num">${c.published}</span>${delta(c.published, p.published)}`, cap:`просмотров ${nf(c.views)}${c.leads ? ` · заявок ${c.leads}` : ''}` })); }
   return `<section class="tiles" style="--n:${tiles.length}">${tiles.join('')}</section>`;
 }
@@ -122,30 +123,6 @@ function planPanel(v, f, extra = '') {
     v.risk && ['Риск', esc(v.risk)],
   ])}${extra}`);
 }
-export const MKT_GOALS = {
-  product: (f) => ({ big: f.won, of: f.held, label: 'созвонов стали оплатой' }),
-  growth: (f, v) => ({ big: f.n, of: v?.funnel?.[0]?.n || 0, label: 'заявок к цели плана', extra: f.n ? `${f.won} из ${f.n} стали покупателями` : '' }),
-  content: (f) => ({ big: f.content, of: 0, label: 'заявок с контента', extra: 'Instagram, Threads, YouTube, LinkedIn, Telegram' }),
-  crm: (f) => ({ big: f.called, of: f.n, label: 'заявок дошли до созвона', extra: `оплат ${f.won}` }),
-  analytics: (f) => ({ big: f.known, of: f.n, label: 'заявок с известным источником' }),
-};
-const MKT_PLAN_NAME = { product: 'Продуктовый', growth: 'Привлечение', content: 'Контент', crm: 'CRM', analytics: 'Аналитика' };
-function deptPlanLine(dept, v) {
-  const l = String(v?.raw || '').split('\n').map((x) => x.trim().replace(/^\d+\.\s*/, '')).find((x) => x.startsWith(MKT_PLAN_NAME[dept]));
-  // «CRM-маркетинг (главный): …» → после двоеточия; «Продуктовый маркетинг позже, когда …: …» → без названия отдела.
-  const head = l ? l.split(':')[0] : '';
-  return !l ? '' : head.split(/\s+/).length <= 3 ? l.slice(head.length + 1).trim() : l.replace(/^\S+\s+маркетинг\s*/i, '');
-}
-function deptTop(dept, v, f) {
-  const crm = optionalAvailable('crm') && D.crm, g = MKT_GOALS[dept](f, v), line = deptPlanLine(dept, v), sched = dashboard().marketingSchedule?.[dept];
-  const fu = D.mkt?.pulse?.funnel;
-  const goal = dept === 'product' ? tile({ lab:'Идей из топа за 7 дней', ic:'flame', icr:true, val:`<span class="num">${fu?.cur.ideas ?? 0}</span>${fu ? delta(fu.cur.ideas, fu.prev.ideas) : ''}`, cap: fu ? `видео в банке ${fu.cur.videos} · снято ${fu.cur.shot}` : '' })
-    : crm ? tile({ lab: esc(cap(g.label)), ic:'target', icr:true, val:`<span class="num">${g.big}</span>${g.of ? `<span class="t-of"> из ${g.of}</span>` : ''}`, cap: esc([factWhen(f, v), g.extra].filter(Boolean).join(' · ')), meter: g.of ? pct(g.big, g.of) : null })
-    : tile({ lab:'Факт', ic:'target', icr:true, val:'<span class="muted">нет</span>', cap:'CRM не подключена' });
-  const plan = `<div class="tile tile-text"><div class="t-h"><span>Задача отдела по плану</span><span class="t-icr">${I('doc', 13)}</span></div><p>${line ? esc(line) : v ? 'В плане для отдела пока ничего нет.' : 'Плана пока нет.'}</p>${sched ? `<div class="t-c">${I('clock', 12)}каждый день: ${txt(sched)}</div>` : ''}</div>`;
-  return `<section class="tiles mk-top" style="--n:2">${goal}${plan}</section>`;
-}
-const cap = (s) => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 /* ---------- Пульс: тревоги, воронка, решения ---------- */
 export const mktAlertsOf = (pl, dept) => (pl?.alerts || []).filter((a) => dept === 'head' || a.dept === dept);
@@ -183,7 +160,7 @@ function dayPanel(dept, alerts) {
   if (!rows.length && !alerts.length) return '';
   const who = (r) => { const p = projById(r.project_id); return p ? esc(empName(p)) : ''; };
   const body = rows.length ? `<ul class="list mk-day">${rows.map((r) => `<li class="it${r.st === 'later' ? ' later' : ''}"><span class="mk-dt num">${hm(r.at)}</span><div class="it-m"><div class="it-t"><button type="button" class="lnk" data-calitem="ai:${esc(r.id)}">${txt(r.name)}</button></div><div class="it-s">${who(r)}</div></div><div class="it-r">${chip(DAY_ST[r.st])}</div></li>`).join('')}</ul>` : '';
-  const stuck = alerts.length ? `<div class="wf-stuck"><div class="list-h">Застряло</div><ul class="wf-al">${alerts.map((a) => `<li>${esc(a.text)}${a.dept && a.dept !== 'head' && ROUTE_OF[a.dept] !== S.route ? ` <button type="button" class="lnk" data-nav="${ROUTE_OF[a.dept]}">${esc(DEPT_TITLE[a.dept])}</button>` : ''}</li>`).join('')}</ul></div>` : '';
+  const stuck = alerts.length ? `<div class="wf-stuck"><div class="list-h">Застряло</div><ul class="wf-al">${alerts.map((a) => `<li>${esc(a.text)}</li>`).join('')}</ul></div>` : '';
   const sub = rows.length ? (past.length ? `сделано ${done} из ${past.length}${rows.length > past.length ? ` · впереди ${rows.length - past.length}` : ''}` : `первая задача в ${hm(rows[0].at)}`) : 'по расписанию сегодня ничего';
   const right = bad ? `<span class="st bad">сбой ${bad}</span>` : alerts.length ? `<span class="st wait">застряло ${alerts.length}</span>` : past.length ? '<span class="st ok">по плану</span>' : '';
   return sec('day', 'clock', 'Как идёт день', sub, body + stuck, right);
@@ -252,13 +229,13 @@ function weekPosts(c, launches) {
   for (const r of [...(c.waiting || []), ...(c.posts || []), ...launches]) if (r && !byId.has(r.id)) byId.set(r.id, r);
   return [...byId.values()].filter((r) => r.status !== 'отказ');
 }
-function postsPanel(c, launches) {
-  const all = weekPosts(c, launches), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+function postsPanel(c, launches, only = '') {
+  const all = weekPosts(c, launches).filter((r) => !only || r.network === only), t0 = new Date(); t0.setHours(0, 0, 0, 0);
   const days = [-3, -2, -1, 0, 1, 2, 3].map((k) => isoDayOf(t0.getTime() + k * 864e5)), today = days[3];
-  const nets = [...new Set(all.map((r) => r.network))].sort((a, b) => (NET_ORDER.indexOf(a) + 1 || 99) - (NET_ORDER.indexOf(b) + 1 || 99));
+  const nets = only ? [only] : [...new Set(all.map((r) => r.network))].sort((a, b) => (NET_ORDER.indexOf(a) + 1 || 99) - (NET_ORDER.indexOf(b) + 1 || 99));
   // Без выбора: сегодня, а если сегодня пусто, ближайший прошедший день с постами.
   const busy = days.slice(0, 4).reverse().find((d) => all.some((r) => r.day === d));
-  const day = days.includes(S.ui.mkday) ? S.ui.mkday : busy || today, net = nets.includes(S.ui.mknet) ? S.ui.mknet : 'all';
+  const day = days.includes(S.ui.mkday) ? S.ui.mkday : busy || today, net = only || (nets.includes(S.ui.mknet) ? S.ui.mknet : 'all');
   const wd = (d) => { const x = dayOf(d); return `${x.toLocaleDateString('ru', { weekday:'short' })}<b class="num">${x.getDate()}</b>`; };
   const dot = (r) => `<i class="mk-d ${(ST_POST[r.status] || ['free'])[0]}" title="${esc((ST_POST[r.status] || ['', r.status])[1])}"></i>`;
   const cell = (d, n) => { const l = all.filter((r) => r.day === d && r.network === n); return `<button type="button" class="mk-c${d === day && (net === 'all' || net === n) ? ' on' : ''}${d === today ? ' now' : ''}" data-mkday="${d}" data-mknet="${esc(n)}" aria-label="${esc(netName(n))}, ${esc(dayRu(d))}: ${l.length ? `${l.length} ${plural(l.length, 'пост', 'поста', 'постов')}` : 'пусто'}">${l.map(dot).join('')}</button>`; };
@@ -273,28 +250,65 @@ function postsPanel(c, launches) {
   const legend = '<span class="mk-lg"><i class="mk-d free"></i>черновик<i class="mk-d wait"></i>ждёт<i class="mk-d ok"></i>одобрен, вышел</span>';
   return sec('posts', 'calendar', 'Неделя постов', 'Три дня назад, сегодня и три дня вперёд', body, all.length ? legend : '');
 }
-export function mktTop(c) {
-  const rows = c.top || [];
-  const isToday = c.topDay === isoDayOf(Date.now());
-  return sec('top', 'flame', 'Топ конкурентов', rows.length ? (isToday ? 'Сегодня' : dayRu(c.topDay)) : '', rows.length ? list(rows.map((r) => item({ t: link(r.url, txt(r.title)), s: esc(r.source), b: r.why ? `<p class="muted">${txt(r.why)}</p>` : '', r: `${stat(nf(r.views), 'просм.')}${stat(nf(r.forwards), 'перес.')}` }))) : note('Пока пусто. Каждое утро сюда приходит топ публикаций конкурентов.'));
-}
 function bestPanel(pl) {
   const best = pl?.best || [];
   return sec('best', 'up', 'Лучшие посты', 'За 30 дней: сначала заявки, потом реакции', best.length ? list(best.map((r) => item({ t: link(r.url, txt(clipT(r.text, 110))), s: `${esc(netName(r.network))} · ${esc(r.style || 'без стиля')} · ${esc(dayRu(r.day))}`, r: `${stat(nf(r.views), 'просм.')}${stat(`${r.er}%`, 'реакций')}${stat(r.leads || 0, 'заявок')}` }))) : note('Появятся, когда у вышедших постов будут просмотры и реакции.'));
 }
-export function mktVideos(c) {
-  const rows = c.videos || [], n = rows.filter((r) => r.status === 'снять').length;
-  const one = (r) => item({ t: `${txt(r.title)}${chip(ST_VID[r.status] || ['free', r.status])}`,
-    s: r.format ? txt(r.format) : '',
-    b: `${r.hook ? `<p><span class="muted">Зацепка:</span> ${txt(r.hook)}</p>` : ''}${r.points ? `<p class="pre">${txtLines(r.points)}</p>` : ''}${r.cta ? `<p><span class="muted">В конце:</span> ${txt(r.cta)}</p>` : ''}${r.script ? `<details class="fold-s"><summary>Сценарий</summary><p class="pre">${txtLines(r.script)}</p></details>` : ''}`,
-    a: r.status === 'новая' ? sbtn(`data-mkt-vid="${esc(r.id)}" data-to="снять"`, 'Снимать', true) + sbtn(`data-mkt-vid="${esc(r.id)}" data-to="отказ"`, 'Убрать') : r.status === 'снять' ? sbtn(`data-mkt-vid="${esc(r.id)}" data-to="снято"`, 'Снято', true) + sbtn(`data-mkt-vid="${esc(r.id)}" data-to="новая"`, 'Отменить') : '',
-    cls: r.status === 'снять' ? 'wait' : '' });
-  return sec('video', 'film', 'Банк идей для видео', 'Из топа конкурентов, со сценарием', rows.length ? list(rows.map(one)) : note('Пока пусто. Каждый день сюда добавляются 1–2 идеи с наброском сценария.'), n ? `<span class="st wait">к съёмке ${n}</span>` : '');
+/* ---------- Конкуренты: топ недели целиком, у каждого поста «В банк идей» ---------- */
+const ideaOfTop = (c, id) => (c.videos || []).find((v) => v.top_id === id && v.status !== 'отказ');
+function rivalsPanel(c) {
+  const rows = c.topWeek || [];
+  let day = '';
+  const one = (r) => { const idea = ideaOfTop(c, r.id);
+    return item({ t: link(r.url, txt(r.title)), s: esc(r.source), b: r.why ? `<p class="muted">${txt(r.why)}</p>` : '',
+      r: `${stat(nf(r.views), 'просм.')}${stat(nf(r.forwards), 'перес.')}${idea ? '<button type="button" class="st ok mk-tk" data-nav="marketing/ideas">в банке</button>' : sbtn(`data-mkt-take="${esc(r.id)}" aria-label="В банк идей: ${esc(clipT(r.title, 60))}"`, `${I('plus', 13)}В банк`, true)}` }); };
+  const body = rows.length ? `<ul class="list">${rows.map((r) => { const h = r.day !== day ? `<li class="list-h">${dayLabel(r.day)}</li>` : ''; day = r.day; return h + one(r); }).join('')}</ul>`
+    : note('Пока пусто. Каждое утро сюда приходят самые популярные свежие посты каналов конкурентов.');
+  const taken = rows.filter((r) => ideaOfTop(c, r.id)).length;
+  return sec('top', 'flame', 'Топ конкурентов за неделю', rows.length ? `${rows.length} ${plural(rows.length, 'пост', 'поста', 'постов')} · в банке идей ${taken}` : '', body);
 }
-export function mktStyles(c) {
-  const rows = c.styles || [];
-  return sec('styles', 'chart', 'Стили текстов', 'Средние цифры у вышедших постов', rows.length ? list(rows.map((r) => item({ t: esc(r.name), s: `постов ${r.posts || 0} · вышло ${r.out || 0}`, r: `${stat(nf(r.views), 'просм.')}${stat(nf(r.reactions), 'реакц.')}${stat(r.leads || 0, 'заявок')}` }))) : note('Сравнение появится, когда выйдут посты разных стилей.'));
+
+/* ---------- Банк идей: из топа или свои, по кнопке агент пишет пост для сети или сценарий ---------- */
+const FRESH = 30 * 60000; // столько показываем «пишется», потом считаем, что агент не справился
+const fresh = (t) => t && Date.now() - t < FRESH;
+function ideaState(c, v) {
+  const posts = (c.ideaPosts || []).filter((p) => p.idea_id === v.id);
+  const out = posts.map((p) => `<button type="button" class="st ${(ST_POST[p.status] || ['free'])[0]}" data-nav="marketing/${esc(p.network)}">${esc(netName(p.network))}: ${esc((ST_POST[p.status] || ['', p.status])[1])}</button>`);
+  if (fresh(v.post_at) && !posts.some((p) => p.network === v.post_net)) out.push(`<span class="st wait">пишется пост для ${esc(netName(v.post_net))}</span>`);
+  if (v.script) out.push('<button type="button" class="st ok" data-nav="marketing/shorts">сценарий готов</button>');
+  else if (fresh(v.script_at)) out.push('<span class="st wait">пишется сценарий</span>');
+  return out.join(' ');
 }
+function ideaItem(c, v) {
+  const top = v.top_id ? (c.topWeek || []).find((t) => t.id === v.top_id) : null, id = esc(v.id);
+  const nets = MKT_NETS.map((n) => sbtn(`data-mkt-topost="${id}" data-net="${n}"`, esc(netName(n)))).join('');
+  const acts = `<details class="it-ed"><summary class="btn sm pri">В пост</summary><div class="it-a mk-nets"><span class="muted">Для какой сети:</span>${nets}</div></details>`
+    + (v.script || fresh(v.script_at) ? '' : sbtn(`data-mkt-toscript="${id}"`, 'В сценарий')) + sbtn(`data-mkt-vid="${id}" data-to="отказ"`, 'Убрать');
+  const st = ideaState(c, v);
+  return item({ t: txt(v.title), s: [top ? `из топа: ${link(top.url, esc(top.source))}` : v.top_id ? 'из топа конкурентов' : 'своя идея', dayLabel(isoDayOf(v.at)).toLowerCase()].join(' · '),
+    b: `${v.hook ? `<p><span class="muted">Чем цепляет:</span> ${txt(v.hook)}</p>` : ''}${v.points ? `<p class="pre">${txtLines(v.points)}</p>` : ''}${st ? `<div class="mk-ist">${st}</div>` : ''}`, a: acts });
+}
+function ideasPanel(c) {
+  const rows = (c.videos || []).filter((v) => v.status === 'новая');
+  const add = `<details class="fold-s mk-add"><summary>Своя идея</summary><form class="form" data-form="mkt-idea"><label class="vh" for="mkIdea">Тема</label><input class="inp" id="mkIdea" name="title" data-keep="mkt-idea" maxlength="200" placeholder="О чём пост или видео" autocomplete="off"><label class="vh" for="mkIdeaH">Чем цепляет</label><input class="inp" id="mkIdeaH" name="hook" maxlength="400" placeholder="Чем цепляет, можно пусто" autocomplete="off"><div>${sbtn('type="submit"', 'В банк', true)}</div></form></details>`;
+  return sec('ideas', 'bulb', 'Банк идей', rows.length ? `${rows.length} ${plural(rows.length, 'идея', 'идеи', 'идей')} · пост пишет агент и ставит на одобрение, сценарий уходит в «Шортс и рилсы»` : '',
+    `${add}${rows.length ? list(rows.map((v) => ideaItem(c, v))) : note('Банк пуст. Возьми идею из топа конкурентов или добавь свою.')}`);
+}
+
+/* ---------- Шортс и рилсы: завод коротких видео, сценарий → снимаем → снято ---------- */
+function shortsBoard(c) {
+  const all = (c.videos || []).filter((v) => v.status !== 'отказ' && (v.script || fresh(v.script_at) || v.status !== 'новая'));
+  const COLS = [['script', 'Сценарий', (v) => v.status === 'новая'], ['film', 'Снимаем', (v) => v.status === 'снять'], ['done', 'Снято', (v) => v.status === 'снято']];
+  const card = (v) => { const id = esc(v.id);
+    const acts = v.status === 'новая' ? (v.script ? sbtn(`data-mkt-vid="${id}" data-to="снять"`, 'Снимать', true) : '') + sbtn(`data-mkt-vid="${id}" data-to="отказ"`, 'Убрать')
+      : v.status === 'снять' ? sbtn(`data-mkt-vid="${id}" data-to="снято"`, 'Снято', true) + sbtn(`data-mkt-vid="${id}" data-to="новая"`, 'Назад') : '';
+    return `<li class="kb-card mk-sh"><p><b>${txt(v.title)}</b></p>${v.format ? `<small class="muted">${txt(v.format)}</small>` : ''}${v.hook ? `<p class="clamp3"><span class="muted">Зацепка:</span> ${txt(v.hook)}</p>` : ''}
+      ${v.script ? `<details class="fold-s"><summary>Сценарий</summary><p class="pre">${txtLines(v.script)}</p>${v.cta ? `<p><span class="muted">В конце:</span> ${txt(v.cta)}</p>` : ''}</details>` : '<span class="st wait">пишется сценарий</span>'}
+      ${acts ? `<div class="it-a">${acts}</div>` : ''}</li>`; };
+  const cols = COLS.map(([k, lab, f]) => { const l = all.filter(f); return `<div class="kb-col${k === 'film' ? ' wait' : ''}" role="group" aria-label="${lab}"><div class="kb-h"><span>${lab}</span><span class="cnt num">${l.length}</span></div><ul class="kb-list">${l.map(card).join('')}</ul></div>`; }).join('');
+  return sec('shorts', 'film', 'Завод коротких видео', 'Reels и Shorts: один ролик на обе площадки', all.length ? `<div class="kb mk-kb3">${cols}</div>` : note('Пока пусто. В банке идей нажми «В сценарий»: агент напишет сценарий, и ролик появится здесь.'), `<button type="button" class="pill-sm" data-nav="marketing/ideas">Банк идей ${I('chevR', 12)}</button>`);
+}
+
 function crmSteps(f, v) {
   const rows = stages().filter((x) => x.id !== 'dup').map((x) => [x, f.cl.filter((c) => c.stage === x.id).length]).filter(([, n]) => n), max = Math.max(1, ...rows.map(([, n]) => n));
   return sec('steps', 'layers', 'Заявки по шагам', esc(factWhen(f, v)), rows.length ? `<div class="fn">${rows.map(([x, n]) => `<div class="fn-r"><span class="fn-l">${esc(x.name)}</span><span class="fn-b"><i style="width:${pct(n, max)}%;background:${x.c}"></i></span><span class="fn-v num">${n}</span></div>`).join('')}</div>` : note('Заявок за период нет.'), `<button type="button" class="pill-sm" data-nav="crm">Продажи ${I('chevR', 12)}</button>`);
@@ -311,12 +325,11 @@ function worksPanel(pl, c) {
 }
 
 /* ---------- Привлечение: расход, цена заявки, каналы ---------- */
-function growthTiles(o, f) {
+function cplTile(o, f) {
   const m = o.m, leads = m.cohort ? m.cohort.length : f.n, cur = m.currency;
-  const cpl = m.spend != null && leads ? m.spend / leads : null, lim = 15;
-  const cplTile = tile({ lab:'Цена заявки', ic:'target', icr:true, val: cpl == null ? '<span class="muted">нет</span>' : money(cpl, cur || 'USD'),
-    cap: cpl == null ? (m.spend == null ? 'расходы месяца не внесены' : 'заявок пока нет') : `расход ${S.money ? money(m.spend, cur) : '•••'} на ${leads} ${plural(leads, 'заявку', 'заявки', 'заявок')}${cur === 'USD' && cpl > lim ? ' · выше $15 из плана' : ''}` });
-  return `<section class="tiles" style="--n:2">${o.spendTile}${cplTile}</section>`;
+  const cpl = m.spend != null && leads ? m.spend / leads : null;
+  return tile({ lab:'Цена заявки', ic:'target', icr:true, val: cpl == null ? '<span class="muted">нет</span>' : money(cpl, cur || 'USD'),
+    cap: cpl == null ? (m.spend == null ? 'расходы месяца не внесены' : 'заявок пока нет') : `${leads} ${plural(leads, 'заявка', 'заявки', 'заявок')} за месяц${cur === 'USD' && cpl > 15 ? ' · выше $15 из плана' : ''}` });
 }
 function channelsPanel(f, v) {
   const by = new Map();
@@ -364,41 +377,51 @@ function planForm(m) {
 }
 
 /* ---------- Страницы ---------- */
-function head(dept) {
-  // Топ конкурентов собирает контент: у вкладки «Конкуренты» своего агента обычно нет.
-  const lead = mktStaff().find(([, d]) => d === dept) || (dept === 'product' ? mktStaff().find(([, d]) => d === 'content') : null), p = lead ? mktProj(lead[0]) : null;
-  const title = dept === 'head' ? 'Маркетинг' : DEPT_TITLE[dept];
-  return `${ph(esc(title), p ? `Ведёт ${esc(empName(p))}` : 'Агент не назначен', p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true) : '')}${subnav()}`;
+const NET_LONG = { threads:'Threads', linkedin:'LinkedIn', telegram:'Telegram-канал', instagram:'Instagram' };
+function head(page) {
+  const [kind, net] = page.split(':');
+  // Кто ведёт: конкуренты у разведки (иначе у контента), контент и банк у контента, аналитика у руководителя.
+  const dept = kind === 'rivals' ? 'product' : kind === 'analytics' ? 'head' : 'content';
+  const lead = mktStaff().find(([, d]) => d === dept) || mktStaff().find(([, d]) => d === 'content'), p = lead ? mktProj(lead[0]) : null;
+  const title = kind === 'net' ? NET_LONG[net] || netName(net) : { rivals:'Анализ конкурентов', ideas:'Банк идей', shorts:'Шортс и рилсы', analytics:'Аналитика маркетинга' }[kind];
+  const right = `${kind === 'analytics' ? meetBtn('marketing') : ''}${p ? btn('Написать', 'chat', `data-proj="${esc(p.id)}"`, true) : ''}`;
+  return `${ph(esc(title), p ? `Ведёт ${esc(empName(p))}` : 'Агент не назначен', right)}${kind === 'analytics' ? meetPanel('marketing') : ''}${subnav()}`;
 }
-const needs = () => ['projects', 'memory', 'mkt', 'tasks', ...(optionalAvailable('crm') ? ['crm'] : [])];
+const needs = () => ['projects', 'memory', 'mkt', 'tasks', 'meet', ...(optionalAvailable('crm') ? ['crm'] : [])];
 const skel = `<div class="tiles" style="--n:4">${'<div class="sk" style="height:112px;border-radius:16px"></div>'.repeat(4)}</div><div class="sk" style="height:220px;border-radius:20px"></div>`;
-export function renderMktPage(dept) {
+export function renderMktPage(page = 'rivals') {
   if (!optionalAvailable('mkt')) return ph('Маркетинг', '') + `<div class="empty"><span class="e-ic">${I('megaphone', 15)}</span><b>Маркетинг не подключён</b><span>Этот раздел появится после подключения модуля.</span></div>`;
-  return head(dept) + need(needs(), () => (dept === 'head' ? headBody() : deptBody(dept)), skel);
+  const [kind, net] = page.split(':');
+  const body = () => { const b = D.mkt || {}, c = b.content || {};
+    return `<div class="mkt">${kind === 'rivals' ? rivalsPanel(c) : kind === 'ideas' ? ideasPanel(c) : kind === 'shorts' ? shortsBoard(c) : kind === 'net' ? netBody(net) : analyticsBody()}</div>`; };
+  return head(page) + need(needs(), body, skel);
 }
-function headBody() {
+// Сеть: цифры сети, посты на «да», неделя постов этой сети.
+function netBody(net) {
+  const b = D.mkt || {}, c = b.content || {}, pl = b.pulse, nw = (pl?.networks || []).find((x) => x.network === net), tm = (pl?.times || []).find((x) => x.network === net);
+  const wk = Date.now() - 7 * 864e5, out = (c.posts || []).filter((r) => r.network === net && r.status === 'вышел' && (r.published_at || r.updated_at) > wk);
+  const tiles = `<section class="tiles" style="--n:3">${tile({ lab:'Вышло за 7 дней', ic:'send', icr:true, val:`<span class="num">${out.length}</span>`, cap: `просмотров ${nf(out.reduce((a, r) => a + (r.views || 0), 0))}` })}
+    ${tile({ lab:'Просмотров на пост', ic:'eye', icr:true, val:`<span class="num">${nf(nw?.views)}</span>`, cap: nw ? `за 30 дней · реакций ${nw.er == null ? '–' : `${nw.er}%`}` : 'посчитается по вышедшим постам' })}
+    ${tile({ lab:'Заявок с сети', ic:'inbox', icr:true, val:`<span class="num">${nw?.leads || 0}</span>`, cap: tm ? `лучшее время ${tm.best.hour}:00` : 'за 30 дней' })}</section>`;
+  const waiting = (c.waiting || []).filter((r) => r.network === net);
+  return `${tiles}${waitingFor({ waiting }, [])}${postsPanel(c, b.overview?.launches || [], net)}`;
+}
+// «Ждёт тебя» на аналитике: посты по сетям ссылками (одобряются во вкладке сети) и решения руководителя.
+function waitSummary(c, reports) {
+  const by = MKT_NETS.map((n) => [n, (c.waiting || []).filter((r) => r.network === n).length]).filter(([, k]) => k);
+  const dec = reports.filter((r) => r.kind === 'решение' && r.at > Date.now() - 2 * 864e5), n = by.reduce((a, [, k]) => a + k, 0) + dec.length;
+  if (!n) return `<p class="mk-calm">${I('check', 14)}Ничего не ждёт тебя</p>`;
+  const posts = by.map(([nt, k]) => item({ t: `<button type="button" class="lnk" data-nav="marketing/${nt}">${esc(netName(nt))}</button>`, s: `${k} ${plural(k, 'пост ждёт', 'поста ждут', 'постов ждут')} твоего «да»`, cls:'wait' }));
+  const decs = dec.map((r) => item({ t: `Решение: ${esc(mktWho(r.author))}`, s: 'ответь в чате руководителя, например «1Б, 2А»', b: `<p class="pre">${txtLines(r.text)}</p>`, cls:'wait' }));
+  return sec('wait', 'bell', 'Ждёт тебя', `${n} ${plural(n, 'вопрос', 'вопроса', 'вопросов')}`, list([...posts, ...decs]), `<span class="cnt num">${n}</span>`, 'mk-wait');
+}
+// Аналитика всего отдела: цифры против плана, что ждёт, день, воронка, что работает, заявки; остальное свёрнуто.
+function analyticsBody() {
   const b = D.mkt || {}, v = planNote(), f = mktFacts(v), c = b.content || {}, pl = b.pulse, reports = b.reports || [];
-  const o = overviewParts(b.overview, dashboard().marketingPlan, optionalAvailable('crm') ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
-  const alerts = [...mktAlertsOf(pl, 'head'), ...o.alerts.map((text) => ({ dept:'head', text }))];
-  return `<div class="mkt">${summary(reports)}${goalTiles(v, f, pl, o)}${waitingFor(c, reports)}${dayPanel('head', alerts)}${mktFunnel(pl)}
-    ${folded(() => `${mktKanban(b.tasks || [], 'head', b.depts)}${mktFeed(reports)}${planPanel(v, f, planForm(o.m) + o.setup)}`)}</div>`;
-}
-// Отдел: цифры, «ждёт тебя», день по расписанию, главное отдела; остальное свёрнуто. Свёрнутые панели строятся
-// внутри folded(), иначе они собираются раньше и остаются открытыми.
-function deptBody(dept) {
-  const b = D.mkt || {}, v = planNote(), f = mktFacts(v), c = b.content || {}, pl = b.pulse;
-  const tasks = (b.tasks || []).filter((t) => t.dept === dept), reports = (b.reports || []).filter((r) => r.dept === dept);
   const crm = optionalAvailable('crm') && D.crm;
-  const o = () => overviewParts(b.overview, dashboard().marketingPlan, crm ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
-  const top = `${deptTop(dept, v, f)}${dept === 'growth' ? growthTiles(o(), f) : ''}`;
-  const wait = waitingFor(dept === 'content' ? c : {}, []), day = dayPanel(dept, mktAlertsOf(pl, dept));
-  const main = {
-    content: () => postsPanel(c, b.overview?.launches || []),
-    growth: () => (crm ? channelsPanel(f, v) : ''),
-    crm: () => (crm ? `${todayPanel()}${crmSteps(f, v)}` : ''),
-    analytics: () => `${worksPanel(pl, c)}${bestPanel(pl)}`,
-    product: () => `${mktTop(c)}${mktVideos(c)}`,
-  }[dept]?.() || '';
-  const more = { analytics: () => mktFunnel(pl) }[dept] || (() => '');
-  return `<div class="mkt">${dept === 'analytics' ? summary(reports, 'analytics') : ''}${top}${wait}${day}${main}${folded(() => `${more()}${mktKanban(tasks, dept, b.depts)}${mktFeed(reports)}`)}</div>`;
+  const o = overviewParts(b.overview, dashboard().marketingPlan, crm ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
+  const alerts = [...mktAlertsOf(pl, 'head'), ...o.alerts.map((text) => ({ dept:'head', text }))];
+  return `${summary(reports)}${goalTiles(v, f, pl, o, cplTile(o, f))}${waitSummary(c, reports)}${dayPanel('head', alerts)}${mktFunnel(pl)}${worksPanel(pl, c)}
+    ${crm ? `<div class="grid2">${channelsPanel(f, v)}${crmSteps(f, v)}</div>` : ''}
+    ${folded(() => `${bestPanel(pl)}${mktKanban(b.tasks || [], 'head', b.depts)}${mktFeed(reports)}${planPanel(v, f, planForm(o.m) + o.setup)}`)}`;
 }

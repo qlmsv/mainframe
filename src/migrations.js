@@ -363,7 +363,14 @@ function migrateExpenseTwins(db) {
   addColumns(db, 'expenses', { twin_id: 'TEXT' });
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins];
+// Банк идей (Kai 7.12.2026): идея из топа конкурентов, по кнопке агент пишет пост или сценарий.
+// post_at/script_at: когда Кай попросил (пульт показывает «пишется»), idea_id у поста: из какой идеи он.
+function migrateIdeaBank(db) {
+  addColumns(db, 'mkt_video', { post_at: 'INTEGER', post_net: "TEXT DEFAULT ''", script_at: 'INTEGER' });
+  addColumns(db, 'mkt_posts', { idea_id: 'INTEGER' });
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

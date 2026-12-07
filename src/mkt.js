@@ -47,7 +47,7 @@ export function board({ dept = 'head', days = 3 } = {}) {
   const args = all_ ? [] : [d];
   const tasks = all(`SELECT * FROM mkt_tasks WHERE ${where}(status != 'готово' OR updated_at > ?) ORDER BY updated_at DESC LIMIT 300`, ...args, Date.now() - 7 * 86400000);
   const reports = all(`SELECT * FROM mkt_reports WHERE ${where}at > ? ORDER BY at DESC LIMIT 100`, ...args, Date.now() - days * 86400000);
-  return { overview: marketingOverview(), pulse: pulse(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, ...(['head', 'content', 'product', 'analytics'].includes(d) ? { content: contentBoard() } : {}) };
+  return { overview: marketingOverview(), pulse: pulse(), dept: d, cols: COLS, depts: DEPTS, tasks, reports, content: contentBoard() };
 }
 
 // Для агента: открытые задачи коротким списком.
@@ -158,13 +158,15 @@ export function stylesText(a = {}) {
 ${s.rows.length < 10 ? `Стилей ${s.rows.length} из 10: добавь недостающие через mkt_style_add.\n` : ''}Следующий по кругу${s.network ? ` для ${s.network}` : ''}: #${s.next.id} ${s.next.name}`;
 }
 
-export function addPost({ network, text, style_id = null, topic = '', top_id = null, author = '', day = today() }) {
+export function addPost({ network, text, style_id = null, topic = '', top_id = null, idea_id = null, author = '', day = today() }) {
   if (!String(text || '').trim()) throw new Error('Пустой пост');
   const nw = oneOf(String(network || '').toLowerCase(), NETWORKS, 'Сети');
   if (style_id != null && !get('SELECT id FROM mkt_styles WHERE id = ?', Number(style_id))) throw new Error('Нет такого стиля');
   const t = now();
-  const r = run('INSERT INTO mkt_posts (day, network, style_id, topic, text, top_id, author, status, at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    day, nw, style_id == null ? null : Number(style_id), clip(topic, 200), clip(text, 12000), top_id == null ? null : Number(top_id), clip(author, 60), 'черновик', t, t);
+  const idea = idea_id == null ? null : get('SELECT id, top_id FROM mkt_video WHERE id = ?', Number(idea_id));
+  if (idea_id != null && !idea) throw new Error('Нет такой идеи');
+  const r = run('INSERT INTO mkt_posts (day, network, style_id, topic, text, top_id, idea_id, author, status, at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    day, nw, style_id == null ? null : Number(style_id), clip(topic, 200), clip(text, 12000), top_id == null ? idea?.top_id ?? null : Number(top_id), idea?.id ?? null, clip(author, 60), 'черновик', t, t);
   bus.change('mkt');
   return get('SELECT * FROM mkt_posts WHERE id = ?', Number(r.lastInsertRowid));
 }
@@ -186,8 +188,8 @@ export function updatePost(id, { status, text, url, views, reactions, leads, pub
   bus.change('mkt', row.id, st === 'ждёт Кая' && row.status !== 'ждёт Кая' ? { toWait: true } : {});
   return get('SELECT * FROM mkt_posts WHERE id = ?', row.id);
 }
-export const postsOf = ({ day = '', status = '', days = 3 } = {}) => all(`SELECT p.*, s.name style FROM mkt_posts p LEFT JOIN mkt_styles s ON s.id = p.style_id
-  WHERE ${day ? 'p.day = ?' : 'p.at > ?'} ${status ? 'AND p.status = ?' : ''} ORDER BY p.at DESC LIMIT 100`, ...[day || Date.now() - days * 86400000, ...(status ? [status] : [])]);
+export const postsOf = ({ day = '', status = '', days = 3, limit = 100 } = {}) => all(`SELECT p.*, s.name style FROM mkt_posts p LEFT JOIN mkt_styles s ON s.id = p.style_id
+  WHERE ${day ? 'p.day = ?' : 'p.at > ?'} ${status ? 'AND p.status = ?' : ''} ORDER BY p.at DESC LIMIT ${Math.min(500, Math.max(1, Number(limit) || 100))}`, ...[day || Date.now() - days * 86400000, ...(status ? [status] : [])]);
 
 export function addVideo({ title, hook = '', points = '', cta = '', format = '', script = '', top_id = null, author = '' }) {
   if (!String(title || '').trim()) throw new Error('Нужна тема видео');
@@ -198,13 +200,36 @@ export function addVideo({ title, hook = '', points = '', cta = '', format = '',
   bus.change('mkt');
   return { id: Number(r.lastInsertRowid) };
 }
-export function updateVideo(id, { status } = {}) {
+export function updateVideo(id, { status, script, format, hook, points, cta } = {}) {
   const row = get('SELECT * FROM mkt_video WHERE id = ?', Number(id));
   if (!row) throw new Error('Нет такой идеи');
-  run('UPDATE mkt_video SET status = ?, updated_at = ? WHERE id = ?', oneOf(status, VIDEO_ST, 'Статусы'), now(), row.id);
+  const v = (x, old, n) => (x == null ? old : clip(x, n));
+  run('UPDATE mkt_video SET status = ?, script = ?, format = ?, hook = ?, points = ?, cta = ?, updated_at = ? WHERE id = ?',
+    status == null ? row.status : oneOf(status, VIDEO_ST, 'Статусы'), v(script, row.script, 3000), v(format, row.format, 200), v(hook, row.hook, 400), v(points, row.points, 2000), v(cta, row.cta, 300), now(), row.id);
   bus.change('mkt');
   return get('SELECT * FROM mkt_video WHERE id = ?', row.id);
 }
+// Идея из топа конкурентов (кнопка «В банк идей»): тема и чем цепляет берутся из топа. Уже взятая
+// возвращается как есть, вторая копия не появляется.
+export function ideaFromTop(topId, author = '') {
+  const t = get('SELECT * FROM mkt_top WHERE id = ?', Number(topId));
+  if (!t) throw new Error('Нет такого поста в топе');
+  const had = get("SELECT * FROM mkt_video WHERE top_id = ? AND status != 'отказ'", t.id);
+  if (had) return had;
+  const { id } = addVideo({ title: t.title, hook: t.why || '', top_id: t.id, author });
+  return get('SELECT * FROM mkt_video WHERE id = ?', id);
+}
+// Кай попросил пост или сценарий по идее: отметка, чтобы пульт показал «пишется».
+export function markAsked(id, kind, network = '') {
+  const row = get('SELECT * FROM mkt_video WHERE id = ?', Number(id));
+  if (!row) throw new Error('Нет такой идеи');
+  if (kind === 'post') run('UPDATE mkt_video SET post_at = ?, post_net = ?, updated_at = ? WHERE id = ?', now(), oneOf(network, NETWORKS, 'Сети'), now(), row.id);
+  else run('UPDATE mkt_video SET script_at = ?, updated_at = ? WHERE id = ?', now(), now(), row.id);
+  bus.change('mkt');
+  return get('SELECT * FROM mkt_video WHERE id = ?', row.id);
+}
+// Топ конкурентов за неделю: страница «Конкуренты» показывает его целиком, по дням.
+export const topRecent = (days = 7) => all('SELECT * FROM mkt_top WHERE at > ? ORDER BY day DESC, views DESC, forwards DESC LIMIT 200', Date.now() - days * 86400000);
 // Банк: новые и отобранные «снять»; снятые и отказы держатся 14 дней.
 export const videos = () => all(`SELECT * FROM mkt_video WHERE status IN ('новая', 'снять') OR updated_at > ? ORDER BY status = 'снять' DESC, at DESC LIMIT 200`, Date.now() - 14 * 86400000);
 
@@ -214,7 +239,7 @@ export function contentBoard() {
   let top = topOf(d), topDay = d;
   if (!top.length) { const last = get('SELECT MAX(day) d FROM mkt_top'); if (last?.d) { topDay = last.d; top = topOf(last.d); } }
   // Посты на одобрение видны все, сколько бы ни ждали: иначе старые выпадают из трёхдневной таблицы.
-  return { topDay, top, posts: postsOf({ days: 3 }), waiting: postsOf({ status: 'ждёт Кая', days: 60 }), videos: videos(), styles: styles({ kind: 'текст' }).rows };
+  return { topDay, top, topWeek: topRecent(7), posts: postsOf({ days: 14, limit: 300 }), ideaPosts: all('SELECT id, idea_id, network, status FROM mkt_posts WHERE idea_id IS NOT NULL AND at > ?', Date.now() - 30 * 86400000), waiting: postsOf({ status: 'ждёт Кая', days: 60 }), videos: videos(), styles: styles({ kind: 'текст' }).rows };
 }
 
 // Full-period expense aggregation, independent of the finance feed's display limit.

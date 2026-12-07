@@ -50,7 +50,7 @@ test('content pipeline: top of the day, styles in rotation, posts, video bank', 
   assert.throws(() => m.updateVideo(v.id, { status: 'куда' }));
   const c = m.board({ dept: 'content' }).content;
   assert.equal(c.top.length, 2); assert.equal(c.posts.length, 1); assert.equal(c.videos.length, 1); assert.equal(c.styles.length, 2);
-  assert.equal(m.board({ dept: 'crm' }).content, undefined);
+  assert.ok(m.board({ dept: 'crm' }).content, 'пульт берёт одну доску на все вкладки маркетинга');
 });
 
 test('rivals ranking: against the channel average, young posts scaled, ads, short, taken and repeated news dropped', () => {
@@ -203,4 +203,32 @@ test('pult: a post is approved, then marked published with link and numbers; pla
   assert.deepEqual(plan.targets, { spend: 600, qualified: 0 });
   assert.equal(plan.currency, 'USD'); assert.equal(plan.sources, 'all');
   assert.deepEqual(kvGet('mkt_plan'), plan);
+});
+
+test('idea bank: a top post goes to the bank once, a post and a script are asked for and linked back', async () => {
+  const top = m.addTop({ source: '@rival', title: 'Агент закрыл 40 заявок за ночь', url: 'https://t.me/rival/1', views: 9000, why: 'цифра в заголовке' });
+  const idea = m.ideaFromTop(top.id, 'Кай');
+  assert.equal(idea.top_id, top.id);
+  assert.equal(idea.hook, 'цифра в заголовке');
+  assert.equal(m.ideaFromTop(top.id).id, idea.id, 'второй раз та же идея');
+  assert.equal(m.markAsked(idea.id, 'post', 'threads').post_net, 'threads');
+  assert.throws(() => m.markAsked(idea.id, 'post', 'myspace'));
+  assert.ok(m.markAsked(idea.id, 'script').script_at);
+  const post = m.addPost({ network: 'threads', text: 'Пост по идее', idea_id: idea.id });
+  assert.equal(post.idea_id, idea.id);
+  assert.equal(post.top_id, top.id, 'источник идеи переходит к посту');
+  assert.throws(() => m.addPost({ network: 'threads', text: 'x', idea_id: 99999 }));
+  const v = m.updateVideo(idea.id, { script: '0–3 с: хук', format: 'говорящая голова' });
+  assert.equal(v.script, '0–3 с: хук');
+  assert.equal(v.status, 'новая', 'статус без запроса не меняется');
+  const c = m.contentBoard();
+  assert.ok(c.topWeek.some((t) => t.id === top.id));
+  assert.ok(c.ideaPosts.some((p) => p.idea_id === idea.id));
+
+  const { writerFor } = await import('../src/mkt-ideas.js');
+  const dash = { marketingStaff: [{ name: 'Руководитель маркетинга', department: 'head' }, { name: 'Контент', department: 'content' }, { name: 'Автор текстов', department: 'content' }] };
+  const list = [{ id: 1, name: 'Глеб', project: 'Руководитель маркетинга', role: '' }, { id: 2, name: 'Артём', project: 'Контент', role: 'видео и сценарии' }, { id: 3, name: 'Лиза', project: 'Автор текстов', role: '' }];
+  assert.equal(writerFor('post', dash, list).id, 3);
+  assert.equal(writerFor('script', dash, list).id, 2);
+  assert.equal(writerFor('post', { marketingStaff: [dash.marketingStaff[0]] }, list).id, 1, 'без контента пишет руководитель');
 });

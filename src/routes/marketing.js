@@ -5,6 +5,7 @@ import { kvSet } from '../db.js';
 import { bus } from '../bus.js';
 import { route } from '../router.js';
 import * as mktGpt from '../mkt-gpt.js';
+import { askPost, askScript } from '../mkt-ideas.js';
 import { meetingsState, say, startMeeting, wrapUp } from '../meeting.js';
 
 // Отдел маркетинга: доска (задачи + живой отчёт). Кай тоже ставит и двигает задачи из пульта.
@@ -27,6 +28,11 @@ route('POST', '/api/mkt/posts/:id/cover', ({ p, body }) => mktGpt.requestCover(p
 route('DELETE', '/api/mkt/posts/:id/cover', ({ p }) => mktGpt.dropCover(p.id));
 route('POST', '/api/mkt/posts/:id/review', ({ p }) => mktGpt.requestReview(p.id));
 route('PATCH', '/api/mkt/video/:id', ({ p, body }) => mkt.updateVideo(p.id, { status: body.status }));
+// Банк идей (7.12.2026): из топа конкурентов, своя идея, пост или сценарий по идее (пишет агент контента).
+route('POST', '/api/mkt/top/:id/idea', ({ p }) => mkt.ideaFromTop(p.id, config.owner.name));
+route('POST', '/api/mkt/video', ({ body }) => mkt.addVideo({ title: body.title, hook: body.hook || '', author: config.owner.name }));
+route('POST', '/api/mkt/video/:id/post', ({ p, body }) => askPost(p.id, String(body.network || '')));
+route('POST', '/api/mkt/video/:id/script', ({ p }) => askScript(p.id));
 
 // План маркетинга на месяц из пульта (раньше только правкой personal/dashboard.json на сервере).
 // Пустое поле цели: «не задан»; ноль: явная цель. Источники: точные значения source в CRM или «все».
