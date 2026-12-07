@@ -37,7 +37,7 @@ export const KV_KEYS = {
   bridge_computer: 'привязанный компьютер',
   bridge_tokens: 'ключи мостов компьютера',
   bridges_told: 'о каких падениях мостов уже сообщили',
-  // Входящие, почта, группы (dispatcher.js, feed.js, mail.js, mailbox.js, groups.js, google.js)
+  // Входящие, почта, группы (dispatcher.js, feed.js, mail.js, mailbox.js, groups.js, google.js, threads.js)
   feed_offset: 'курсор ленты Telegram',
   google_email: 'привязанный аккаунт Google',
   google_scopes: 'выданные Google права',
@@ -46,6 +46,8 @@ export const KV_KEYS = {
   inbox_batches: 'пачки входящих, ждущие разбора',
   mail_outbox: 'письма, ждущие одобрения',
   mail_since: 'с какого времени читать почту',
+  threads_since: 'с какого времени брать комментарии Threads',
+  threads_token: 'обновлённый токен Threads и от какого токена из .env он',
   watch_groups: 'группы, за которыми следит мейнфрейм',
   // Память и поиск (memory.js, recall.js, semantic.js, scheduler.js)
   memory_announced: 'о каких заметках памяти уже сказали',

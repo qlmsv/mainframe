@@ -261,7 +261,7 @@ export function handleChatMessage({ source, chatId, name, username = null, text,
     if (await runFeedHooks({ source, chatId, username: null, name, texts: [body], inboxId: id })) return;
     await classify(id);
   })().catch(logged('Входящие из мессенджера'));
-  addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source === 'instagram' ? 'Instagram' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
+  addLog('inbox', `${source === 'whatsapp' ? 'WhatsApp' : source === 'zalo' ? 'Zalo' : source === 'instagram' ? 'Instagram' : source === 'threads' ? 'Threads' : source} · ${name || chatId}: ${body.slice(0, 150)}`);
   return id;
 }
 
@@ -301,11 +301,11 @@ export async function classify(id) {
   const contact = get('SELECT * FROM contacts WHERE chat_id = ?', item.chat_id);
   const projects = all('SELECT id, name, description, keywords FROM projects');
   const prompt = [
-    `Источник: ${item.source === 'mail' ? 'электронная почта, письмо' : item.source === 'group' ? `рабочая группа Telegram «${item.name}», несколько сообщений разных людей` : 'Telegram, личный чат'}`,
+    `Источник: ${item.source === 'mail' ? 'электронная почта, письмо' : item.source === 'group' ? `рабочая группа Telegram «${item.name}», несколько сообщений разных людей` : item.source === 'threads' ? 'публичный комментарий в Threads под постом владельца' : 'Telegram, личный чат'}`,
     `Отправитель: ${item.name}${item.username ? ` (${item.source === 'mail' ? '' : '@'}${item.username})` : ''}`,
     contact?.project_id ? `Обычно этот человек пишет по проекту id ${contact.project_id}.` : '',
     `Проекты:\n${projects.map((p) => `- id ${p.id}: ${p.name}. ${p.description || ''} ${p.keywords ? `Ключевые слова: ${p.keywords}` : ''}`).join('\n')}`,
-    item.source === 'telegram' ? contextBlock(item) : '',
+    ['telegram', 'threads'].includes(item.source) ? contextBlock(item) : '',
     rulesText(),
     ev?.outcome === 'fuzzy' ? `К этому сообщению подходит правило №${ev.rule.id}: «${ev.rule.description}» (${ACTIONS[ev.rule.action]}), исключения: ${ev.rule.except_text}. Поставь rule_exception.` : '',
     `Сообщение:\n"""\n${item.text}\n"""`,
@@ -497,7 +497,8 @@ function replyDetails(id, text, ownSendId = null) {
     throw new SendNotAttempted(
       item.source === 'zalo' ? 'Zalo не подключён. Проверь подключение или ответь в Zalo'
         : item.source === 'instagram' ? 'В Instagram отвечай в самом директе: пульт его только читает'
-          : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
+          : item.source === 'threads' ? 'Threads не подключён (нет THREADS_ACCESS_TOKEN), ответь под постом в Threads'
+            : 'Этот мессенджер сейчас не подключён, ответ не ушёл');
   }
   const body = (text ?? item.draft ?? '').trim();
   if (!body) throw new SendNotAttempted('Пустой ответ');
@@ -667,7 +668,9 @@ export async function suggestReply(id, hint = '') {
     : `${item.name}: ${item.text}`;
   const out = await structured({
     prompt: [
-      `${item.source === 'mail' ? 'Письмо (ответ уйдёт письмом)' : 'Переписка в Telegram'} с ${item.name}${item.username ? ` (@${item.username})` : ''}, последние сообщения внизу:`,
+      item.source === 'threads'
+        ? `Комментарий ${item.name} в Threads под постом владельца (ответ уйдёт публичным ответом под комментарием).\n${contextBlock(item)}\nКомментарии этого человека, последние внизу:`
+        : `${item.source === 'mail' ? 'Письмо (ответ уйдёт письмом)' : 'Переписка в Telegram'} с ${item.name}${item.username ? ` (@${item.username})` : ''}, последние сообщения внизу:`,
       `"""\n${dialog.slice(-6000)}\n"""`,
       voiceBlock(item),
       hint ? `Владелец хочет ответить так (смысл, своими словами): ${hint}` : 'Предложи уместный ответ на последние сообщения.',

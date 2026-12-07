@@ -12,9 +12,10 @@ import { toast } from '../ui.js';
 import { okLine, step } from './install.js';
 
 /* ================= Входящие ================= */
-// Everything people sent: Telegram chats and groups, mail, and later Zalo and WhatsApp. Since 11.11
-// the mainframe takes them in quietly (no cards in the bot), so the feed shows all of them, newest first.
-export const CH = { telegram:['Telegram', 'send'], group:['Группы', 'users'], mail:['Почта', 'inbox'], zalo:['Zalo', 'chat'], whatsapp:['WhatsApp', 'chat'], instagram:['Instagram', 'camera'] };
+// Everything people sent: Telegram chats and groups, mail, Zalo, WhatsApp, Instagram and Threads comments.
+// Since 11.11 the mainframe takes them in quietly (no cards in the bot), so the feed shows all of them, newest
+// first. Since 7.12.2026 the list shows no message text (who, when, where, status): it opens on a tap.
+export const CH = { telegram:['Telegram', 'send'], group:['Группы', 'users'], mail:['Почта', 'inbox'], zalo:['Zalo', 'chat'], whatsapp:['WhatsApp', 'chat'], instagram:['Instagram', 'camera'], threads:['Threads', 'chat'] };
 export const CHANNEL_NAMES = Object.fromEntries(Object.entries(CH).map(([k, [name]]) => [k, name]));
 export const WAIT_ST = ['new', 'routed', 'error', 'forwarded', 'send_uncertain'];
 export const INB_ST = { send_uncertain:['bad', 'доставка не подтверждена'], new:['wait', 'ждёт ответа'], routed:['wait', 'ждёт ответа'], error:['bad', 'ошибка'], forwarded:['wait', 'у ИИ'], done:['ok', 'ИИ сделал'], replied:['ok', 'отвечено'], ignored:['free', 'пропущено'], noted:['', ''] };
@@ -43,7 +44,6 @@ export function inbRow(i) {
   return `<button class="inb-row ${WAIT_ST.includes(i.status) ? 'wait' : ''} ${i.created_at > seenAt() ? 'fresh' : ''}" type="button" data-inb="${esc(i.id)}">
     <span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:36px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span>
     <span class="grow"><span class="r1"><b class="clamp1">${txt(who) || 'Без имени'}</b><small class="num">${hm(i.created_at)}</small></span>
-      ${m.subject ? `<span class="subj clamp1">${txt(m.subject)}</span>` : ''}<span class="tx clamp2">${esc(scrub(inbText(i))) || 'Без текста'}</span>
       <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span></span>
   </button>`;
 }
@@ -64,6 +64,7 @@ export function renderInbox() {
   const channels = ['telegram', 'group', 'mail'];
   if (optionalAvailable('zalo') || all.some((i) => i.source === 'zalo')) channels.push('zalo');
   if (optionalAvailable('web') || all.some((i) => i.source === 'instagram')) channels.push('instagram');
+  if (D.state?.threads?.enabled || all.some((i) => i.source === 'threads')) channels.push('threads');
   const waCanLink = optionalAvailable('wa') && Boolean(D.wa);
   const waShow = waOn() || all.some((i) => i.source === 'whatsapp');
   const current = channels.includes(u.ch) || u.ch === 'whatsapp' && waShow ? u.ch : 'all';
@@ -73,7 +74,7 @@ export function renderInbox() {
   const promo = all.filter(isPromo).length;
   const chip = (id, name, n, soon) => `<button class="fp" type="button" ${soon ? 'disabled aria-disabled="true"' : `data-inbch="${id}" aria-pressed="${current === id}"`}>${id !== 'all' ? I((CH[id] || [0, 'chat'])[1], 13) : ''}${esc(name)}<span class="num">${soon ? 'скоро' : n}</span></button>`;
   const feed = need(['inboxAll'], () => {
-    if (!list.length) return emptyBox('inbox', u.st === 'wait' ? 'Никто не ждёт ответа' : 'Сообщений нет', current === 'all' ? 'Новые сообщения из Telegram и почты появятся здесь' : 'В этом канале пока пусто');
+    if (!list.length) return emptyBox('inbox', u.st === 'wait' ? 'Никто не ждёт ответа' : 'Сообщений нет', current === 'all' ? 'Новые сообщения и комментарии появятся здесь' : 'В этом канале пока пусто');
     let day = '';
     return `<div class="inb-list">${list.slice(0, 150).map((i) => { const d = isoDay(i.created_at), h = d !== day ? `<div class="dayh">${cap1(dayWord(i.created_at))}</div>` : ''; day = d; return h + inbRow(i); }).join('')}</div>`;
   }, skRows(8, 64));
@@ -88,7 +89,7 @@ export function renderInbox() {
 // Chats the owner ignores: nothing from them comes in. Recent chats with a switch each.
 export function ignoreDrawer() {
   const c = D.chats, row = (x) => `<button class="ps-pref ign-row" type="button" role="switch" aria-checked="${x.ignored}" data-ignt="${esc(x.chat_id)}" data-on="${x.ignored ? '0' : '1'}">
-      <span class="grow"><span class="ign-name">${I((CH[x.source] || [0, 'chat'])[1], 13)} ${txt(x.name) || 'Без имени'}</span>${x.last_text ? `<small class="muted clamp1">${esc(scrub(x.last_text))}</small>` : ''}</span><i aria-hidden="true"></i></button>`;
+      <span class="grow"><span class="ign-name">${I((CH[x.source] || [0, 'chat'])[1], 13)} ${txt(x.name) || 'Без имени'}</span></span><i aria-hidden="true"></i></button>`;
   const body = !c ? skRows(6, 44) : (() => {
     const recent = (c.recent || []).filter((x) => x.source !== 'mail');
     return `${c.ignored?.length ? `<section class="dr-s"><h3>Игнорируются · ${c.ignored.length}</h3><div class="ps-prefs">${c.ignored.map(row).join('')}</div></section>` : ''}
@@ -169,12 +170,13 @@ export function msgDrawer(id) {
     <div class="dr-body">
       ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
       ${i.decision?.summary && !i.decision.auto ? `<section class="dr-s"><h3>Коротко</h3><p>${txt(i.decision.summary)}</p></section>` : ''}
+      ${i.source === 'threads' && m.post_text ? `<section class="dr-s"><h3>Под постом</h3><p class="muted clamp2">${txt(m.post_text)}</p>${/^https:\/\//.test(m.url || '') ? `<a class="linkbtn" href="${esc(m.url)}" target="_blank" rel="noopener">Открыть в Threads</a>` : ''}</section>` : ''}
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
       ${i.status === "send_uncertain" ? `<section class="dr-s"><h3>Доставка не подтверждена</h3><p>Проверь, появился ли ответ в исходной переписке. Повторная отправка заблокирована.</p><div class="r2 wrap"><button type="button" class="btn" data-reconcile="yes" data-id="${esc(i.id)}">Ответ уже ушёл</button><button type="button" class="btn" data-reconcile="no" data-id="${esc(i.id)}">Проверил: не ушёл</button></div></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
         <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
-        <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : ''}.</small></section>`}
+        <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : i.source === 'threads' ? ' публичным ответом под комментарием в Threads' : ''}.</small></section>`}
     </div>
   </aside>`;
 }

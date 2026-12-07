@@ -46,6 +46,7 @@ function state(req) {
     tunnel: tunnelState,
     voice: { ...voiceState, language: config.whisper.language || 'ru' },
     mail: { ...mailState, enabled: config.mail.enabled },
+    threads: { enabled: Boolean(config.threads.token) },
     mcp: mcpSummary(),
     workspace: config.workspaceDir,
     // Secrets are shown only on the Mac itself.

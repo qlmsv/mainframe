@@ -168,6 +168,8 @@ config.logMaxBytes = (Number(env('LOG_MAX_MB')) || 10) * 1048576;
 config.serverDirs = env('SERVER_DIRS').split(',').map((d) => d.trim()).filter(Boolean);
 // LinkedIn app (self-serve products): see src/linkedin.js.
 config.linkedin = { clientId: env('LINKEDIN_CLIENT_ID'), clientSecret: env('LINKEDIN_CLIENT_SECRET') };
+// Threads: comments under the owner's posts in Входящие (src/threads.js).
+config.threads = { token: env('THREADS_ACCESS_TOKEN') };
 // Social tab: the Telegram channel shown live (username without @).
 config.social = { channel: env('SOCIAL_TG_CHANNEL').replace(/^@/, '') };
 // Who the mainframe works for, and what their posts lead to. Everything personal lives here and

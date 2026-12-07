@@ -145,7 +145,7 @@ export function homeScreen() {
   return { text: lines.join('\n'), kb };
 }
 
-const SRC = (i) => (i.source === 'mail' ? '✉️' : i.source === 'group' ? '👥' : i.source === 'whatsapp' ? '🟢' : i.source === 'zalo' ? '🔵' : i.source === 'instagram' ? '📸' : '💬');
+const SRC = (i) => (i.source === 'mail' ? '✉️' : i.source === 'group' ? '👥' : i.source === 'whatsapp' ? '🟢' : i.source === 'zalo' ? '🔵' : i.source === 'instagram' ? '📸' : i.source === 'threads' ? '🧵' : '💬');
 export function inboxScreen() {
   const items = openItems();
   if (!items.length) return { text: '📥 <b>Входящие</b>\n\nВсё разобрано. Новые сообщения придут сюда карточками.', kb: backRow(new InlineKeyboard().text('🔕 Игнорируемые чаты', 'n:ign').row()) };

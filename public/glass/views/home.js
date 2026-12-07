@@ -7,7 +7,7 @@ import { btn, emptyBox, errBox, kc, kv, need, num, skLine, skRows, tile } from '
 import { S } from '../state.js';
 import { buildToday, renderToday } from '../today.js';
 import { todayList } from './deals.js';
-import { CHANNEL_NAMES, inbText, isPromo, metaOf } from './inbox.js';
+import { CHANNEL_NAMES, INB_ST, isPromo } from './inbox.js';
 
 /* ================= Главная: карта команды ================= */
 
@@ -18,7 +18,7 @@ export function homeToday() {
     agendaEnabled:optionalAvailable('agenda'), dealsEnabled:optionalAvailable('crm'),
     focus:S.ui.attention, more:S.ui.attentionMore,
     hiddenInbox:(id) => S.gone.has(`i${id}`), hiddenApproval:(id) => S.gone.has(`a${id}`),
-    isPromo, inboxDetail:(i) => metaOf(i).subject || inbText(i), channelNames:CHANNEL_NAMES,
+    isPromo, inboxDetail:(i) => (INB_ST[i.status] || [])[1] || 'Новое сообщение', channelNames:CHANNEL_NAMES,
   });
 }
 export function renderHome() {
