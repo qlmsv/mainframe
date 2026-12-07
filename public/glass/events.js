@@ -22,6 +22,7 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   if (t.closest('[data-undo]')) return undoLater();
+  const rd = t.closest('[data-rem-done]'); if (rd) { const id = rd.dataset.remDone; return once(`[data-rem-done="${CSS.escape(id)}"]`, () => act(() => api('/api/reminders/complete', { method:'POST', body:{ id } }), 'Готово', ['reminders'], () => { S.gone.add(`r${id}`); render({ calm:true }); })); }
   const mpo = t.closest('[data-mkt-post]'); if (mpo) { await act(() => api(`/api/mkt/posts/${mpo.dataset.mktPost}`, { method:'PATCH', body:{ status: mpo.dataset.to } }), mpo.dataset.to === 'одобрен' ? 'Одобрено' : 'Отклонено', ['mkt']); return; }
   const mrv = t.closest('[data-mkt-review]'); if (mrv) { await act(() => api(`/api/mkt/posts/${mrv.dataset.mktReview}/review`, { method:'POST', body:{} }), 'GPT проверяет текст', ['mkt']); return; }
   const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
@@ -74,8 +75,6 @@ document.addEventListener('click', async (e) => {
   const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
   if (t.closest('[data-hint]')) { S.ui.hintsBy = { ...S.ui.hintsBy, [S.route]: !hintsOn() }; return render({ calm:true }); }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
-  const fda = t.closest('[data-attention]'); if (fda) { S.ui.attention = fda.dataset.attention; S.ui.attentionMore = false; return render({ calm:true }); }
-  if (t.closest('[data-attention-more]')) { S.ui.attentionMore = true; return render({ calm:true }); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
   const rq = t.closest('[data-recall-q]'); if (rq) { const q = $('#q').value.trim(); $('#sres').classList.remove('on'); go('memory'); if (q) runRecall(q); return; }

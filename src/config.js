@@ -172,6 +172,8 @@ config.linkedin = { clientId: env('LINKEDIN_CLIENT_ID'), clientSecret: env('LINK
 config.threads = { token: env('THREADS_ACCESS_TOKEN') };
 // Social tab: the Telegram channel shown live (username without @).
 config.social = { channel: env('SOCIAL_TG_CHANNEL').replace(/^@/, '') };
+// Главная пульта: подписчики и просмотры соцсетей из REST API Metricool (src/social.js).
+config.metricool = { token: env('METRICOOL_TOKEN'), userId: env('METRICOOL_USER_ID'), blogId: env('METRICOOL_BLOG_ID') };
 // Who the mainframe works for, and what their posts lead to. Everything personal lives here and
 // in the memory folder, not in the code.
 // Main currency for totals in «Финансы» and the money widget (ISO code), and the owner's time zone.

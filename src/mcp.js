@@ -7,6 +7,7 @@ import { addWork, updateWork, STATUSES } from './worklog.js';
 import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tasksText as mktTasks, DEPTS as MKT_DEPTS, COLS as MKT_COLS, KINDS as MKT_KINDS } from './mkt.js';
 import * as mkt from './mkt.js';
 import * as mktGpt from './mkt-gpt.js';
+import { setAdsDay } from './social.js';
 import { finishMeeting, titleOf } from './meeting.js';
 import { coverFile } from './mkt-gpt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
@@ -238,6 +239,9 @@ function mainframeServer(runId = null) {
       tool('mkt_post_cover', 'Заказать обложку к посту у GPT (модель картинок по подписке ChatGPT владельца). Картинка рисуется в фоне 1–3 минуты и появляется в пульте рядом с постом, владелец одобряет пост вместе с ней; путь к файлу потом виден в mkt_posts. Пост, вставший на одобрение, получает обложку сам: вызывай, когда нужна своя идея или перерисовка. Лимиты подписки небольшие: не больше двух обложек на пост.',
         { id: z.number().int(), prompt: z.string().describe('арт-задание: что на картинке, настроение, цвета, крупный короткий заголовок на русском, если нужен') },
         async ({ id, prompt }) => { mktGpt.requestCover(id, prompt); return text(`Обложка к посту #${id} рисуется, появится в пульте через пару минут`); }),
+      tool('mkt_ads_day', 'Цифры рекламы за день для Главной пульта владельца: показы и переходы (клики по ссылке) по всем рекламным кабинетам вместе, по возможности расход. Повтор за тот же день заменяет цифры. Заявки и созвоны считаются сами из CRM, их сюда не пиши.',
+        { day: z.string().describe('ГГГГ-ММ-ДД'), impressions: z.number().int().describe('показы'), clicks: z.number().int().describe('переходы: клики по ссылке'), spend: z.number().optional(), currency: z.string().optional().describe('ISO, например USD'), source: z.string().optional().describe('откуда цифры, например Meta Ads') },
+        async (a) => { const r = setAdsDay(a); return text(`Реклама за ${a.day}: показы ${r.impressions}, переходы ${r.clicks}`); }),
       tool('mkt_pulse', 'Пульс отдела маркетинга: воронка контента за 7 дней против прошлой недели (идеи → черновики → одобрено → вышло → с цифрами → заявки), что застряло и у какого отдела, лучшие посты за 30 дней и лучшее время выхода по сетям. С этого начинается утреннее собрание и вечерний разбор.',
         {}, async () => text(mkt.pulseText())),
       tool('mkt_video_add', 'Добавить идею в «Банк идей для видео» с наброском сценария (виден владельцу в пульте, он выбирает, что снимать).',

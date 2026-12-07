@@ -6,9 +6,13 @@ import * as memory from '../memory.js';
 import { photosOf, stripPhotos } from '../photos.js';
 import { route } from '../router.js';
 import { schoolSummary } from '../school.js';
+import { adsTotals, socialStats } from '../social.js';
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
+
+// Главная: подписчики и просмотры соцсетей (Metricool, по запросу, 6 часов в kv) и показы рекламы.
+route('GET', '/api/social', async ({ url }) => ({ ...(await socialStats({ fresh: url.searchParams.get('fresh') === '1' })), ads: adsTotals() }));
 
 // The paid Telegram school: its own service, read from its database file.
 route('GET', '/api/school', () => schoolSummary());

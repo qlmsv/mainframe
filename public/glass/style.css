@@ -691,16 +691,6 @@ a.btn{text-decoration:none}
 .team-row{margin-bottom:16px}
 
 /* Главная: «Сегодня» */
-.today-p{margin-bottom:16px}
-.today-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
-.today-warn{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:12px}
-.cal-row{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px 8px 14px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:#fff;text-align:left;cursor:pointer;font:inherit;transition:background .2s}
-.cal-row::before{content:"";position:absolute;left:5px;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--c)}
-.cal-row:hover{background:rgba(255,255,255,.12)}
-.cr-t{flex:none;min-width:46px;font-size:12px;font-weight:600;color:var(--ink-2)}
-.cr-b{min-width:0;flex:1}
-.cr-b b{display:block;font-size:12px;font-weight:600}
-.cr-b small{display:block;font-size:12px;color:var(--ink-3)}
 
 /* Calendar */
 
@@ -787,8 +777,6 @@ a.btn{text-decoration:none}
 
   .home-b .cont{grid-template-columns:1fr}
 
-  .today-l{grid-template-columns:1fr}
-  .cal-row{min-height:56px}
   .layers{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-12px;margin-right:-12px;padding:0 12px}
   .pgrid{grid-template-columns:1fr}
   .pc-acts .btn{flex:1}
@@ -976,8 +964,6 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @media (min-width:1101px){.home-a{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
 @media (min-width:761px) and (max-width:1100px){.home-a{grid-template-columns:1fr 1fr}}
 .ai-last{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
-.home-c{display:grid;grid-template-columns:262px minmax(0,1fr);gap:12px;margin-bottom:16px}
-.home-c.solo{grid-template-columns:minmax(0,1fr)}
 @media (max-width:760px){.home-c{grid-template-columns:1fr;gap:14px}}
 .home-a .hero{min-height:248px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);padding:16px 18px}
 .home-a .hero.with-pic{grid-template-columns:minmax(0,1fr) minmax(110px,.5fr);gap:0 16px}
@@ -1463,8 +1449,6 @@ button.fac-st:hover{background:var(--glass-2)}
 .sys-more > .tiles{margin-top:14px}
 
 /* Calendar layers: an icon in the layer's colour next to every item (not colour alone). */
-.cr-ic{display:inline-grid;place-items:center;color:var(--c);flex:none}
-.cr-ic{width:26px;height:26px;border-radius:8px;background:color-mix(in oklab,var(--c) 18%,transparent)}
 
 /* Главная «Ждёт тебя»: what only Kai can move today. */
 .hw-list{display:flex;flex-direction:column;gap:6px;margin-top:14px;max-width:520px}
@@ -1566,28 +1550,6 @@ button.fac-st:hover{background:var(--glass-2)}
 
 
 /* Today: one actionable feed with calm, high-contrast surfaces. */
-.fd{margin:0 0 var(--sp-3);padding:var(--sp-6);border-radius:var(--r-lg);border:1px solid var(--line);background:var(--glass);color:#fff}
-.fd-head{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--sp-4);margin-bottom:var(--sp-5)}
-.fd-head p{margin:0 0 var(--sp-2);font-size:var(--fs-xs);color:var(--ink-3);font-weight:500}
-.fd-head p span{margin:0 4px}
-.fd-head h1{margin:0 0 var(--sp-1);font-size:var(--fs-2xl);line-height:1.05;font-weight:700;letter-spacing:-.028em}
-.fd-head div div{color:var(--ink-3);font-size:var(--fs-s)}
-.fd-mark{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--glass-2);color:#fff;border:1px solid var(--line);flex:none}
-.fd-filters{display:flex;flex-wrap:wrap;gap:6px}
-.fd-filter{min-width:0;height:34px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;color:var(--ink-2);border:1px solid var(--line);background:transparent;border-radius:999px;cursor:pointer;transition:background .2s,color .2s}
-.fd-filter span{display:flex;gap:6px;align-items:center;font-size:var(--fs-xs);line-height:1.25;font-weight:500}
-.fd-filter svg{display:none}.fd-filter b{font-size:var(--fs-xs);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-3)}
-.fd-filter[aria-pressed=true]{background:#fff;color:#1a1412;border-color:#fff}.fd-filter[aria-pressed=true] b{color:#1a1412}
-.fd-group{margin-top:var(--sp-5)}.fd-group h3{margin:0 0 var(--sp-2);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);font-size:var(--fs-xs);font-weight:600}
-.fd-row{--fd-tone:var(--violet);display:flex;align-items:center;width:100%;gap:var(--sp-3);min-height:56px;margin:0 0 6px;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);text-align:left;color:#fff;border:1px solid var(--line);background:rgba(255,255,255,.035);cursor:pointer;font:inherit;transition:background .15s}
-.fd-row:hover,.fd-filter:hover:not([aria-pressed=true]){background:var(--glass-2)}
-.fd button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.fd-deal{--fd-tone:var(--wait)}.fd-inbox{--fd-tone:var(--ok)}.fd-automation{--fd-tone:var(--bad)}
-.fd-icon{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--fd-tone) 16%,transparent);color:var(--fd-tone)}
-.fd-copy{display:grid;gap:2px;flex:1;min-width:0}.fd-copy b,.fd-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fd-copy b{font-size:var(--fs-m);font-weight:600}.fd-copy small{color:var(--ink-3);font-size:var(--fs-xs)}
-.fd-action{font-size:var(--fs-xs);flex:none;display:flex;gap:6px;align-items:center;color:var(--ink-3);white-space:nowrap}
-.fd-empty,.fd-warning{margin-top:var(--sp-3);color:var(--ink-3);font-size:var(--fs-s)}.fd-more{margin-top:6px}
-@media(max-width:760px){.fd{padding:var(--sp-4)}.fd-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1 * var(--sp-4));padding:0 var(--sp-4)}.fd-filter{flex:none}.fd-row{display:grid;grid-template-columns:32px minmax(0,1fr);gap:4px 10px}.fd-icon{grid-row:1/3}.fd-action{grid-column:2}.fd-copy small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.fd-copy b{white-space:normal;overflow-wrap:anywhere}}
 
 
 /* ================= Единая система (6.12.2026) =================
@@ -1802,3 +1764,16 @@ button.fac-st:hover{background:var(--glass-2)}
 .meet-chat{margin-top:var(--sp-2)}
 .meet-chat > summary{cursor:pointer}
 .meet-chat .chat{max-height:420px;overflow-y:auto}
+
+/* Главная (Kai 7.12.2026): цифры соцсетей и рекламы, решения и задачи двумя колонками. */
+.home-note{display:flex;align-items:center;gap:6px;margin:-4px 2px var(--sp-4);font-size:var(--fs-xs)}
+.home-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3);align-items:start;margin-bottom:var(--sp-4)}
+@media (max-width:760px){.home-2{grid-template-columns:minmax(0,1fr)}}
+.it-btn{display:flex;align-items:center;gap:var(--sp-3);width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.it-btn .it-m{flex:1;min-width:0}.it-btn .it-r{color:var(--ink-3);flex:none}
+.it-btn:hover .it-t{text-decoration:underline;text-underline-offset:3px}
+.list > .it:has(> .it-btn){flex-direction:row}
+.rem-l .it{flex-direction:row;align-items:flex-start}
+.rem-ck{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;border:1.5px solid var(--ink-3);background:none;color:transparent;display:grid;place-items:center;cursor:pointer}
+.rem-ck:hover,.rem-ck:focus-visible{border-color:var(--ok);color:var(--ok)}
+
