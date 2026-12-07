@@ -47,7 +47,7 @@ const restartIfIdle = () => {
   }, wait);
 };
 onRunFinished(() => restartIfIdle());
-setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), addExpense: (e) => addExpense(e), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: { today: financeSummary().today, month: financeSummary().month, categories: financeSummary().categories } }), requestRestart: () => { restartRequested = true; restartAskedAt = Date.now(); addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
+setMainframeHandlers({ startRun: (a) => startRun(a), createTask: (args) => createTask(args), addExpense: (e) => addExpense(e), setBalance: (b) => setBalance(b), financeSummaryFor: (days) => ({ items: listExpenses({ from: Date.now() - days * 86400000 }), summary: (({ today, month, incomeMonth, clientsMonth, categories }) => ({ today, month, incomeMonth, clientsMonth, categories }))(financeSummary()) }), requestRestart: () => { restartRequested = true; restartAskedAt = Date.now(); addLog('system', 'Запрошен перезапуск мейнфрейма'); restartIfIdle(); } });
 
 // Optional modules (modules/ and your own personal/): loaded before the web routes and the bot.
 await loadModules();

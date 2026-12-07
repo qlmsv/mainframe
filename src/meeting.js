@@ -97,7 +97,7 @@ export function facts({ since, at = Date.now(), dash = dashboardMetadata(ROOT, c
   out.push(`Период: с ${dt(since)} по ${dt(at)}.`);
   try {
     const f = financeSummary();
-    out.push(`Деньги за месяц: пришло ${money(f.incomeMonth)}, ушло ${money(f.month)}. За 7 дней ушло ${money(f.week)}.`);
+    out.push(`Деньги за месяц: пришло ${money(f.incomeMonth)} (из них оплаты клиентов: ${money(f.clientsMonth)}), ушло ${money(f.month)}. За 7 дней ушло ${money(f.week)}.`);
   } catch (e) { out.push(`Деньги: не посчитались (${clip(e.message, 80)}).`); }
   const plan = kvGet('mkt_plan', null) || dash.marketingPlan || {};
   const t = plan.targets || {};

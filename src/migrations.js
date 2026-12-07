@@ -358,7 +358,12 @@ CREATE INDEX IF NOT EXISTS idx_meeting_msgs ON meeting_msgs(meeting_id, id);
 UPDATE meetings SET status = 'ошибка', error = 'Прервано обновлением', finished_at = COALESCE(finished_at, started_at) WHERE status IN ('собираю', 'итог');`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat];
+// The second copy of one payment (bank notification and merchant receipt), see src/finance.js.
+function migrateExpenseTwins(db) {
+  addColumns(db, 'expenses', { twin_id: 'TEXT' });
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

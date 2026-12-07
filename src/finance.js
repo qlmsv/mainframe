@@ -42,10 +42,52 @@ export async function parseMailExpense({ fromEmail, subject = '', body = '', at 
   return { at: when, amount: r.amount, currency: r.currency.toUpperCase(), merchant: r.merchant || '', category: r.category || undefined, note: subject.slice(0, 120), source, direction: r.direction === 'in' ? 'in' : 'out', external_id: messageId ? `mail:${messageId}` : `${source}:${r.direction}:${r.amount}:${r.currency}:${r.merchant}:${new Date(when).toISOString().slice(0, 10)}` };
 }
 
-export function addExpense(e) {
+// One payment often arrives twice: the bank's notification and the merchant's receipt, each with
+// its own external_id. They are one record: the bank's time and id, the receipt's clearer name.
+// twin_id keeps the absorbed id, so a rescan of the same mail does not bring the copy back.
+const TWIN_WINDOW = 36 * 3600000; // a receipt may carry only the date
+export const CLIENT_PAYMENT = 'оплата клиента';
+const isReceipt = (id) => String(id).startsWith('mail:');
+const near = (e, where, ...args) => get(
+  `SELECT * FROM expenses WHERE direction = ? AND currency = ? AND ABS(amount - ?) < 0.005 AND ABS(at - ?) <= ? AND ${where} ORDER BY ABS(at - ?) LIMIT 1`,
+  e.direction, e.currency, e.amount, e.at, TWIN_WINDOW, ...args, e.at,
+);
+export const twinOf = (e) => (e.external_id
+  ? near(e, "twin_id IS NULL AND external_id IS NOT NULL AND (external_id LIKE 'mail:%') = ?", isReceipt(e.external_id) ? 0 : 1)
+  : null);
+
+function mergeTwin(old, e) {
+  const [bank, receipt] = isReceipt(e.external_id) ? [old, e] : [e, old];
+  const category = [bank.category, receipt.category].find((c) => c === CLIENT_PAYMENT)
+    || (bank.category && bank.category !== 'прочее' ? bank.category : receipt.category);
+  run('UPDATE expenses SET at = ?, source = ?, external_id = ?, merchant = ?, category = ?, note = ?, twin_id = ? WHERE id = ?',
+    bank.at, bank.source, bank.external_id, receipt.merchant || bank.merchant, category, receipt.note || bank.note, receipt.external_id, old.id);
+}
+
+export function addExpense(input) {
+  const merchant = input.merchant || '';
+  const e = {
+    at: input.at || now(), amount: Number(input.amount), currency: (input.currency || config.currency).toUpperCase(), merchant,
+    category: input.category || categorize(merchant || input.note || ''), note: input.note || '', source: input.source || 'вручную',
+    external_id: input.external_id || null, direction: input.direction === 'in' ? 'in' : 'out',
+  };
+  if (e.external_id) {
+    const seen = get('SELECT id FROM expenses WHERE external_id = ? OR twin_id = ?', e.external_id, e.external_id);
+    if (seen) return { id: seen.id, added: false };
+    const twin = twinOf(e);
+    if (twin) { mergeTwin(twin, e); bus.change('finance'); return { id: twin.id, added: false }; }
+  } else if (e.direction === 'in' && e.category === CLIENT_PAYMENT) {
+    // The bank has already recorded this money coming in: mark that record, do not add a second one.
+    const seen = near(e, "external_id IS NOT NULL AND COALESCE(category, '') NOT IN (?, 'обмен')", CLIENT_PAYMENT);
+    if (seen) {
+      run('UPDATE expenses SET category = ?, merchant = ? WHERE id = ?', CLIENT_PAYMENT, e.merchant || seen.merchant, seen.id);
+      bus.change('finance');
+      return { id: seen.id, added: false, marked: true };
+    }
+  }
   const res = run(
     'INSERT OR IGNORE INTO expenses (at, amount, currency, merchant, category, note, source, external_id, direction, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    e.at || now(), Number(e.amount), (e.currency || config.currency).toUpperCase(), e.merchant || '', e.category || categorize(e.merchant || e.note || ''), e.note || '', e.source || 'вручную', e.external_id || null, e.direction === 'in' ? 'in' : 'out', now(),
+    e.at, e.amount, e.currency, e.merchant, e.category, e.note, e.source, e.external_id, e.direction, now(),
   );
   bus.change('finance');
   return { id: Number(res.lastInsertRowid), added: res.changes > 0 };
@@ -67,6 +109,8 @@ export function financeSummary() {
   return {
     balances: listBalances(),
     today: sum(dayStart), week: sum(Date.now() - 7 * 86400000), month: sum(monthStart), incomeMonth: income(monthStart),
+    // Money from clients only: transfers, deposits and exchanges are not revenue.
+    clientsMonth: all("SELECT currency, SUM(amount) total, COUNT(*) n FROM expenses WHERE at >= ? AND direction = 'in' AND category = ? GROUP BY currency", monthStart, CLIENT_PAYMENT),
     categories: all("SELECT category, currency, SUM(amount) total, COUNT(*) n FROM expenses WHERE at >= ? AND COALESCE(direction, 'out') = 'out' AND COALESCE(category, '') != 'обмен' GROUP BY category, currency ORDER BY total DESC", monthStart),
     items: listExpenses({ from: monthStart - 31 * 86400000, limit: 300 }),
   };

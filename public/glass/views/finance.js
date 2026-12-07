@@ -29,7 +29,7 @@ export function renderFinance() {
   const rd = toTs(f?.rates?.date) ? `курс ЦБ на ${dShort(toTs(f.rates.date))}` : '';
   const capOps = (rows) => { const n = countOps(rows), c = (rows || []).length; return n ? `${n} ${plural(n, 'операция', 'операции', 'операций')}${c > 1 ? `, ${c} ${plural(c, 'валюта', 'валюты', 'валют')}` : ''}` : 'операций нет'; };
   const tiles = [
-    tile({ lab:'Выручка за месяц', ic:'wallet', icr:true, val: kv(['finance'], () => money(sumRub(f.incomeMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.incomeMonth)) }),
+    tile({ lab:'Выручка за месяц', ic:'wallet', icr:true, val: kv(['finance'], () => money(sumRub(f.clientsMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => `оплаты клиентов, всего пришло ${money(sumRub(f.incomeMonth), 'RUB', { approx:true })}`) }),
     tile({ lab:'Расходы за месяц', ic:'card', icr:true, val: kv(['finance'], () => money(sumRub(f.month), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.month)) }),
     tile({ lab:'Потрачено за 7 дней', ic:'calendar', icr:true, val: kv(['finance'], () => money(sumRub(f.week), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.week)) }),
     tile({ lab:'Потрачено сегодня', ic:'clock', icr:true, val: kv(['finance'], () => money(sumRub(f.today), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.today)) }),
