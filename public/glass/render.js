@@ -12,7 +12,7 @@ import { drawFlow, drawRiver } from './views/crm.js';
 import { renderDeals } from './views/deals.js';
 import { renderFinance } from './views/finance.js';
 import { renderHome } from './views/home.js';
-import { inbAll, inboxBadge, loadMsgHistory, markInboxSeen, renderInbox } from './views/inbox.js';
+import { inbAll, inboxBadge, openMsg, renderInbox } from './views/inbox.js';
 import { pushStatus } from './views/install.js';
 import { MKT, MKT_DEPT, renderMktPage } from './views/marketing.js';
 import { renderSystem } from './views/system.js';
@@ -39,7 +39,7 @@ export const MORE_PHONE = [['marketing', 'Маркетинг', 'megaphone'], ['f
 export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
-  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web'], after:() => markInboxSeen() },
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
   home:{ t:'Главная', r:renderHome, needs:['home', 'state', 'crm', 'finance', 'worklog', 'projects', 'team', 'agenda', 'tasks', 'inboxAll'] },
   ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt'] }])),
   crm:{ t:'Воронка', r:renderDeals, needs:['crm', 'crmPosts', 'state', 'tasks', ...TEAMK] },
@@ -52,7 +52,7 @@ export const ROUTES = {
 // Old addresses from the first version keep working.
 export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/video':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/growth', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
-export const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|attention|attention-more|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|ign|ignt|ignchat|suggest|wa|wa-link|wa-unlink|mknet|mkt-post|mkt-vid|mkt-mv))$/;
+export const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|menu|pref|push-rm|askopen|attention|attention-more|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|inbread|inbsend|inbskip|inbclose|ign|ignt|ignchat|suggest|wa|wa-link|wa-unlink|mknet|mkt-post|mkt-vid|mkt-mv))$/;
 export function focusSel(el) {
   if (!el || el === document.body || el.id === 'page') return null;
   const a = [...el.attributes].filter((x) => FOCUS_ATTR.test(x.name));
@@ -170,7 +170,7 @@ export async function deepOpen(q) {
   if (q.has('notif')) return openNotif();
   if (q.has('msg')) {
     await load(['inboxAll']);
-    if (inbAll().some((x) => String(x.id) === id('msg'))) { openDrawer({ type:'msg', id:id('msg') }); return loadMsgHistory(id('msg')); }
+    if (inbAll().some((x) => String(x.id) === id('msg'))) return openMsg(id('msg'));
     return toast('Этого сообщения уже нет во «Входящих»');
   }
   if (q.has('ask')) {

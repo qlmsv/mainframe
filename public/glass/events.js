@@ -11,7 +11,7 @@ import { hintsOn, render, setRoute } from './render.js';
 import { EP, S } from './state.js';
 import { closeMenu, openMenu, search, setEye, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
-import { loadMsgHistory, waWatch, zlWatch } from './views/inbox.js';
+import { openMsg, readAll, refreshMsg, waWatch, zlWatch } from './views/inbox.js';
 import { PWA, dashboardUrl, installApp, pushOff, pushOn, pushPref, pushStatus } from './views/install.js';
 import { mktStaff } from './views/marketing.js';
 
@@ -81,7 +81,19 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
-  const ib = t.closest('[data-inb]'); if (ib) { openDrawer({ type:'msg', id: ib.dataset.inb }); return loadMsgHistory(ib.dataset.inb); }
+  const ib = t.closest('[data-inb]'); if (ib) return openMsg(ib.dataset.inb);
+  if (t.closest('[data-inbclose]')) { S.ui.inb.sel = null; return render({ calm:true }); }
+  if (t.closest('[data-inbread]')) { await act(readAll, 'Всё прочитано', ['inboxAll']); return; }
+  const isd = t.closest('[data-inbsend]'); if (isd) {
+    const id = isd.dataset.inbsend, i = D.inboxAll?.find((x) => String(x.id) === id); if (!i?.draft) return;
+    if (await ask(`Отправить ${clean(i.name) || 'собеседнику'}: «${clean(i.draft)}»?`)) await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text: i.draft } }), 'Ответ отправлен', ['inboxAll']);
+    return;
+  }
+  const isk = t.closest('[data-inbskip]'); if (isk) {
+    const ids = isk.dataset.inbskip.split(',').filter(Boolean);
+    await act(async () => { for (const id of ids) await api(`/api/inbox/${id}/ignore`, { method:'POST' }); }, ids.length > 1 ? `Пропустил ${ids.length}` : 'Пропустил', ['inboxAll']);
+    return;
+  }
   const ibc = t.closest('[data-inbch]'); if (ibc) { S.ui.inb.ch = ibc.dataset.inbch; return render({ calm:true }); }
   const ibs = t.closest('[data-inbst]'); if (ibs) { S.ui.inb.st = ibs.dataset.inbst; return render({ calm:true }); }
   if (t.closest('[data-ign]')) { openDrawer({ type:'ign' }); await load(['chats']); renderDrawer(); return; }
@@ -89,11 +101,11 @@ document.addEventListener('click', async (e) => {
   const igc = t.closest('[data-ignchat]'); if (igc) { if (await ask('Игнорировать этот чат? Его сообщения перестанут приходить. Вернуть можно во «Входящих» → «Игнорируемые чаты».')) { const ok = await act(() => api('/api/chats/ignore', { method:'POST', body:{ chat_id: igc.dataset.ignchat, on:true } }), 'Чат игнорируется', ['inboxAll', 'chats']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-inbpromo]')) { S.ui.inb.promo = !S.ui.inb.promo; return render({ calm:true }); }
   const sg = t.closest('[data-suggest]'); if (sg) {
-    const id = sg.dataset.suggest; S.past[`draft${id}`] = { busy:true }; renderDrawer();
+    const id = sg.dataset.suggest; S.past[`draft${id}`] = { busy:true }; refreshMsg();
     try { const r = await api(`/api/inbox/${id}/suggest`, { method:'POST', body:{} }); S.past[`draft${id}`] = { text: String(r?.text || r?.draft || r?.reply || '') }; }
     catch (e) { S.past[`draft${id}`] = {}; if (!(e instanceof AuthError)) toast(e.message, true); }
     const ta = $(`#rpm${CSS.escape(id)}`); if (ta) ta.value = S.past[`draft${id}`].text || ta.value;
-    return renderDrawer();
+    return refreshMsg();
   }
   const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
   const ch = t.closest('[data-choice]'); if (ch) {
@@ -142,7 +154,7 @@ document.addEventListener('click', async (e) => {
   const mt = t.closest('[data-mtype]'); if (mt) { S.ui.mtype = mt.dataset.mtype; return render({ calm:true }); }
   const nt = t.closest('[data-note]'); if (nt) return openDrawer({ type:'note', id: nt.dataset.note });
   const rc = t.closest('[data-recall]'); if (rc) return openRecall(rc.dataset.recall);
-  const ig = t.closest('[data-ignore]'); if (ig) { const id = ig.dataset.ignore; return once(`[data-ignore="${CSS.escape(id)}"]`, () => act(() => api(`/api/inbox/${id}/ignore`, { method:'POST' }), 'Пропустил', [], () => { S.gone.add(`i${id}`); render({ calm:true }); })); }
+  const ig = t.closest('[data-ignore]'); if (ig) { const id = ig.dataset.ignore; return once(`[data-ignore="${CSS.escape(id)}"]`, () => act(() => api(`/api/inbox/${id}/ignore`, { method:'POST' }), 'Пропустил', ['inboxAll'], () => { if (String(S.ui.inb.sel) !== String(id)) S.gone.add(`i${id}`); render({ calm:true }); })); }
   const pb = t.closest('[data-publish]'); if (pb) {
     const id = pb.dataset.publish, sel = `[data-publish="${CSS.escape(id)}"]`;
     if (inflight.has(sel) || !(await ask('Опубликовать этот пост сейчас?'))) return;
@@ -209,7 +221,7 @@ document.addEventListener('submit', async (e) => {
       await act(() => api(`/api/projects/${id}/message`, { method:'POST', body:{ prompt } }), 'Отправил', [], () => { clear(); loadTimeline(Number(id)); });
     } else if (kind === 'reply') {
       const text = str(fd.text); if (!text) return;
-      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else S.gone.add(`i${id}`); render({ calm:true }); });
+      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else if (String(S.ui.inb.sel) !== String(id)) S.gone.add(`i${id}`); render({ calm:true }); });
     } else if (kind === 'why') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage:'lost', note:`Причина отказа: ${text}` } }), 'Причина сохранена', ['crm'], () => { clear(); if (S.drawer?.type === 'why') backOrClose(); });

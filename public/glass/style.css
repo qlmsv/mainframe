@@ -914,15 +914,36 @@ article[data-proj]:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* ================= Входящие ================= */
 .inb-btn{display:none;position:relative}
 /* Входящие live in the phone bar now (audit 4.12.2026), so the top-bar button stays hidden everywhere. */
-.tab,.inb-btn{position:relative}
+.tab,.inb-btn,.tb{position:relative}
+.tb .cnt-b{top:2px;right:calc(50% - 26px)}
 .cnt-b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff8a7a;color:#1a1412;font-size:12px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px rgba(40,32,28,.9);pointer-events:none}
-.inb-note{font-size:12px;margin:-4px 2px 10px}
+.inb-bar{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
+.inb-bar .filters{flex:1;min-width:0;margin:0;padding:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.inb-bar .filters::-webkit-scrollbar{display:none}
+.inb-bar .fp{flex:none}
+.inb-bar > .pill-sm{flex:none}
+.inb-more{position:relative;flex:none}
+.inb-more summary{list-style:none;cursor:pointer}
+.inb-more summary::-webkit-details-marker{display:none}
+.inb-more .menu{right:0;top:calc(100% + 6px);width:260px}
+.inb-wrap.two{display:grid;grid-template-columns:minmax(340px,420px) minmax(0,1fr);gap:14px;align-items:start}
+.inb-pane{position:sticky;top:0;display:flex;flex-direction:column;max-height:calc(100dvh - 190px);min-height:420px;border-radius:22px;overflow:hidden;border:1px solid var(--line-2);background:rgba(26,21,19,.55)}
+.inb-pane.empty-pane{display:grid;place-items:center}
+.inb-pane .chat{display:flex;flex-direction:column;gap:6px}
 .inb-panel{padding:6px 8px}
 .inb-list .dayh{padding:12px 8px 4px}
-.inb-row{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}
-.inb-row:hover{background:var(--glass)}
-.inb-row:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.inb-list .wait-h{color:#ffd27a}
+.inb-rest .inb-row{opacity:.62}
+.inb-rest .inb-row:hover,.inb-rest .inb-row.sel,.inb-rest .inb-row.fresh{opacity:1}
+.inb-row{display:flex;flex-direction:column;border-bottom:1px solid var(--line);border-radius:12px}
+.inb-row.sel{background:var(--glass-2)}
+.inb-open{display:flex;gap:12px;align-items:flex-start;width:100%;padding:12px 8px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:12px;min-height:44px}
+.inb-open:hover{background:var(--glass)}
+.inb-open:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .inb-row .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.inb-row .gist{font-size:13px;color:var(--ink-2)}
+.inb-acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 8px 10px 56px}
+@media (max-width:760px){ .inb-bar > .pill-sm{width:44px;height:44px;padding:0;justify-content:center} .inb-bar > .pill-sm .lbl{display:none} .inb-acts{padding-left:8px} }
 .inb-row .r1{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
 .inb-row .r1 b{font-size:14px;font-weight:600}
 .inb-row .r1 small{color:var(--ink-3);font-size:12px;flex:none}

@@ -546,7 +546,8 @@ export async function replyItem(id, { text, outboxId = null } = {}) {
     throw new SendUncertain();
   }
   addLog(item.source === 'mail' ? 'mail' : 'telegram', `Ответ ${item.name}: ${body.slice(0, 150)}`);
-  const done = update(id, { status: 'replied', draft: body });
+  const done = update(id, { status: 'replied', draft: body, read_at: item.read_at || now() });
+  closeAnswered(done);
   await runRepliedHooks(done, body);
   return done;
 }
@@ -589,13 +590,35 @@ export function resolveUncertainReply(id, delivered) {
   return getItem(item.id);
 }
 
+// In a chat one answer covers the messages before it: they stop waiting. Mail and Threads comments are
+// separate letters and comments, each answered on its own.
+const CHAT_SOURCES = ['telegram', 'whatsapp', 'zalo', 'instagram'];
+function closeAnswered(item) {
+  if (!CHAT_SOURCES.includes(item.source)) return;
+  const ids = all(`UPDATE inbox SET status = 'noted', read_at = COALESCE(read_at, ?), updated_at = ?
+    WHERE chat_id = ? AND id != ? AND created_at <= ? AND status IN ('new', 'routed', 'error') RETURNING id`,
+  now(), now(), item.chat_id, item.id, item.created_at);
+  for (const { id } of ids) bus.change('inbox', id);
+}
+
+/** Marks messages as opened by the owner: the given ids, or everything with `all`. Returns how many. */
+export function markRead({ ids = [], all: every = false } = {}) {
+  const list = every ? [] : [...new Set(ids.map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 500);
+  if (!every && !list.length) return 0;
+  const n = every
+    ? run('UPDATE inbox SET read_at = ? WHERE read_at IS NULL', now()).changes
+    : run(`UPDATE inbox SET read_at = ? WHERE read_at IS NULL AND id IN (${list.map(() => '?').join(',')})`, now(), ...list).changes;
+  if (n) bus.change('inbox');
+  return Number(n);
+}
+
 export function ignoreItem(id) {
   const item = getItem(id);
   if (!item) throw new Error('Нет такого сообщения');
   if (item.status === 'send_uncertain') throw new SendUncertain();
   if (item.status === 'sending') throw new SendNotAttempted('Ответ уже отправляется');
   if (inboxSends(id).length) throw new SendNotAttempted('Сначала отмени ответ в очереди');
-  return update(Number(id), { status: 'ignored' });
+  return update(Number(id), { status: 'ignored', read_at: item.read_at || now() });
 }
 
 // After a forwarded task finishes, prepare a short follow-up for the sender.

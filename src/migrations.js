@@ -318,7 +318,14 @@ function migrateLateColumns(db) {
   addColumns(db, 'mkt_posts', { approved_at: 'INTEGER', published_at: 'INTEGER' });
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns];
+// Входящие: what the owner has opened (7.12.2026). Everything before counts as read, so the first
+// start after the update does not light up the whole history.
+function migrateInboxRead(db) {
+  addColumns(db, 'inbox', { read_at: 'INTEGER' });
+  db.exec('UPDATE inbox SET read_at = created_at WHERE read_at IS NULL');
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

@@ -1,6 +1,6 @@
 // HTTP API: Входящие. Split out of web.js (6.12.2026).
 import { all } from '../db.js';
-import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply, recentChats, setChatIgnored } from '../dispatcher.js';
+import { forwardItem, replyItem, ignoreItem, classify, restoreItem, chatHistory, suggestReply, getItem, resolveUncertainReply, recentChats, setChatIgnored, markRead } from '../dispatcher.js';
 import { route } from '../router.js';
 
 route('GET', '/api/inbox', ({ url }) => {
@@ -8,7 +8,7 @@ route('GET', '/api/inbox', ({ url }) => {
   // The pult feed asks for everything (quiet items too, they are most of the inbox), up to 300.
   const limit = Math.min(300, Math.max(1, Number(url.searchParams.get('limit')) || 100));
   const where = filter === 'open' ? "WHERE status IN ('new','routed','error','done','forwarded','send_uncertain')" : '';
-  const rows = all(`SELECT * FROM inbox ${where} ORDER BY id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
+  const rows = all(`SELECT * FROM inbox ${where} ORDER BY created_at DESC, id DESC LIMIT ?`, limit).map((i) => ({ ...i, decision: i.decision ? JSON.parse(i.decision) : null }));
   // lite=1 (the pult feed): 300 rows were 625 KB on every page load (audit 28.11.2026). The list gets the
   // first 400 characters and the meta without the chat context; GET /api/inbox/:id gives the whole message.
   if (url.searchParams.get('lite') !== '1') return rows;
@@ -23,6 +23,8 @@ route('GET', '/api/inbox/:id', ({ p }) => { const i = getItem(Number(p.id)); if 
 route('GET', '/api/inbox-rules', async () => (await import('../inbox-rules.js')).listRules());
 route('DELETE', '/api/inbox-rules/:id', async ({ p }) => (await import('../inbox-rules.js')).deleteRule(Number(p.id)));
 route('POST', '/api/inbox/:id/forward', async ({ p, body }) => ({ runId: await forwardItem(Number(p.id), { projectId: body.project_id, task: typeof body.task === 'string' ? body.task.trim() : undefined }) }));
+// Opened in the pult: these messages (ids) or all of them («Прочитать все»).
+route('POST', '/api/inbox/read', ({ body }) => ({ read: markRead({ ids: Array.isArray(body.ids) ? body.ids : [], all: body.all === true }) }));
 route('POST', '/api/inbox/:id/restore', ({ p }) => restoreItem(Number(p.id)));
 route('GET', '/api/inbox/:id/history', async ({ p }) => chatHistory(Number(p.id)));
 route('POST', '/api/inbox/:id/suggest', async ({ p, body }) => suggestReply(Number(p.id), String(body.hint || '').slice(0, 1000)));

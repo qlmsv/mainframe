@@ -1,13 +1,13 @@
 // Pult: Входящие.
 import { AuthError, api, load } from '../api.js';
 import { D, hashG, optionalAvailable } from '../data.js';
-import { renderDrawer } from '../drawers/drawers.js';
+import { closeDrawer, openDrawer, renderDrawer } from '../drawers/drawers.js';
 import { linkify } from '../drawers/items.js';
 import { cap1, clean, dayWord, esc, hm, initials, isoDay, plural, scrub, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, need, ph, skRows, stChip } from '../parts.js';
 import { render } from '../render.js';
-import { LS, S } from '../state.js';
+import { S } from '../state.js';
 import { toast } from '../ui.js';
 import { okLine, step } from './install.js';
 
@@ -23,41 +23,79 @@ export const AUTO_MAIL = /(^|[._+-])(no-?reply|do-?not-?reply|notifications?|not
 export const metaOf = (i) => { try { return typeof i.meta === 'string' ? JSON.parse(i.meta || '{}') : i.meta || {}; } catch { return {}; } };
 export const isPromo = (i) => i.source === 'mail' && AUTO_MAIL.test(String(metaOf(i).email || ''));
 export const inbAll = () => (Array.isArray(D.inboxAll) ? D.inboxAll : []).filter((i) => !S.gone.has(`i${i.id}`));
-export const seenAt = () => Number(LS.get('mf_inbox_seen')) || 0;
-export function markInboxSeen() { const top = inbAll()[0]; if (top) LS.set('mf_inbox_seen', String(top.created_at)); inboxBadge(); }
-export function inboxNew() { const t = seenAt(); return inbAll().filter((i) => i.created_at > t && !isPromo(i)).length; }
+// Unread: not opened in the pult yet (read_at on the server, so phone and computer agree).
+export const isUnread = (i) => !i.read_at && !isPromo(i) && i.status !== 'ignored';
+export function inboxNew() { return convs(inbAll()).filter((c) => c.unread).length; }
 export function inboxBadge() {
-  const n = S.route === 'inbox' ? 0 : inboxNew(), lab = n ? `Входящие, новых ${n}` : 'Входящие';
+  const n = inboxNew(), lab = n ? `Входящие, непрочитанных ${n}` : 'Входящие';
   document.querySelectorAll('[data-nav="inbox"]').forEach((b) => {
     let c = b.querySelector('.cnt-b');
     if (!n) { c?.remove(); } else { if (!c) { c = document.createElement('span'); c.className = 'cnt-b num'; b.appendChild(c); } c.textContent = n > 99 ? '99+' : String(n); }
     b.setAttribute('aria-label', lab);
   });
 }
+// One row per conversation, like a messenger: a chat, a mail sender, a Threads commenter under one post.
+export const convKey = (i) => i.source === 'threads' ? `threads|${i.chat_id}|${metaOf(i).post_id || ''}` : `${i.source}|${i.chat_id}`;
+export function convs(list) {
+  const by = new Map();
+  for (const i of [...list].sort((a, b) => b.created_at - a.created_at || b.id - a.id)) {
+    const k = convKey(i);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(i);
+  }
+  return [...by.values()].map((items) => {
+    const waiting = items.filter((i) => WAIT_ST.includes(i.status));
+    return { key: convKey(items[0]), items, last: items[0], waiting, open: waiting[0] || items[0], unread: items.some(isUnread) };
+  });
+}
+// The computer shows the conversation beside the list; the phone opens it in a drawer.
+const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 1141px)') : null;
+export const paneOn = () => Boolean(WIDE?.matches) && S.route === 'inbox';
+WIDE?.addEventListener?.('change', () => { if (S.route === 'inbox') { if (paneOn() && S.drawer?.type === 'msg') { S.ui.inb.sel = S.drawer.id; closeDrawer(); } render({ calm:true }); } });
+const convOf = (id) => convs(inbAll()).find((c) => c.items.some((i) => String(i.id) === String(id)));
+export function openMsg(id) {
+  if (paneOn()) { S.ui.inb.sel = String(id); render({ calm:true }); }
+  else openDrawer({ type:'msg', id });
+  const c = convOf(id), ids = (c?.items || []).filter((i) => !i.read_at).map((i) => i.id);
+  if (ids.length) {
+    for (const i of c.items) i.read_at ||= Date.now();
+    inboxBadge(); if (paneOn()) render({ calm:true });
+    api('/api/inbox/read', { method:'POST', body:{ ids } }).catch(() => { /* stays read here; the server catches up on the next open */ });
+  }
+  return loadMsgHistory(id);
+}
+export function readAll() {
+  for (const i of inbAll()) i.read_at ||= Date.now();
+  inboxBadge(); render({ calm:true });
+  return api('/api/inbox/read', { method:'POST', body:{ all:true } });
+}
+export const refreshMsg = () => { if (S.drawer?.type === 'msg') renderDrawer(); else if (paneOn() && S.ui.inb.sel) render({ calm:true }); };
 export function inbText(i) {
   const m = metaOf(i), subj = m.subject || '';
   return clean(subj && String(i.text || '').startsWith(subj) ? String(i.text).slice(subj.length) : i.text);
 }
-export function inbRow(i) {
-  const [k, lab] = INB_ST[i.status] || ['', ''], m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'];
-  const who = i.source === 'group' || m.group ? (m.lastSender ? `${m.lastSender} в «${m.title || i.name}»` : i.name) : i.name;
-  return `<button class="inb-row ${WAIT_ST.includes(i.status) ? 'wait' : ''} ${i.created_at > seenAt() ? 'fresh' : ''}" type="button" data-inb="${esc(i.id)}">
-    <span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:36px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span>
-    <span class="grow"><span class="r1"><b class="clamp1">${txt(who) || 'Без имени'}</b><small class="num">${hm(i.created_at)}</small></span>
-      <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span></span>
-  </button>`;
+const whoOf = (i) => { const m = metaOf(i); return i.source === 'group' || m.group ? (m.lastSender ? `${m.lastSender} в «${m.title || i.name}»` : i.name) : i.name; };
+const timeOf = (at) => isoDay(at) === isoDay(Date.now()) ? hm(at) : `${dayWord(at)}, ${hm(at)}`;
+// The AI's gist instead of the text (the list shows no message text since 7.12.2026).
+const gistOf = (i) => i.decision && !i.decision.auto && i.decision.summary ? clean(i.decision.summary) : '';
+export function inbRow(c) {
+  const i = c.open, [k, lab] = INB_ST[i.status] || ['', ''], [cn, ic] = CH[i.source] || [i.source, 'chat'];
+  const wait = c.waiting.length > 0, sel = paneOn() && c.items.some((x) => String(x.id) === String(S.ui.inb.sel)), gist = gistOf(i);
+  const canSend = wait && i.draft && ['new', 'routed', 'error'].includes(i.status);
+  const skip = c.waiting.filter((x) => !['send_uncertain', 'sending'].includes(x.status)).map((x) => x.id);
+  return `<div class="inb-row ${wait ? 'wait' : 'quiet'} ${c.unread ? 'fresh' : ''} ${sel ? 'sel' : ''}">
+    <button class="inb-open" type="button" data-inb="${esc(i.id)}" ${sel ? 'aria-current="true"' : ''}>
+      <span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:36px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span>
+      <span class="grow"><span class="r1"><b class="clamp1">${c.unread ? '<span class="vh">Не прочитано. </span>' : ''}${txt(whoOf(i)) || 'Без имени'}</b><small class="num">${timeOf(c.last.created_at)}</small></span>
+        ${gist ? `<span class="gist clamp1">${txt(gist)}</span>` : ''}
+        <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}${c.waiting.length > 1 ? `<span class="chip gl num">${c.waiting.length} ${plural(c.waiting.length, 'сообщение', 'сообщения', 'сообщений')}</span>` : ''}</span></span>
+    </button>
+    ${wait && (canSend || skip.length) ? `<span class="inb-acts">${canSend ? `<button class="pill-sm" type="button" data-inbsend="${esc(i.id)}">${I('send', 13)}Отправить черновик</button>` : ''}${skip.length ? `<button class="pill-sm" type="button" data-inbskip="${esc(skip.join(','))}">${I('x', 13)}Пропустить</button>` : ''}</span>` : ''}
+  </div>`;
 }
 export const fresh15 = (x) => Boolean(x?.at && Date.now() - x.at < 15 * 60000);
 export const waWeb = () => fresh15(D.web?.whatsapp);
-export const igOn = () => fresh15(D.web?.instagram);
 export const waOn = () => D.wa?.state === 'open' || (D.wa?.linked && D.wa?.state === 'connecting') || waWeb();
-// Zalo runs on the server like WhatsApp since 6.12.2026: linked once by a QR from the pult.
-export function zaloLine() {
-  if (!optionalAvailable('zalo') || !D.zalo) return '';
-  const z = D.zalo;
-  if (z?.state === 'open') return `Zalo на связи${z.me ? ` (${esc(z.me)})` : ''}. <button class="linkbtn" type="button" data-zl>Настройки Zalo</button>`;
-  return `Zalo не подключён. <button class="linkbtn" type="button" data-zl>Подключить Zalo</button>`;
-}
 export function renderInbox() {
   const u = S.ui.inb, all = inbAll();
   const base = all.filter((i) => u.promo || !isPromo(i));
@@ -65,26 +103,30 @@ export function renderInbox() {
   if (optionalAvailable('zalo') || all.some((i) => i.source === 'zalo')) channels.push('zalo');
   if (optionalAvailable('web') || all.some((i) => i.source === 'instagram')) channels.push('instagram');
   if (D.state?.threads?.enabled || all.some((i) => i.source === 'threads')) channels.push('threads');
-  const waCanLink = optionalAvailable('wa') && Boolean(D.wa);
-  const waShow = waOn() || all.some((i) => i.source === 'whatsapp');
-  const current = channels.includes(u.ch) || u.ch === 'whatsapp' && waShow ? u.ch : 'all';
-  const byCh = (c) => base.filter((i) => c === 'all' || i.source === c);
-  const list = byCh(current).filter((i) => u.st === 'all' || (u.st === 'wait' ? WAIT_ST.includes(i.status) : u.st === 'replied' ? i.status === 'replied' : !WAIT_ST.includes(i.status)));
-  const wait = all.filter((i) => WAIT_ST.includes(i.status)).length, today = all.filter((i) => isoDay(i.created_at) === isoDay(Date.now()) && !isPromo(i)).length;
-  const promo = all.filter(isPromo).length;
-  const chip = (id, name, n, soon) => `<button class="fp" type="button" ${soon ? 'disabled aria-disabled="true"' : `data-inbch="${id}" aria-pressed="${current === id}"`}>${id !== 'all' ? I((CH[id] || [0, 'chat'])[1], 13) : ''}${esc(name)}<span class="num">${soon ? 'скоро' : n}</span></button>`;
+  if (waOn() || all.some((i) => i.source === 'whatsapp')) channels.push('whatsapp');
+  const current = channels.includes(u.ch) ? u.ch : 'all';
+  const byCh = (ch) => convs(base.filter((i) => ch === 'all' || i.source === ch));
+  const list = byCh(current), waiting = list.filter((c) => c.waiting.length), rest = list.filter((c) => !c.waiting.length);
+  const unread = convs(all).filter((c) => c.unread).length, promo = all.filter(isPromo).length;
+  const chip = (id, name, n) => `<button class="fp" type="button" data-inbch="${id}" aria-pressed="${current === id}">${id !== 'all' ? I((CH[id] || [0, 'chat'])[1], 13) : ''}${esc(name)}<span class="num">${n}</span></button>`;
   const feed = need(['inboxAll'], () => {
-    if (!list.length) return emptyBox('inbox', u.st === 'wait' ? 'Никто не ждёт ответа' : 'Сообщений нет', current === 'all' ? 'Новые сообщения и комментарии появятся здесь' : 'В этом канале пока пусто');
+    if (!list.length) return emptyBox('inbox', 'Сообщений нет', current === 'all' ? 'Новые сообщения и комментарии появятся здесь' : 'В этом канале пока пусто');
     let day = '';
-    return `<div class="inb-list">${list.slice(0, 150).map((i) => { const d = isoDay(i.created_at), h = d !== day ? `<div class="dayh">${cap1(dayWord(i.created_at))}</div>` : ''; day = d; return h + inbRow(i); }).join('')}</div>`;
+    const older = rest.slice(0, 150).map((c) => { const d = isoDay(c.last.created_at), h = d !== day ? `<div class="dayh">${cap1(dayWord(c.last.created_at))}</div>` : ''; day = d; return h + inbRow(c); }).join('');
+    return `<div class="inb-list">${waiting.length ? `<div class="dayh wait-h">Ждут ответа · ${waiting.length}</div>${waiting.map(inbRow).join('')}` : `<div class="dayh">Ответа никто не ждёт</div>`}${older ? `<div class="inb-rest">${older}</div>` : ''}</div>`;
   }, skRows(8, 64));
-  return `${ph('Входящие', D.inboxAll ? `${today} за сегодня · ${wait} ${plural(wait, 'ждёт', 'ждут', 'ждут')} ответа · рассылки ${u.promo ? 'показаны' : 'скрыты'}` : 'Почта и мессенджеры в одной ленте')}
-  <div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', base.length)}${channels.map((c) => chip(c, CH[c][0], byCh(c).length)).join('')}${waShow ? chip('whatsapp', 'WhatsApp', byCh('whatsapp').length) : waCanLink ? `<button class="fp fp-add" type="button" data-wa>${I('plus', 13)}Подключить WhatsApp</button>` : ''}</div>
-  <div class="toolbar"><div class="seg" role="group" aria-label="Что показать">${[['all', 'Все'], ['wait', 'Ждут ответа'], ['replied', 'Отвечено']].map(([id, n]) => `<button type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${n}</button>`).join('')}</div>
-    <button class="pill-sm" type="button" data-ign>${I('eyeoff', 13)}Игнорируемые чаты${D.chats?.ignored?.length ? ` · ${D.chats.ignored.length}` : ''}</button>
-    <div class="right"><button class="pill-sm" type="button" data-inbpromo aria-pressed="${u.promo}">${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</button></div></div>
-  <p class="muted inb-note">Здесь собраны сообщения из подключённых каналов. ${zaloLine()} ${(() => { const l = [waWeb() && 'WhatsApp', igOn() && 'Instagram'].filter(Boolean); return l.length ? `${l.join(' и ')} читаю из Chrome на Mac, переписки не открываю.` : ''; })()} ${D.wa?.state === 'open' ? `WhatsApp на связи${D.wa?.me ? ` (${esc(D.wa.me)})` : ''}. <button class="linkbtn" type="button" data-wa>Настройки WhatsApp</button>` : ''}</p>
-  <section class="panel inb-panel">${feed}</section>`;
+  const waBtn = optionalAvailable('wa') && D.wa ? `<button type="button" data-wa>${I('chat', 15)}<span>${waOn() ? 'Настройки WhatsApp' : 'Подключить WhatsApp'}</span></button>` : '';
+  const zlBtn = optionalAvailable('zalo') && D.zalo ? `<button type="button" data-zl>${I('chat', 15)}<span>${D.zalo.state === 'open' ? 'Настройки Zalo' : 'Подключить Zalo'}</span></button>` : '';
+  const sel = paneOn() ? inbAll().find((i) => String(i.id) === String(u.sel)) : null;
+  const pane = paneOn() ? `<section class="inb-pane ${sel ? 'g-blue' : 'empty-pane'}" aria-label="Переписка">${sel ? msgView(sel, 'data-inbclose') : emptyBox('chat', 'Выбери чат', 'Переписка откроется здесь')}</section>` : '';
+  return `${ph('Входящие', D.inboxAll ? `${waiting.length ? `${waiting.length} ${plural(waiting.length, 'ждёт', 'ждут', 'ждут')} ответа` : 'Ответа никто не ждёт'}${unread ? ` · ${unread} ${plural(unread, 'непрочитанный', 'непрочитанных', 'непрочитанных')}` : ''}` : 'Почта, мессенджеры и комментарии в одной ленте')}
+  <div class="inb-bar"><div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', convs(base).length)}${channels.map((ch) => chip(ch, CH[ch][0], byCh(ch).length)).join('')}</div>
+    ${unread ? `<button class="pill-sm" type="button" data-inbread aria-label="Прочитать все">${I('check', 13)}<span class="lbl">Прочитать все</span></button>` : ''}
+    <details class="inb-more"><summary class="ibtn sm" aria-label="Ещё">${I('dots', 16)}</summary><div class="menu">
+      <button type="button" data-ign>${I('eyeoff', 15)}<span>Игнорируемые чаты${D.chats?.ignored?.length ? ` · ${D.chats.ignored.length}` : ''}</span></button>
+      <button type="button" data-inbpromo aria-pressed="${u.promo}">${I('inbox', 15)}<span>${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</span></button>${waBtn}${zlBtn}
+    </div></details></div>
+  <div class="inb-wrap ${paneOn() ? 'two' : ''}"><section class="panel inb-panel">${feed}</section>${pane}</div>`;
 }
 // Chats the owner ignores: nothing from them comes in. Recent chats with a switch each.
 export function ignoreDrawer() {
@@ -157,13 +199,16 @@ export function waWatch() {
 
 export function msgDrawer(id) {
   const i = inbAll().find((x) => String(x.id) === String(id)) || (Array.isArray(D.inbox) ? D.inbox : []).find((x) => String(x.id) === String(id)); if (!i) return '';
+  return `<aside class="drawer g-blue" role="dialog" aria-modal="true" aria-labelledby="dr-t">${msgView(i, 'data-close')}</aside>`;
+}
+// The message, its chat and the reply form: in the drawer, or beside the list on a computer.
+export function msgView(i, closeAttr) {
   const m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'], [k, lab] = INB_ST[i.status] || ['', ''];
   const h = S.past[`inb${i.id}`];
   const hist = i.source === 'mail' ? '' : !h ? skRows(3, 40) : h.err ? `<p class="muted" style="font-size:12px">${esc(h.err)}</p>` : h.items.length ? `<div class="chat">${h.items.map((x) => `<div class="bub ${x.out ? 'me' : 'ai'}"><div>${esc(scrub(clean(x.text, true)))}</div><small class="muted">${when(x.date)}</small></div>`).join('')}</div>` : '<p class="muted" style="font-size:12px">Других сообщений нет</p>';
   const draft = S.past[`draft${i.id}`];
-  return `<aside class="drawer g-blue" role="dialog" aria-modal="true" aria-labelledby="dr-t">
-    <div class="dr-hero">
-      <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button></div>
+  return `<div class="dr-hero">
+      <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="ibtn sm" type="button" ${closeAttr} aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">${txt(i.source === 'group' && m.title ? m.title : i.name) || 'Без имени'}</h2>
       <p>${m.email ? `${esc(m.email)} · ` : ''}${when(i.created_at)}</p>
     </div>
@@ -177,13 +222,12 @@ export function msgDrawer(id) {
         <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
         <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : i.source === 'threads' ? ' публичным ответом под комментарием в Threads' : ''}.</small></section>`}
-    </div>
-  </aside>`;
+    </div>`;
 }
 // The list carries the first 400 characters: a long message is fetched whole when its drawer opens.
 export async function loadMsgFull(id) {
   const i = inbAll().find((x) => String(x.id) === String(id)); if (!i || !i.cut) return;
-  try { const full = await api(`/api/inbox/${id}`); Object.assign(i, full, { cut:false }); if (S.drawer?.type === 'msg' && String(S.drawer.id) === String(id)) renderDrawer(); }
+  try { const full = await api(`/api/inbox/${id}`); Object.assign(i, full, { cut:false }); refreshMsg(); }
   catch { /* the short text stays */ }
 }
 export async function loadMsgHistory(id) {
@@ -191,5 +235,5 @@ export async function loadMsgHistory(id) {
   const i = inbAll().find((x) => String(x.id) === String(id)); if (!i || i.source === 'mail' || S.past[`inb${id}`]) return;
   try { const items = await api(`/api/inbox/${id}/history`); S.past[`inb${id}`] = { items: (Array.isArray(items) ? items : []).slice(-12) }; }
   catch (e) { if (e instanceof AuthError) return; S.past[`inb${id}`] = { err: e.message }; }
-  if (S.drawer?.type === 'msg') renderDrawer();
+  refreshMsg();
 }
