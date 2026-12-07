@@ -115,7 +115,7 @@ document.addEventListener('click', async (e) => {
     return sendLater(a, choice);
   }
   const stop = t.closest('[data-stop]'); if (stop) { const id = stop.dataset.stop; return once(`[data-stop="${CSS.escape(id)}"]`, () => act(() => api(`/api/runs/${id}/stop`, { method:'POST' }), 'Остановил', ['state', 'home', 'projects'])); }
-  const ex = t.closest('[data-expand]'); if (ex) { document.getElementById(ex.dataset.expand)?.classList.remove('cut'); ex.remove(); return; }
+  const ex = t.closest('[data-expand]'); if (ex) { S.expanded.add(ex.dataset.expand); document.getElementById(ex.dataset.expand)?.classList.remove('cut'); ex.remove(); return; }
   const ss = t.closest('[data-stage-set]'); if (ss) return changeStage(ss.dataset.id, ss.dataset.stageSet);
   const tf = t.closest('[data-task-for]'); if (tf) return openProject(tf.dataset.taskFor, '#pmsg');
   const ci = t.closest('[data-calitem]'); if (ci) {

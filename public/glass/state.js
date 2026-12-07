@@ -6,7 +6,7 @@ export const S = {
   route:'home', data:{}, err:{}, busy:{}, optionalMissing:new Set(), money: LS.get('mf_money') === '1',
   ui:{ dview:'board', ops:40, mtype:'all', notes:30,
     inb:{ ch:'all', st:'all', promo:false } },
-  recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, gone:new Set(), authShown:false, menu:null,
+  recall:null, past:{}, photos:{}, drawer:null, tl:{}, tlErr:{}, expanded:new Set(), gone:new Set(), authShown:false, menu:null,
 };
 export const EP = { outbox:'/api/outbox/uncertain', sessions:'/api/sessions', home:'/api/home', state:'/api/state', crm:'/api/crm', finance:'/api/finance', worklog:'/api/worklog', projects:'/api/projects', tasks:'/api/tasks', trading:'/api/trading', memory:'/api/memory', inbox:'/api/inbox', inboxAll:'/api/inbox?filter=all&limit=300&lite=1', wa:'/api/whatsapp/status', web:'/api/webchats/status', team:'/api/team', notif:'/api/push/feed', zalo:'/api/zalo/status', contacts:'/api/contacts', chats:'/api/chats', log:'/api/log', agenda:'/api/agenda', crmPosts:'/api/crm/posts', mkt:'/api/mkt' };
 // Every employees row needs the projects and the open questions (for «ждёт тебя»).

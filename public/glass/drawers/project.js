@@ -100,8 +100,9 @@ export const ORIGIN = { ui:'из пульта', bot:'из бота', cron:'по 
 export function bubble(who, text, id) {
   const a = who === 'me' ? scrub(runTitle(text)) : scrub(clean(text, true));
   if (!a) return '';
-  const long = a.length > 700;
-  return `<div class="bub ${who}"><div class="${long ? 'cut' : ''}" ${id ? `id="${id}"` : ''}>${esc(a)}</div>${long && id ? `<button class="linkbtn" type="button" data-expand="${id}">Показать полностью</button>` : ''}</div>`;
+  // Opened answers stay open: the chat is redrawn on every live update.
+  const cut = a.length > 700 && !(id && S.expanded.has(id));
+  return `<div class="bub ${who}"><div class="${cut ? 'cut' : ''}" ${id ? `id="${id}"` : ''}>${esc(a)}</div>${cut && id ? `<button class="linkbtn" type="button" data-expand="${id}">Показать полностью</button>` : ''}</div>`;
 }
 export function runHtml(r) {
   const texts = (r.events || []).filter((e) => e.kind === 'text');
