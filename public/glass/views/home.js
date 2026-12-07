@@ -6,6 +6,7 @@ import { emptyBox, kc, kv, num, tile } from '../parts.js';
 import { S } from '../state.js';
 import { buildToday, renderToday } from '../today.js';
 import { CHANNEL_NAMES, INB_ST, isPromo } from './inbox.js';
+import { meetBtn, meetPanel } from './meeting.js';
 
 /* ================= Главная: карта команды ================= */
 
@@ -22,7 +23,7 @@ export function homeToday() {
 export function renderHome() {
   const f = D.finance, today = homeToday();
   const { feedHtml, calendarHtml } = renderToday(today, {
-    icon:I, esc, text:(s, limit) => esc(scrub(clean(s).slice(0, limit))), emptyBox,
+    icon:I, esc, text:(s, limit) => esc(scrub(clean(s).slice(0, limit))), emptyBox, headActs: meetBtn(),
   });
   // Минимализм (Kai 7.12.2026): лента «Сегодня», под ней три цифры со ссылками и календарь. Решения
   // отвечаются из ленты, работа ИИ подробно в Команде: отдельной карточки решения и графика больше нет.
@@ -33,6 +34,7 @@ export function renderHome() {
     tile({ lab:'Сделано ИИ за 14 дней', nav:'team', ic:'ai', icr:true, val: kv(['worklog'], () => num(ai().total)), cap: kc(['worklog'], () => `сегодня ${ai().today}`), spark: S.data.worklog ? ai().vals : null }),
   ].filter(Boolean);
   return `${feedHtml}
+  ${meetPanel()}
   <section class="tiles gap" style="--n:${tiles.length}" aria-label="Главные цифры">${tiles.join('')}</section>
   ${calendarHtml ? `<div class="home-c solo">${calendarHtml}</div>` : ''}`;
 }

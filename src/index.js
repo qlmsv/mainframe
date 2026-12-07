@@ -24,6 +24,7 @@ import { startTunnel, stopTunnel } from './tunnel.js';
 import { logged } from './oops.js';
 import { startHeartbeat } from './heartbeat.js';
 import { startThreads } from './threads.js';
+import { startMeetings } from './meeting.js';
 
 // Self-restart for code changes: wait until no session is running, then exit;
 // launchd (KeepAlive) starts the new code. The run that asked finishes its answer first.
@@ -97,6 +98,8 @@ if (config.tg.enabled) {
 watchMail(async (m) => { await handleMail(m); });
 // Threads comments in Входящие when THREADS_ACCESS_TOKEN is set (src/threads.js).
 const stopThreads = startThreads();
+// Собрание руководителей по кнопке в пульте: ждёт ответы отделов и передаёт слово Некиту.
+const stopMeetings = startMeetings();
 import('./alerts.js').then(({ startAlerts }) => { if (!shuttingDown) startAlerts((t) => sendOwner(t, { disable_notification: false })); });
 startModules();
 // Mark uncertain work before rearming approved sends or restoring never-started work.
@@ -133,7 +136,7 @@ const shutdown = async (signal) => {
     clearTimeout(limit);
     // Keep the provider transports up until approved in-flight sends have drained or
     // the deadline expires; a still-sending row is intentionally recovered as uncertain.
-    for (const fn of [stopHeartbeat, stopThreads, stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
+    for (const fn of [stopHeartbeat, stopThreads, stopMeetings, stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
       try { fn(); } catch (e) { console.error('Остановка:', e?.message || e); }
     }
     process.exit(0);

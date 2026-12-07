@@ -3,7 +3,7 @@
 // The API is never cached: data always comes live from the mainframe.
 const SHELL = 'pult-shell-v5';
 // The pult is split into ES modules: every one of them is part of the offline shell.
-const MODULES = ['api.js', 'app.js', 'auth.js', 'base.js', 'data.js', 'drawers/drawers.js', 'drawers/edit.js', 'drawers/items.js', 'drawers/project.js', 'events.js', 'fab.js', 'format.js', 'icons.js', 'live.js', 'notify.js', 'parts.js', 'render.js', 'state.js', 'today.js', 'ui.js', 'undo.js', 'views/crm.js', 'views/deals.js', 'views/finance.js', 'views/home.js', 'views/inbox.js', 'views/install.js', 'views/marketing.js', 'views/marketing-overview.js', 'marketing-metrics.js', 'views/schedule.js', 'views/school.js', 'views/system.js', 'views/team.js', 'views/trading.js'];
+const MODULES = ['api.js', 'app.js', 'auth.js', 'base.js', 'data.js', 'drawers/drawers.js', 'drawers/edit.js', 'drawers/items.js', 'drawers/project.js', 'events.js', 'fab.js', 'format.js', 'icons.js', 'live.js', 'notify.js', 'parts.js', 'render.js', 'state.js', 'today.js', 'ui.js', 'undo.js', 'views/crm.js', 'views/deals.js', 'views/finance.js', 'views/home.js', 'views/inbox.js', 'views/install.js', 'views/marketing.js', 'views/marketing-overview.js', 'views/meeting.js', 'marketing-metrics.js', 'views/schedule.js', 'views/school.js', 'views/system.js', 'views/team.js', 'views/trading.js'];
 const ASSETS = ['/glass/index.html', '/glass/style.css', '/icon-192.png', ...MODULES.map((m) => `/glass/${m}`)];
 const OPTIONAL_ASSETS = ['/spark.js'];
 

@@ -335,7 +335,16 @@ function migrateGpt(db) {
 CREATE INDEX IF NOT EXISTS idx_gpt_asks_project ON gpt_asks(project_id, at);`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt];
+// Собрание руководителей отделов по кнопке в пульте (7.12.2026, src/meeting.js).
+function migrateMeetings(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS meetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, extra TEXT DEFAULT '', agenda TEXT DEFAULT '[]', parts TEXT DEFAULT '[]',
+  run_id INTEGER, summary TEXT DEFAULT '', asks TEXT DEFAULT '[]', tasks TEXT DEFAULT '[]', error TEXT DEFAULT '',
+  since INTEGER, started_at INTEGER NOT NULL, finished_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_meetings_status ON meetings(status, id);`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

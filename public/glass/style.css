@@ -1776,3 +1776,11 @@ button.fac-st:hover{background:var(--glass-2)}
 .crm-more{display:grid;gap:var(--sp-2);margin-top:var(--sp-3)}
 .panel.tw{margin-bottom:var(--sp-3)}
 .fold-p:not([open]) > summary .right > :not(.cnt):not(.st){display:none}
+/* Собрание руководителей (views/meeting.js) */
+.meet-ag{margin:0;padding-left:18px;display:grid;gap:var(--sp-2);font-size:var(--fs-s);color:var(--ink-2);line-height:1.45}
+.meet-past{border-top:1px solid var(--line);padding:var(--sp-3) 0}
+.meet-past:first-of-type{border-top:0;padding-top:0}
+.meet-past > summary{cursor:pointer;list-style:none;display:flex;gap:var(--sp-2);align-items:baseline}
+.meet-past > summary::-webkit-details-marker{display:none}
+.meet-past[open] > summary{margin-bottom:var(--sp-2)}
+.meet-live .p-h{margin-bottom:0}

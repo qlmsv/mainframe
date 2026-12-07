@@ -133,6 +133,7 @@ document.addEventListener('click', async (e) => {
   const a = t.closest('[data-act]');
   if (a) {
     const k = a.dataset.act;
+    if (k === 'meet') { openDrawer({ type:'meet' }); if (!S.data.meet) { await load(['meet']); renderDrawer(); } return; }
     if (k === 'new-deal') { if (!D.crm) await load(['crm']); return openDrawer({ type:'new' }); }
     if (k === 'focus-msg') return $('#pmsg')?.focus();
     if (k === 'more-ops') { S.ui.ops += 40; return render({ calm:true }); }
@@ -202,7 +203,9 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'mkt-add') {
+    if (kind === 'meet') {
+      await act(() => api('/api/meetings', { method:'POST', body:{ extra: str(fd.extra) } }), 'Собрание началось, итог придёт карточкой', ['meet'], clear);
+    } else if (kind === 'mkt-add') {
       const title = str(fd.title); if (!title) return;
       const owner = str(fd.owner), dept = id === 'head' ? ((mktStaff().find(([n]) => n === owner) || [])[1] || 'head') : id;
       await act(() => api('/api/mkt/tasks', { method:'POST', body:{ dept, title, owner } }), 'Задача добавлена', ['mkt'], clear);

@@ -13,6 +13,7 @@ import { S } from '../state.js';
 import { postLabel, postRef } from '../views/crm.js';
 import { lostWhy, tgOf } from '../views/deals.js';
 import { ignoreDrawer, msgDrawer, waDrawer, zaloDrawer } from '../views/inbox.js';
+import { meetDrawer } from '../views/meeting.js';
 
 /* ================= Drawers ================= */
 // Focus goes back to the control that opened the drawer. The page may have been re-rendered meanwhile,
@@ -39,7 +40,7 @@ export function renderDrawer(first = false) {
   const kept = keepInputs(host);
   const d = S.drawer;
   let html;
-  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), zl:() => zaloDrawer(), msg:() => msgDrawer(d.id), ign:() => ignoreDrawer(), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id) };
+  const R = { deal:() => dealDrawer(d.id), mess:() => messDrawer(), edit:() => editDrawer(), stages:() => stagesDrawer(), notif:() => notifDrawer(d), wa:() => waDrawer(), zl:() => zaloDrawer(), msg:() => msgDrawer(d.id), ign:() => ignoreDrawer(), ask:() => askDrawer(d.id), proj:() => projDrawer(d.id), note:() => noteDrawer(d.id), doc:() => docDrawer(d), item:() => itemDrawer(d), new:() => newDealDrawer(d.pre), why:() => whyDrawer(d.id), meet:() => meetDrawer() };
   try { html = (R[d.type] || R.new)(); }
   catch { html = ''; }
   if (!html) { closeDrawer(); return; }

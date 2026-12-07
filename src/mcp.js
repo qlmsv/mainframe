@@ -7,6 +7,7 @@ import { addWork, updateWork, STATUSES } from './worklog.js';
 import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tasksText as mktTasks, DEPTS as MKT_DEPTS, COLS as MKT_COLS, KINDS as MKT_KINDS } from './mkt.js';
 import * as mkt from './mkt.js';
 import * as mktGpt from './mkt-gpt.js';
+import { finishMeeting } from './meeting.js';
 import { coverFile } from './mkt-gpt.js';
 import { saveMemory, deleteMemory, listMemory } from './memory.js';
 import { recallHybrid, recallOpen, formatRecall } from './recall.js';
@@ -245,6 +246,13 @@ function mainframeServer(runId = null) {
       tool('mkt_videos', 'Банк идей для видео: новые, отобранные владельцем («снять»), снятые и отказы за 14 дней.',
         {},
         async () => { const rows = mkt.videos(); return text(rows.map((r) => `#${r.id} [${r.status}] ${r.title}\nЗацепка: ${r.hook}\n${r.points}${r.format ? `\nКак снимать: ${r.format}` : ''}${r.script ? `\nСценарий:\n${r.script}` : ''}\nПризыв: ${r.cta}`).join('\n\n') || 'Банк пуст'); }),
+      // Собрание руководителей (7.12.2026): Некит сохраняет итог, задачи сами уходят агентам, карточка Каю.
+      tool('meeting_finish', 'Сохранить итог собрания руководителей отделов (только когда ведёшь собрание №N по просьбе Кая). Задачи маркетинга лягут в канбан отдела, задачи остальных агентов уйдут им сообщением, итог одной карточкой уйдёт Каю в Telegram и в пульт.',
+        { meeting_id: z.number().int(), summary: z.string().describe('5–8 строк: цифры против плана месяца, главное по отделам, решения'),
+          asks: z.array(z.string()).optional().describe('что ждёт решения Кая: вопрос и варианты, по пункту'),
+          tasks: z.array(z.object({ owner: z.string().describe('имя агента из докладов или «Кай»'), title: z.string(), due: z.string().optional().describe('срок, например «пт 12.12»'),
+            mkt_dept: z.enum(Object.keys(MKT_DEPTS)).optional().describe('для задач маркетинга: колонка отдела') })).optional() },
+        async (a) => { const m = await finishMeeting(a); return text(`Итог собрания №${m.id} у Кая. Задач: ${m.tasks.length}, в канбан маркетинга ${m.tasks.filter((t) => t.mkt_id).length}, агентам ${m.tasks.filter((t) => t.sent).length}.`); }),
       ...moduleTools({ tool, z, text }),
     ],
   });
