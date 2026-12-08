@@ -1,5 +1,5 @@
 // @ts-check
-// Режим СДВГ (Kai 8.12.2026): правила скилла i-have-adhd (vendor/i-have-adhd/SKILL.md, MIT) идут
+// Режим СДВГ (Kai 8.12.2026): правила скилла i-have-adhd (skills/i-have-adhd/SKILL.md, MIT) идут
 // в системный промпт каждой сессии с владельцем. Ответ начинается с действия, шаги нумерованы,
 // без вступлений и прощаний. Включается и выключается в пульте (Система); по умолчанию включён.
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import { kvGet, kvSet } from './db.js';
 
-const SKILL = path.join(ROOT, 'vendor', 'i-have-adhd', 'SKILL.md');
+const SKILL = path.join(ROOT, 'skills', 'i-have-adhd', 'SKILL.md');
 
 /** Тело SKILL.md без YAML-шапки; пустая строка, если файла нет. */
 export function skillBody(file = SKILL) {
