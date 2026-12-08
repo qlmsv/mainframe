@@ -11,6 +11,7 @@ import { buildMcpServers } from './mcp.js';
 import { sessionEnv, mainModel } from './models.js';
 import { bridgesDown } from './bridges.js';
 import { deployHooks, systemHooks } from './guards.js';
+import { adhdPrompt } from './adhd.js';
 
 // Claude Code watches background agents and cancels every tool call of one that ran 10 minutes
 // (600 000 ms) without reporting back: a long agent stopped mid-work with «The user doesn't want to
@@ -103,7 +104,7 @@ export function baseOptions({ cwd, abortController, runId, tools = { mac: true, 
     mcpServers: buildMcpServers({ mac: tools.mac, connectors: tools.connectors, telegram: tools.telegram !== false, composio: tools.composio !== false, runId, skip }),
     settingSources: ['user', 'project', 'local'],
     // Shared memory is read at every run start, so a note saved in one project reaches the next run anywhere.
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: `${MAINFRAME_PROMPT}\n${memoryPrompt()}` },
+    systemPrompt: { type: 'preset', preset: 'claude_code', append: [MAINFRAME_PROMPT, memoryPrompt(), adhdPrompt()].filter(Boolean).join('\n') },
     permissionMode: config.permissionMode,
     hooks: {
       PostToolUse: [{

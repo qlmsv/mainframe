@@ -14,6 +14,7 @@ export const KV_KEYS = {
   claude_breaker: 'предохранитель: Claude не отвечает',
   claude_limit: 'до какого времени исчерпан лимит подписки',
   paused: 'автоматика на паузе',
+  adhd_mode: 'режим СДВГ (скилл i-have-adhd) в ответах владельцу, по умолчанию включён (adhd.js)',
   session_ctx: 'размер контекста по сессиям',
   session_rotate: 'когда сессии последний раз менялись',
   session_soft_hinted: 'каким сессиям уже подсказали /new',

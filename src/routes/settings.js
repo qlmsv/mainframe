@@ -7,6 +7,7 @@ import * as mailbox from '../mailbox.js';
 import * as google from '../google.js';
 import { route } from '../router.js';
 import * as gpt from '../gpt.js';
+import { setAdhd } from '../adhd.js';
 
 // Model provider (src/models.js): the key is written to .env and never sent back.
 route('GET', '/api/model', () => modelState());
@@ -17,6 +18,9 @@ route('POST', '/api/model/test', ({ body }) => testModel({ provider: body.provid
 route('GET', '/api/gpt', () => gpt.refreshStatus());
 route('POST', '/api/gpt/login', () => gpt.startLogin());
 route('POST', '/api/gpt/logout', () => gpt.logout());
+
+// Режим СДВГ (src/adhd.js): правила скилла i-have-adhd в ответах владельцу.
+route('POST', '/api/adhd', ({ body }) => setAdhd(body.on === true));
 
 // ---------- where it works, the computer bridge, mail and Google (any model) ----------
 export const baseUrl = (req) => config.publicUrl || `${isLocal(req) ? 'http' : 'https'}://${req.headers.host}`;

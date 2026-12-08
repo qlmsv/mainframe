@@ -19,6 +19,7 @@ import { clientModules, modules } from '../modules.js';
 import { modelState } from '../models.js';
 import { route } from '../router.js';
 import { gptState } from '../gpt.js';
+import { adhdState } from '../adhd.js';
 
 // Today's spend: runs started since local midnight (their own share, not the conversation's total).
 // Short service calls (dispatcher, drafts, digests of memory) are not in runs and not counted.
@@ -49,6 +50,7 @@ function state(req) {
     mail: { ...mailState, enabled: config.mail.enabled },
     threads: { enabled: Boolean(config.threads.token) },
     gpt: gptState(),
+    adhd: adhdState(),
     mcp: mcpSummary(),
     workspace: config.workspaceDir,
     // Secrets are shown only on the Mac itself.

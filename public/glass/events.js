@@ -28,6 +28,7 @@ document.addEventListener('click', async (e) => {
   const mrv = t.closest('[data-mkt-review]'); if (mrv) { await act(() => api(`/api/mkt/posts/${mrv.dataset.mktReview}/review`, { method:'POST', body:{} }), 'GPT проверяет текст', ['mkt']); return; }
   const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
   if (t.closest('[data-gpt-login]')) { await act(() => api('/api/gpt/login', { method:'POST', body:{} }), '', ['state']); return; }
+  const adhd = t.closest('[data-adhd]'); if (adhd) { const on = adhd.dataset.adhd === '1'; await act(() => api('/api/adhd', { method:'POST', body:{ on } }), on ? 'Режим СДВГ включён' : 'Режим СДВГ выключен', ['state']); return; }
   if (t.closest('[data-gpt-logout]')) { await act(() => api('/api/gpt/logout', { method:'POST', body:{} }), 'GPT отключён', ['state']); return; }
   // Банк идей (7.12.2026): пост конкурента в банк, идея в пост для сети или в сценарий (пишет агент контента).
   const mtk = t.closest('[data-mkt-take]'); if (mtk) { await act(() => api(`/api/mkt/top/${mtk.dataset.mktTake}/idea`, { method:'POST', body:{} }), 'В банке идей', ['mkt']); return; }

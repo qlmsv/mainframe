@@ -52,6 +52,14 @@ export function gptPanel(st) {
       : `<p class="muted">Обложки к постам, проверка постов и второе мнение в чатах через твою подписку ChatGPT, без API-ключа.${g.error ? ` ${esc(g.error)}` : ''}</p><div class="h-acts">${btn('Подключить', 'link', 'data-gpt-login', true)}</div>`;
   return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>GPT</h2><div class="sub">${g.connected ? 'Подключён' : g.login ? 'Ждёт кода' : 'Не подключён'}</div></div></div>${body}</section>`;
 }
+// Режим СДВГ (src/adhd.js, скилл i-have-adhd): ответы начинаются с действия, шаги нумерованы, без вступлений.
+export function adhdPanel(st) {
+  const a = st?.adhd;
+  if (!a) return '';
+  const sw = `<div class="ps-prefs"><button class="ps-pref" type="button" role="switch" aria-checked="${a.on}" data-adhd="${a.on ? '0' : '1'}"><span>Ответы под СДВГ</span><i aria-hidden="true"></i></button></div>`;
+  const note = a.ready ? 'Некит и агенты начинают с действия, нумеруют шаги, пишут, что готово и что дальше. Без вступлений и прощаний. Посты и письма людям не меняются.' : 'Файл правил не найден на сервере, режим не работает.';
+  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>Режим СДВГ</h2><div class="sub">${a.on && a.ready ? 'Включён' : 'Выключен'} · <a class="lnk" href="https://github.com/ayghri/i-have-adhd" target="_blank" rel="noopener">i-have-adhd</a></div></div></div>${sw}<p class="muted">${note}</p></section>`;
+}
 export function renderSystem() {
   const st = D.state, u = st?.usage || {};
   const lamps = need(['state'], () => `<div class="lamps">${lampsList(st).map(([k, n, s]) => `<div class="lamp ${k}"><i aria-hidden="true"></i><span style="min-width:0"><b>${n}</b><small class="clamp1">${s}</small></span><span class="vh">${k === 'ok' ? 'в порядке' : k === 'bad' ? 'проблема' : 'внимание'}</span></div>`).join('')}</div>`, skRows(4, 48));
@@ -59,7 +67,7 @@ export function renderSystem() {
   const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
   return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
   ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
-  ${need(['state'], () => gptPanel(st), '')}${appPanels()}${sessionPanel()}${outboxPanel()}
+  ${need(['state'], () => gptPanel(st), '')}${need(['state'], () => adhdPanel(st), '')}${appPanels()}${sessionPanel()}${outboxPanel()}
   <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
