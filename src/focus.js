@@ -49,6 +49,8 @@ export function askedRuns() {
 // 1. «Что сейчас»
 // =====================================================================================================
 const hasTodos = () => !!get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'todos'");
+// «Мои задачи» (src/todos.js) keep only title and done_at; older installs also have status, who and due.
+const todoCols = () => new Set(all('PRAGMA table_info(todos)').map((c) => c.name));
 const todayStr = () => new Date().toLocaleDateString('sv');
 const dueMs = (d) => { if (!d) return null; const t = Date.parse(String(d).length <= 10 ? `${d}T23:59:00` : d); return Number.isNaN(t) ? null : t; };
 
@@ -57,7 +59,11 @@ const dueMs = (d) => { if (!d) return null; const t = Date.parse(String(d).lengt
 export function nowList() {
   const items = [];
   if (hasTodos()) {
-    for (const t of all("SELECT * FROM todos WHERE status NOT IN ('done', 'waiting') AND who = 'owner'")) {
+    const cols = todoCols();
+    const where = ['done_at IS NULL'];
+    if (cols.has('status')) where.push("status NOT IN ('done', 'waiting')");
+    if (cols.has('who')) where.push("who = 'owner'");
+    for (const t of all(`SELECT * FROM todos WHERE ${where.join(' AND ')}`)) {
       const due = dueMs(t.due);
       items.push({ key: `t${t.id}`, title: t.title, note: t.notes || '', due, today: t.status === 'today' || (t.due && String(t.due).slice(0, 10) <= todayStr()), src: 'todo', id: t.id });
     }
@@ -88,7 +94,7 @@ export function doneNow(key) {
   if (t) {
     const row = hasTodos() && get('SELECT id, title FROM todos WHERE id = ?', Number(t[1]));
     if (!row) throw new Error('Этого дела уже нет');
-    run("UPDATE todos SET status = 'done', done_at = ? WHERE id = ?", Date.now(), row.id);
+    run(todoCols().has('status') ? "UPDATE todos SET status = 'done', done_at = ? WHERE id = ?" : 'UPDATE todos SET done_at = ? WHERE id = ?', Date.now(), row.id);
     return row.title;
   }
   const [name, ...rest] = key.split('-');

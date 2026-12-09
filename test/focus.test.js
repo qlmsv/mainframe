@@ -8,8 +8,11 @@ const mkt = await import('../src/mkt.js');
 const qb = await import('../src/quickbuttons.js');
 
 const day = (shift) => new Date(Date.now() + shift * 86400000).toLocaleDateString('sv');
-db.exec(`CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, notes TEXT, status TEXT NOT NULL DEFAULT 'inbox',
-  who TEXT NOT NULL DEFAULT 'owner', due TEXT, created_at INTEGER NOT NULL, done_at INTEGER, source TEXT)`);
+// The migrated table is the plain «Мои задачи» list; older installs (the server) also carry status, who and due.
+const have = new Set(all('PRAGMA table_info(todos)').map((c) => c.name));
+for (const [c, def] of [['notes', 'TEXT'], ['status', "TEXT NOT NULL DEFAULT 'inbox'"], ['who', "TEXT NOT NULL DEFAULT 'owner'"], ['due', 'TEXT'], ['source', 'TEXT']]) {
+  if (!have.has(c)) db.exec(`ALTER TABLE todos ADD COLUMN ${c} ${def}`);
+}
 const todo = (title, status, due = null, who = 'owner') => Number(run('INSERT INTO todos (title, status, who, due, created_at) VALUES (?, ?, ?, ?, ?)', title, status, who, due, Date.now()).lastInsertRowid);
 
 test('«Что сейчас»: owner deeds only, «Сегодня» first, then the nearest due date', () => {
