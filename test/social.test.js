@@ -2,10 +2,12 @@ import './_env.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-// Главная: подписчики и просмотры из Metricool (без агентов), показы и переходы рекламы по дням.
+// Главная: подписчики и просмотры соцсетей напрямую (Instagram, Threads, YouTube, Telegram), Metricool запасной,
+// показы и переходы рекламы по дням.
 const { config } = await import('../src/config.js');
 const { kvGet } = await import('../src/db.js');
 const s = await import('../src/social.js');
+const noDirect = () => { config.instagram = { token: '' }; config.threads = { token: '' }; config.social = { channel: '', youtube: '' }; };
 
 test('points: читает и v2 timelines, и старый stats/timeline', () => {
   const v2 = { data: [{ metric: 'followers', values: [{ dateTime: '2026-12-02T00:00:00', value: 158 }, { dateTime: '2026-12-05T00:00:00', value: '181' }, { dateTime: '2026-12-06T00:00:00', value: null }] }] };
@@ -15,17 +17,69 @@ test('points: читает и v2 timelines, и старый stats/timeline', () 
   assert.equal(s.lastOf(s.points({ data: [] })), null);
 });
 
-test('без токена Metricool сети с прочерком и понятной причиной', async () => {
+test('ничего не настроено: сетей нет, понятная причина, в сеть не ходит', async () => {
+  noDirect();
   config.metricool = { token: '', userId: '', blogId: '' };
   const r = await s.collect({ fetchFn: async () => { throw new Error('не должен ходить в сеть'); } });
-  assert.equal(r.source, 'none');
+  assert.equal(r.source, 'direct');
+  assert.deepEqual(r.nets, []);
   assert.equal(r.followers, null);
-  assert.equal(r.views, null);
-  assert.match(r.missing, /METRICOOL_TOKEN/);
-  assert.ok(r.nets.some((n) => n.id === 'instagram'));
+  assert.match(r.missing, /IG_ACCESS_TOKEN/);
 });
 
-test('с токеном: подписчики последним значением, просмотры суммой, запасная метрика и ошибки не роняют', async () => {
+test('parseCount: разные записи чисел', () => {
+  assert.equal(s.parseCount('133 subscribers'), 133);
+  assert.equal(s.parseCount('54,674 views'), 54674);
+  assert.equal(s.parseCount('1.2K'), 1200);
+  assert.equal(s.parseCount('3.4M subscribers'), 3400000);
+  assert.equal(s.parseCount('12,5 тыс.'), 12500);
+  assert.equal(s.parseCount('нет'), null);
+  assert.equal(s.scrape.youtube('..."subscriberCountText":"133 subscribers","viewCountText":"54,674 views"...'), 133);
+  assert.equal(s.scrape.youtube('..."subscriberCountText":{"simpleText":"1.5K subscribers"}'), 1500);
+});
+
+test('напрямую: Instagram и Threads по API, YouTube по странице; ошибка одной цифры не роняет остальное', async () => {
+  config.metricool = { token: '', userId: '', blogId: '' };
+  config.instagram = { token: 'ig-env-token-1' };
+  config.threads = { token: 'th-env-token-1' };
+  config.social = { channel: '', youtube: 'UCabc' };
+  const seen = [];
+  const fetchFn = async (url) => {
+    const u = new URL(String(url));
+    seen.push(u);
+    const json = (x, status = 200) => new Response(JSON.stringify(x), { status });
+    if (u.host === 'graph.instagram.com' && u.pathname === '/refresh_access_token') return json({ access_token: 'ig-fresh-token-2', expires_in: 5184000 });
+    if (u.host === 'graph.instagram.com' && u.pathname === '/me') return json({ username: 'x', followers_count: 186, id: '1' });
+    if (u.host === 'graph.instagram.com' && u.pathname === '/me/insights') return json({ error: { message: 'нет прав на просмотры' } }, 400);
+    if (u.host === 'graph.threads.net' && u.searchParams.get('metric') === 'followers_count') return json({ data: [{ name: 'followers_count', total_value: { value: 293 } }] });
+    if (u.host === 'graph.threads.net' && u.searchParams.get('metric') === 'views') return json({ data: [{ name: 'views', values: [{ value: 304, end_time: '2026-12-07T08:00:00+0000' }, { value: 96, end_time: '2026-12-08T08:00:00+0000' }] }] });
+    if (u.host === 'www.youtube.com') return new Response('<script>var x={"subscriberCountText":"133 subscribers"}</script>', { status: 200 });
+    return json({}, 404);
+  };
+  const r = await s.collect({ fetchFn });
+  const by = Object.fromEntries(r.nets.map((n) => [n.id, n]));
+  assert.deepEqual(r.nets.map((n) => n.id), ['instagram', 'threads', 'youtube']);
+  assert.deepEqual([by.instagram.followers, by.instagram.views], [186, null]);
+  assert.deepEqual([by.threads.followers, by.threads.views], [293, 400]);
+  assert.deepEqual([by.youtube.followers, by.youtube.views], [133, null]);
+  assert.equal(r.followers, 186 + 293 + 133);
+  assert.equal(r.views, 400);
+  assert.equal(r.missing, null);
+  assert.ok(seen.find((u) => u.pathname === '/me/insights').searchParams.get('since'));
+  // Продлённый токен Instagram хранится и дальше идёт в запросы.
+  assert.equal(s.igToken(), 'ig-fresh-token-2');
+  assert.equal(kvGet('ig_token').token, 'ig-fresh-token-2');
+  seen.length = 0;
+  await s.collect({ fetchFn });
+  assert.ok(!seen.some((u) => u.pathname === '/refresh_access_token'), 'неделю не продлевает');
+  assert.equal(seen.find((u) => u.pathname === '/me').searchParams.get('access_token'), 'ig-fresh-token-2');
+  // Новый токен в .env заменяет продлённый.
+  config.instagram = { token: 'ig-env-token-3' };
+  assert.equal(s.igToken(), 'ig-env-token-3');
+});
+
+test('Metricool запасной: подписчики последним значением, просмотры суммой, запасная метрика и ошибки не роняют', async () => {
+  noDirect();
   config.metricool = { token: 'tok-123', userId: '42', blogId: '7' };
   const seen = [];
   const series = (...vals) => ({ data: [{ values: vals.map((value, i) => ({ dateTime: `2026-12-0${i + 1}T00:00:00`, value })) }] });
@@ -55,13 +109,14 @@ test('с токеном: подписчики последним значени�
   assert.deepEqual([by.facebook.followers, by.facebook.views], [null, null]);
   assert.equal(r.followers, 181 + 50 + 10 + 132);
   assert.equal(r.views, 3000 + 300 + 10 + 1000);
-  assert.equal(r.source, 'metricool');
+  assert.equal(r.source, 'direct+metricool');
   assert.ok(seen.every((x) => x.auth === 'tok-123'));
   const ig = seen.find((x) => x.metric === 'followers');
   assert.equal(ig.path, '/api/v2/analytics/timelines');
 });
 
 test('socialStats держит снимок 6 часов и собирает один раз на параллельные запросы', async () => {
+  noDirect();
   config.metricool = { token: '', userId: '', blogId: '' };
   const a = await s.socialStats({ fresh: true });
   const [b, c] = await Promise.all([s.socialStats(), s.socialStats()]);

@@ -170,9 +170,15 @@ config.serverDirs = env('SERVER_DIRS').split(',').map((d) => d.trim()).filter(Bo
 config.linkedin = { clientId: env('LINKEDIN_CLIENT_ID'), clientSecret: env('LINKEDIN_CLIENT_SECRET') };
 // Threads: comments under the owner's posts in Входящие (src/threads.js).
 config.threads = { token: env('THREADS_ACCESS_TOKEN') };
-// Social tab: the Telegram channel shown live (username without @).
-config.social = { channel: env('SOCIAL_TG_CHANNEL').replace(/^@/, '') };
-// Главная пульта: подписчики и просмотры соцсетей из REST API Metricool (src/social.js).
+// Главная пульта: соцсети владельца напрямую (src/social.js). Telegram-канал (ник без @) через Bot API,
+// Instagram по токену Instagram Login (IG_ACCESS_TOKEN), Threads по THREADS_ACCESS_TOKEN, YouTube (id канала
+// или @ник) по публичной странице.
+config.social = {
+  channel: env('SOCIAL_TG_CHANNEL').replace(/^@/, ''),
+  youtube: env('SOCIAL_YOUTUBE'),
+};
+config.instagram = { token: env('IG_ACCESS_TOKEN') };
+// Запасной источник цифр соцсетей: REST API Metricool (тариф Advanced), если токен когда-нибудь появится.
 config.metricool = { token: env('METRICOOL_TOKEN'), userId: env('METRICOOL_USER_ID'), blogId: env('METRICOOL_BLOG_ID') };
 // Who the mainframe works for, and what their posts lead to. Everything personal lives here and
 // in the memory folder, not in the code.

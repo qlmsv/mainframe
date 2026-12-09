@@ -25,6 +25,7 @@ export const KV_KEYS = {
   pipeline_agents: 'конвейер: кто ведёт этап, если не по отделу из marketingStaff ({ idea: «имя проекта» })',
   mkt_ads: 'показы и переходы рекламы по дням (social.js, mkt_ads_day)',
   social_stats: 'снимок подписчиков и просмотров соцсетей для Главной (social.js), держится 6 часов',
+  ig_token: 'продлённый токен Instagram Login для цифр Главной (social.js), обновляется раз в неделю',
   // Бот и меню (bot.js, botui.js, quickbuttons.js, topics.js)
   bot_about: 'описание бота, выставленное в Telegram',
   bot_project: 'текущий проект в чате владельца',
