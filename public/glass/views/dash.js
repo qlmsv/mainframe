@@ -10,6 +10,7 @@ import { need } from '../parts.js';
 import { S } from '../state.js';
 import { adLeads, decisions } from './home.js';
 import { meetBtn, meetPanel } from './meeting.js';
+import { socialRow } from './social.js';
 import { todosWidget } from './todos.js';
 
 const DAY = 864e5;
@@ -45,18 +46,13 @@ function kpi(o) {
 }
 function kpis() {
   const dec = D.home ? decisions() : null;
-  const s = D.social, crmOn = optionalAvailable('crm'), l = D.crm && crmOn ? adLeads(D.crm.clients) : null;
+  const crmOn = optionalAvailable('crm'), l = D.crm && crmOn ? adLeads(D.crm.clients) : null;
   const posts = dec?.find((r) => r.k === 'posts'), asks = dec?.filter((r) => r.k !== 'posts').length || 0;
-  const top = (k) => (s?.nets || []).filter((n) => n[k] != null).sort((a, b) => b[k] - a[k])[0];
-  const fTop = top('followers'), vTop = top('views');
   const tiles = [
     kpi({ main:true, lab:'Ждут тебя', ic:'help', nav:'home', val: dec ? nf(dec.length) : sk(), sub: dec ? (dec.length ? [asks && `вопросов ${asks}`, posts && posts.t.split(' ')[0] + ' ' + plural(Number(posts.t.split(' ')[0]), 'пост', 'поста', 'постов')].filter(Boolean).join(' · ') : 'всё решено') : '' }),
-    kpi({ lab:'Подписчики', ic:'users', nav:'marketing/analytics', val: s ? nf(s.followers) : S.err.social ? '—' : sk(), sub: fTop ? `${esc(fTop.name)} ${nf(fTop.followers)}` : s ? 'нет данных' : '' }),
-    kpi({ lab:'Просмотры, 30 дней', ic:'eye', nav:'marketing/analytics', val: s ? nf(s.views) : S.err.social ? '—' : sk(), sub: vTop ? `${esc(vTop.name)} ${nf(vTop.views)}` : s ? 'нет данных' : '' }),
     kpi({ lab:'Заявки с рекламы', ic:'inbox', nav:'crm', val: l ? nf(l.ads) : !crmOn || S.err.crm ? '—' : sk(), sub: l ? `созвонов ${l.calls} · всего ${l.all}` : !crmOn ? 'CRM не подключена' : '' }),
   ];
-  const note = s && s.followers == null && s.views == null && s.missing ? `<p class="dw-note">${I('alert', 12)} Соцсети не подключены: ${esc(s.missing)}.</p>` : '';
-  return `<section class="dk" aria-label="Главные цифры">${tiles.join('')}</section>${note}`;
+  return `${socialRow('dw')}<section class="dk dk-2" aria-label="Главные цифры">${tiles.join('')}</section>`;
 }
 
 /* ---------- Лента недели: кольцо = посты дня из нормы ---------- */

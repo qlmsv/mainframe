@@ -1,5 +1,5 @@
-// Pult: Главная. Kai 7.12.2026: только цифры и то, что ждёт его. Соцсети (подписчики и просмотры),
-// воронка рекламы (показы → переходы → заявки → созвоны), дела на решение и его задачи. Остальное
+// Pult: Главная. Kai 7.12.2026: только цифры и то, что ждёт его. Соцсети и реклама виджетами
+// (views/social.js), заявки и созвоны с рекламы, дела на решение и его задачи. Остальное
 // живёт на своих страницах.
 import { asked, D, optionalAvailable } from '../data.js';
 import { clean, esc, plural, scrub, toTs } from '../format.js';
@@ -10,6 +10,7 @@ import { rvSrc } from './crm.js';
 import { MKT_CALLED, MKT_WAIT } from './marketing.js';
 import { meetBtn, meetPanel } from './meeting.js';
 import { pipelinePanel } from './pipeline.js';
+import { socialRow } from './social.js';
 import { todosWidget } from './todos.js';
 
 const DAYS = 30, DAY = 864e5;
@@ -27,32 +28,16 @@ export function adLeads(clients, at = Date.now()) {
   return { all: all.length, ads: ads.length, calls: ads.filter((c) => MKT_CALLED.includes(c.stage)).length };
 }
 
-/* ---------- Соцсети ---------- */
-function socialHtml() {
-  const s = D.social;
-  if (!s) return S.err.social ? '' : `<section class="tiles" style="--n:2">${tile({ lab:'Подписчики', ic:'users', icr:true, val:'<span class="sk sk-line" style="display:block;width:60%;height:22px"></span>', cap:'&nbsp;' })}${tile({ lab:`Просмотры за ${DAYS} дней`, ic:'eye', icr:true, val:'<span class="sk sk-line" style="display:block;width:60%;height:22px"></span>', cap:'&nbsp;' })}</section>`;
-  const nets = s.nets || [];
-  const by = (k) => nets.filter((n) => n[k] != null).map((n) => `${esc(n.name)} ${nf(n[k])}`).join(' · ');
-  const none = s.followers == null && s.views == null;
-  const tiles = `<section class="tiles" style="--n:2">
-    ${tile({ lab:'Подписчики', ic:'users', icr:true, nav:'marketing/analytics', val: big(s.followers), cap: by('followers') || 'нет данных' })}
-    ${tile({ lab:`Просмотры за ${DAYS} дней`, ic:'eye', icr:true, nav:'marketing/analytics', val: big(s.views), cap: by('views') || 'нет данных' })}
-  </section>`;
-  return `${tiles}${none && s.missing ? `<p class="muted home-note">${I('alert', 13)} Соцсети не подключены: ${esc(s.missing)}.</p>` : ''}`;
-}
-
-/* ---------- Реклама: показы → переходы → заявки → созвоны ---------- */
+/* ---------- Заявки с рекламы: показы и переходы в виджете «Реклама» (views/social.js) ---------- */
 function adsHtml() {
   const a = D.social?.ads, crmOn = optionalAvailable('crm'), l = D.crm && crmOn ? adLeads(D.crm.clients) : null;
-  const imp = a?.impressions ?? null, clk = a?.clicks ?? null;
+  const clk = a?.clicks ?? null;
   const v = (n, ready) => (!ready ? '<span class="sk sk-line" style="display:block;width:50%;height:22px"></span>' : big(n));
   const tiles = [
-    tile({ lab:'Показы рекламы', ic:'megaphone', icr:true, val: v(imp, D.social || S.err.social), cap: a?.filled ? `внесено дней: ${a.filled} из ${a.days}` : 'цифры ещё не внесены' }),
-    tile({ lab:'Переходы', ic:'arrowR', icr:true, val: v(clk, D.social || S.err.social), cap: pct(clk, imp) ? `${pct(clk, imp)} от показов` : '&nbsp;' }),
     tile({ lab:'Заявки с рекламы', ic:'inbox', icr:true, nav:'crm', val: v(l?.ads, l || !crmOn || S.err.crm), cap: !crmOn ? 'CRM не подключена' : l ? [pct(l.ads, clk) && `${pct(l.ads, clk)} от переходов`, `всего заявок ${l.all}`].filter(Boolean).join(' · ') : '&nbsp;' }),
     tile({ lab:'Дошли до созвона', ic:'phone', icr:true, nav:'crm', val: v(l?.calls, l || !crmOn || S.err.crm), cap: l?.ads ? `${pct(l.calls, l.ads)} заявок с рекламы` : '&nbsp;' }),
   ];
-  return `<div class="sec-h"><h2>Реклама за ${DAYS} дней</h2></div><section class="tiles" style="--n:4" aria-label="Воронка рекламы">${tiles.join('')}</section>`;
+  return `<section class="tiles" style="--n:2" aria-label="Заявки с рекламы за ${DAYS} дней">${tiles.join('')}</section>`;
 }
 
 /* ---------- Ждут твоего решения ---------- */
@@ -83,7 +68,7 @@ export function renderHome() {
   // Идущее собрание видно сразу, итог прошлого живёт в Telegram и на странице отдела.
   const live = D.meet?.current ? meetPanel() : '';
   return `${ph('Главная', esc(date.charAt(0).toUpperCase() + date.slice(1)), meetBtn())}${live}
-  ${socialHtml()}
+  ${socialRow('tile')}
   ${adsHtml()}
   ${pipelinePanel()}
   <div class="home-2">${decisionsHtml()}${todosWidget()}</div>`;

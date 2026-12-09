@@ -2192,3 +2192,37 @@ button.fac-st:hover{background:var(--glass-2)}
 [data-theme="finance"] .tiles:not(.sec-h ~ .tiles,.tiles ~ .tiles) .tile:first-child .t-c{background:#0d0d0d;color:#fff}
 [data-theme="glass"] .tiles:not(.sec-h ~ .tiles,.tiles ~ .tiles) .tile:first-child{background:#d4f36a;border-color:#d4f36a;color:#141611;--ink:#141611;--ink-2:rgba(20,22,17,.75);--ink-3:rgba(20,22,17,.6);--fg:20,22,17}
 @media (max-width:760px){[data-theme] .tile{min-height:112px;padding:13px} [data-theme] .tile .t-v{font-size:30px}}
+
+/* ---------- Главная: соцсети и реклама виджетами (views/social.js, Kai 9.12.2026) ---------- */
+.sn-row{display:grid;gap:10px;grid-template-columns:repeat(var(--n,6),minmax(0,1fr));margin-bottom:12px}
+.dash .sn-row{margin-bottom:0}
+.sn{display:flex;flex-direction:column;gap:10px;min-height:118px;color:inherit;text-decoration:none;cursor:pointer}
+.sn.dw{transition:transform .35s var(--ease)}
+.sn.dw:hover{transform:translateY(-2px)}
+.sn-h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.2;min-height:22px}
+.sn-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.sn-ic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(var(--fg),.08);flex:none}
+.sn-n{display:grid;grid-template-columns:auto auto;justify-content:start;gap:6px 14px;margin-top:auto}
+.sn-n>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sn-n b{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.sn-n small{font-size:11px;color:var(--ink-3);white-space:nowrap}
+.dw.sn{padding:14px}
+.dw .sn-n b{font-size:20px}
+.sn-big{font-size:40px;font-weight:700;letter-spacing:-.04em;line-height:1;margin-top:auto;white-space:nowrap}
+.sn-sub{font-size:12px;color:var(--ink-3)}
+.sn-sub b{color:var(--ink-2);font-weight:600}
+.sn-total{grid-column:span 2}
+.dw.sn-total{background:var(--dash-main,var(--glass));border-color:var(--dash-main,var(--line));color:var(--dash-on-main,var(--ink))}
+.dw.sn-total :is(.sn-h,.sn-sub,.sn-sub b){color:inherit;opacity:.85}
+.dw.sn-total .sn-ic{background:var(--dash-on-main,rgba(var(--fg),.08));color:var(--dash-main,inherit)}
+.dk.dk-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-theme="planner"] :is(.sn-n b,.sn-big){font-weight:400}
+[data-theme="finance"] .sn-big{font-weight:800;letter-spacing:-.055em}
+@media (max-width:1180px){ .sn-row{grid-template-columns:repeat(4,minmax(0,1fr))} }
+@media (max-width:760px){
+  .sn-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .sn{min-height:108px;padding:12px}
+  .sn-n{grid-template-columns:1fr;gap:6px}
+  .sn-n b{font-size:19px}
+  .sn-big{font-size:34px}
+}
