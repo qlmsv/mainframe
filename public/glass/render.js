@@ -43,7 +43,7 @@ export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
-  home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'reminders', 'pipeline'] },
+  home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'todos', 'pipeline'] },
   ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet'] }])),
   crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },

@@ -385,7 +385,14 @@ CREATE INDEX IF NOT EXISTS idx_pipeline_moves ON pipeline_moves(stage, at);
 CREATE INDEX IF NOT EXISTS idx_pipeline_moves_run ON pipeline_moves(run_id);`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline];
+// Мои задачи владельца прямо в пульте (Kai 9.12.2026, src/todos.js) вместо Напоминаний Apple через Мак.
+function migrateTodos(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS todos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_todos_done ON todos(done_at);`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline, migrateTodos];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

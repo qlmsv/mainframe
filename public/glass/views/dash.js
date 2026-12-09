@@ -10,6 +10,7 @@ import { need } from '../parts.js';
 import { S } from '../state.js';
 import { adLeads, decisions } from './home.js';
 import { meetBtn, meetPanel } from './meeting.js';
+import { todosWidget } from './todos.js';
 
 const DAY = 864e5;
 const nf = (v) => (v == null ? '—' : Math.round(v).toLocaleString('ru'));
@@ -93,16 +94,6 @@ function decide() {
   return `<section class="dw dw-dec" aria-labelledby="dw-dec"><div class="dw-h"><h2 id="dw-dec">Ждут твоего решения</h2>${n ? `<span class="dw-n">${n}</span>` : ''}</div>${body}</section>`;
 }
 
-/* ---------- Мои задачи: расписание с кружками ---------- */
-function tasks() {
-  if (!optionalAvailable('reminders')) return '';
-  const list = D.reminders, rows = Array.isArray(list) ? list.filter((r) => !S.gone.has(`r${r.id}`)) : null;
-  const body = need(['reminders'], () => (rows.length
-    ? `<ul class="dw-sch">${rows.slice(0, 9).map((r) => `<li><button type="button" class="dw-ck" data-rem-done="${esc(r.id)}" aria-label="Готово: ${esc(clean(r.title))}">${I('check', 12)}</button><span class="dw-sm"><b>${t(r.title, 140)}</b>${r.list ? `<small>${esc(r.list)}</small>` : ''}</span></li>`).join('')}</ul>${rows.length > 9 ? `<p class="dw-more">И ещё ${rows.length - 9}</p>` : ''}`
-    : `<div class="dw-empty">${I('tasks', 15)}<b>Задач нет</b><span>Напоминания без галочки появятся здесь</span></div>`));
-  return `<section class="dw dw-tasks" aria-labelledby="dw-tasks"><div class="dw-h"><h2 id="dw-tasks">Мои задачи</h2>${rows?.length ? `<span class="dw-n">${rows.length}</span>` : ''}</div>${body}</section>`;
-}
-
 /* ---------- Реклама трекерами: показы → переходы → заявки → созвоны ---------- */
 function ads() {
   const a = D.social?.ads, crmOn = optionalAvailable('crm'), l = D.crm && crmOn ? adLeads(D.crm.clients) : null;
@@ -172,14 +163,14 @@ export function renderDash() {
   // Планер начинается с недели, как дневник; Стекло и Финансы с цифр, как панель управления.
   if (document.documentElement.dataset.theme === 'planner') {
     return `<div class="dash">${hello()}${live}${week()}${kpis()}
-    <div class="dg dg-a">${tasks() || habits()}${decide()}</div>
-    <div class="dg dg-c">${optionalAvailable('reminders') ? habits() : ''}${ads()}</div>
+    <div class="dg dg-a">${todosWidget({ dash:true })}${decide()}</div>
+    <div class="dg dg-c">${habits()}${ads()}</div>
     ${kanban()}
   </div>`;
   }
   return `<div class="dash">${hello()}${live}${kpis()}
-    <div class="dg dg-a">${decide()}${tasks() || habits()}</div>
+    <div class="dg dg-a">${decide()}${todosWidget({ dash:true })}</div>
     ${kanban()}
-    <div class="dg dg-c">${week()}${optionalAvailable('reminders') ? habits() : ''}${ads()}</div>
+    <div class="dg dg-c">${week()}${habits()}${ads()}</div>
   </div>`;
 }

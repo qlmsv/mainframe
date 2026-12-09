@@ -90,6 +90,7 @@ export function pruneOld() {
   const cutoff = now() - 30 * 86400000;
   run('DELETE FROM log WHERE created_at < ?', cutoff);
   run('DELETE FROM run_events WHERE created_at < ?', cutoff);
+  run('DELETE FROM todos WHERE done_at < ?', cutoff); // Мои задачи: сделанное больше месяца назад
 }
 pruneOld();
 const pruneTimer = setInterval(pruneOld, 86400000).unref();

@@ -8,6 +8,7 @@ import { addTask as mktAdd, updateTask as mktUpdate, addReport as mktReport, tas
 import * as mkt from './mkt.js';
 import * as mktGpt from './mkt-gpt.js';
 import { setAdsDay } from './social.js';
+import { addTodo, listTodos, setTodoDone } from './todos.js';
 import { finishMeeting, titleOf } from './meeting.js';
 import * as pipe from './pipeline.js';
 import { coverFile } from './mkt-gpt.js';
@@ -119,6 +120,14 @@ function mainframeServer(runId = null) {
       tool('list_expenses', 'Расходы владельца за период и итоги по валютам и категориям за месяц.',
         { days: z.number().int().default(1).describe('За сколько последних дней') },
         async ({ days }) => text(JSON.stringify(handlers.financeSummaryFor(days), null, 1))),
+      tool('todo_add', 'Добавить задачу в «Мои задачи» владельца (список на Главной пульта, хранится в мейнфрейме). Только когда владелец сам просит записать себе задачу или дело.',
+        { title: z.string().describe('коротко, что сделать') },
+        async ({ title }) => { const t = addTodo(title); return text(`В «Моих задачах»: ${t.title} (#${t.id})`); }),
+      tool('todo_list', '«Мои задачи» владельца: открытые и сделанные за сутки.', {},
+        async () => { const { open, done } = listTodos(); return text([...open.map((t) => `#${t.id} ${t.title}`), ...done.map((t) => `#${t.id} ✓ ${t.title}`)].join('\n') || 'Задач нет'); }),
+      tool('todo_done', 'Отметить задачу из «Моих задач» сделанной (done: false вернёт её в список).',
+        { id: z.number().int(), done: z.boolean().optional() },
+        async ({ id, done }) => { const t = setTodoDone(id, done !== false); return text(`${t.done_at ? 'Сделано' : 'Снова в списке'}: ${t.title}`); }),
       tool('memory_save', 'Сохранить или обновить заметку в общей памяти владельца (видна всем сессиям мейнфрейма). Одна заметка на факт; та же name перезаписывает заметку. type: user (кто владелец), feedback (правило работы, с причиной), people (человек и отношения), project (проект, решение, договорённость, с датой), reference (где что лежит, ссылки).',
         { name: z.string().describe('короткий slug, латиница или кириллица через дефис'), title: z.string(), description: z.string().describe('одна строка: о чём заметка, для оглавления'), type: z.enum(['user', 'feedback', 'people', 'project', 'reference']), body: z.string().describe('сам факт; для правил и решений добавь «Почему:» и «Как применять:»; даты абсолютные'), pending: z.boolean().optional().describe('true: не сразу в память, а владельцу на проверку (для ночной выжимки)'), replaces: z.array(z.string()).optional().describe('name заметок, которые эта заменяет (старая цена, отменённое решение): они останутся, но поиск будет помечать их устаревшими'), always: z.boolean().optional().describe('true: короткое правило, которое нужно в каждом запросе (как работать, что нельзя, что только после «да»). Факты не помечай: они подставляются по теме. Без поля признак не меняется') },
         async (a) => { const r = saveMemory(a); return text(`${r.pending ? `Отправлено владельцу на проверку: ${r.file}` : r.updated ? `Обновлено: ${r.file}` : `Сохранено: ${r.file}`}${r.replaced?.length ? `; помечены устаревшими: ${r.replaced.join(', ')}` : ''}`); }),

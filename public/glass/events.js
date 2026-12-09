@@ -23,7 +23,9 @@ document.addEventListener('click', async (e) => {
   if (S.menu && !t.closest('#menu')) closeMenu();
   const ths = t.closest('[data-theme-set]'); if (ths) { setTheme(ths.dataset.themeSet); return; }
   if (t.closest('[data-undo]')) return undoLater();
-  const rd = t.closest('[data-rem-done]'); if (rd) { const id = rd.dataset.remDone; return once(`[data-rem-done="${CSS.escape(id)}"]`, () => act(() => api('/api/reminders/complete', { method:'POST', body:{ id } }), 'Готово', ['reminders'], () => { S.gone.add(`r${id}`); render({ calm:true }); })); }
+  // Мои задачи: галочка (и обратно) и удаление, список сразу перерисовывается без задачи.
+  const tdn = t.closest('[data-todo-done]'); if (tdn) { const id = tdn.dataset.todoDone, done = tdn.dataset.to === '1'; return once(`[data-todo-done="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}`, { method:'PATCH', body:{ done } }), '', ['todos'])); }
+  const tdx = t.closest('[data-todo-del]'); if (tdx) { const id = tdx.dataset.todoDel; return once(`[data-todo-del="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}`, { method:'DELETE' }), 'Задача удалена', ['todos'])); }
   const mpo = t.closest('[data-mkt-post]'); if (mpo) { await act(() => api(`/api/mkt/posts/${mpo.dataset.mktPost}`, { method:'PATCH', body:{ status: mpo.dataset.to } }), mpo.dataset.to === 'одобрен' ? 'Одобрено' : 'Отклонено', ['mkt']); return; }
   const mrv = t.closest('[data-mkt-review]'); if (mrv) { await act(() => api(`/api/mkt/posts/${mrv.dataset.mktReview}/review`, { method:'POST', body:{} }), 'GPT проверяет текст', ['mkt']); return; }
   const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
@@ -215,7 +217,10 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'meet-say') {
+    if (kind === 'todo') {
+      const title = str(fd.title); if (!title) return;
+      await act(() => api('/api/todos', { method:'POST', body:{ title } }), '', ['todos'], clear);
+    } else if (kind === 'meet-say') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/meetings/${id}/say`, { method:'POST', body:{ text } }), '', ['meet'], clear);
     } else if (kind === 'meet') {

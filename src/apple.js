@@ -25,12 +25,7 @@ export async function agenda() {
   return { events, reminders };
 }
 
-export async function upcomingReminders() {
-  return list(await appleCall('reminders', {})).map((r) => ({ id: r.id, title: r.summary || '', list: r.folder || '' }));
-}
-
 export const completeReminder = (id) => appleCall('complete_reminder', { id });
-export const createReminder = ({ title, due }) => appleCall('create_reminder', { title, ...(due ? { due } : {}) });
 export const createEvent = ({ title, start, end, location }) => appleCall('create_event', { title, start, end, ...(location ? { location } : {}) });
 
 // The list shows the start of a note, which can be a password line: mask anything that
