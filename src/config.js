@@ -181,8 +181,8 @@ config.instagram = { token: env('IG_ACCESS_TOKEN') };
 // Запасной источник цифр соцсетей: REST API Metricool (тариф Advanced), если токен когда-нибудь появится.
 config.metricool = { token: env('METRICOOL_TOKEN'), userId: env('METRICOOL_USER_ID'), blogId: env('METRICOOL_BLOG_ID') };
 // Composio из кода (src/composio.js): Главная берёт через него Meta Ads (META_ADS_ACCOUNT act_…, без него первый
-// кабинет), YouTube Analytics и подписчиков страницы Facebook (SOCIAL_FACEBOOK: id страницы, без него первая).
-config.composio = { key: env('COMPOSIO_API_KEY'), metaAds: env('META_ADS_ACCOUNT'), facebookPage: env('SOCIAL_FACEBOOK') };
+// кабинет), и YouTube Analytics.
+config.composio = { key: env('COMPOSIO_API_KEY'), metaAds: env('META_ADS_ACCOUNT') };
 // Who the mainframe works for, and what their posts lead to. Everything personal lives here and
 // in the memory folder, not in the code.
 // Main currency for totals in «Финансы» and the money widget (ISO code), and the owner's time zone.

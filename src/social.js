@@ -8,7 +8,6 @@
 //    @ник), просмотры за 30 дней из YouTube Analytics через Composio;
 //  - Telegram-канал: подписчики через Bot API (SOCIAL_TG_CHANNEL), просмотры за 30 дней = сумма просмотров
 //    постов, вышедших за 30 дней, через telegram-mcp на сервере (MTProto аккаунта владельца, без Мака);
-//  - Facebook: подписчики страницы через Composio Meta Ads (просмотров страницы этот токен не даёт).
 // TikTok без входа числа не отдаёт ни запросу, ни браузеру без экрана (проверено 9.12): появится, только
 // если когда-нибудь будет METRICOOL_TOKEN, им дополняются цифры, которых нет напрямую.
 // Реклама: показы, клики по ссылке и расход Meta Ads по дням сервер тянет сам через Composio вместе со
@@ -37,7 +36,6 @@ export const NETS = [
   { id: 'threads', name: 'Threads', followers: [{ metric: 'followers_count', subject: 'account' }], views: [{ metric: 'views', subject: 'account' }, { metric: 'views', subject: 'posts' }] },
   { id: 'tiktok', name: 'TikTok', followers: [{ metric: 'followers_count', subject: 'account' }], views: [{ metric: 'video_views', subject: 'account' }] },
   { id: 'youtube', name: 'YouTube', followers: [{ metric: 'yttotalSubscribers', stats: true }], views: [{ metric: 'ytviews', stats: true }, { metric: 'views', postsType: 'publishedInRange' }] },
-  { id: 'facebook', name: 'Facebook', followers: [{ metric: 'pageFollows', subject: 'account' }], views: [{ metric: 'pageViews', subject: 'account' }, { metric: 'pageImpressions', subject: 'account' }] },
 ];
 
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
@@ -208,18 +206,6 @@ const SOURCES = {
       if (out.followers == null) errors.push('YouTube: число подписчиков на странице не найдено');
     } catch (e) { errors.push(`YouTube: ${e.message}`); }
     return out;
-  },
-  // Подписчики страницы Facebook тем же доступом Meta Ads в Composio; страницы нет — плитки нет.
-  async facebook({ errors, composio }) {
-    if (!composio) return null;
-    try {
-      const d = await composio('METAADS_GET_OBJECT', { object_id: 'me', fields: ['accounts{name,followers_count}'] });
-      const pages = d?.accounts?.data || [];
-      const want = config.composio?.facebookPage;
-      const page = want ? pages.find((p) => String(p.id) === want) : pages[0];
-      if (!page) return null;
-      return { id: 'facebook', name: 'Facebook', followers: numOr(page.followers_count), views: null };
-    } catch (e) { errors.push(`Facebook: ${e.message}`); return null; }
   },
 };
 

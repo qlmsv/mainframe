@@ -107,7 +107,6 @@ test('Metricool запасной: подписчики последним зна
   assert.deepEqual([by.instagram.followers, by.instagram.views], [181, 3000]);
   assert.deepEqual([by.threads.followers, by.threads.views], [50, 300]);
   assert.deepEqual([by.youtube.followers, by.youtube.views], [132, 1000]);
-  assert.ok(!by.facebook, 'сеть без единой цифры не показывается');
   assert.equal(r.followers, 181 + 50 + 10 + 132);
   assert.equal(r.views, 3000 + 300 + 10 + 1000);
   assert.equal(r.source, 'direct+metricool');
@@ -138,7 +137,7 @@ test('реклама: день заменяется, сумма за 30 дней
   assert.throws(() => s.setAdsDay({ day: '7.12.2026', impressions: 1, clicks: 1 }), /ГГГГ-ММ-ДД/);
 });
 
-test('Composio: просмотры YouTube за 30 дней, подписчики Facebook, просмотры Telegram-канала; пустых сетей нет', async () => {
+test('Composio: просмотры YouTube за 30 дней, просмотры Telegram-канала; пустых сетей нет', async () => {
   noDirect();
   config.metricool = { token: '', userId: '', blogId: '' };
   config.social = { channel: 'chan', youtube: 'UCabc' };
@@ -146,7 +145,6 @@ test('Composio: просмотры YouTube за 30 дней, подписчик�
   const composio = async (slug, args) => {
     calls.push({ slug, args });
     if (slug === 'YOUTUBE_QUERY_ANALYTICS') return { rows: [[35002]] };
-    if (slug === 'METAADS_GET_OBJECT' && args.fields[0].startsWith('accounts')) return { accounts: { data: [{ id: '10', name: 'Page', followers_count: 7 }] } };
     if (slug === 'METAADS_GET_OBJECT') return { adaccounts: { data: [{ id: 'act_1', account_status: 1 }] } };
     if (slug === 'METAADS_GET_INSIGHTS') return { data: [] };
     throw new Error(slug);
@@ -157,7 +155,7 @@ test('Composio: просмотры YouTube за 30 дней, подписчик�
   const by = Object.fromEntries(r.nets.map((n) => [n.id, n]));
   assert.deepEqual([by.youtube.followers, by.youtube.views, by.youtube.viewsTotal], [133, 35002, 54674]);
   assert.equal(calls.find((c) => c.slug === 'YOUTUBE_QUERY_ANALYTICS').args.ids, 'channel==UCabc');
-  assert.deepEqual([by.facebook.followers, by.facebook.views], [7, null]);
+  assert.ok(!by.facebook, 'Facebook не показывается');
   assert.deepEqual([by.telegram.followers, by.telegram.views], [null, 110], 'альбом считается один раз');
   assert.equal(r.views, 35002 + 110);
   assert.ok(!by.tiktok);

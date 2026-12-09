@@ -1,6 +1,6 @@
 // @ts-check
 // Прямой вызов инструментов Composio из кода сервера, без агента (Kai 9.12.2026): Главная пульта берёт
-// так цифры Meta Ads, YouTube Analytics и страницы Facebook. Ключ тот же, что у MCP-сервера «composio»
+// так цифры Meta Ads и YouTube Analytics. Ключ тот же, что у MCP-сервера «composio»
 // в mcp.json (COMPOSIO_API_KEY, Bearer на connect.composio.dev). Только чтение: сюда не передаются
 // инструменты, которые что-то создают или тратят.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
