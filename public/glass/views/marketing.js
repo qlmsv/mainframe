@@ -108,9 +108,10 @@ function goalTiles(v, f, pl, m, extra = '') {
   const g = v?.funnel?.[0]?.n;
   tiles.push(tile({ lab:'Заявки', ic:'inbox', icr:true, nav:'crm', val:`<span class="num">${f.n}</span>${g ? `<span class="t-of"> из ${g}</span>` : ''}`,
     cap: [factWhen(f, v), m?.qualified != null ? `квалифицированных ${m.qualified}` : '', f.won ? `оплатили ${f.won}` : ''].filter(Boolean).join(' · '), meter: g ? pct(f.n, g) : null }));
-  if (m) tiles.push(m.spendTile);
+  // Расходов месяца нет: плитки «нет данных» не показываем, расход рекламы виден блоком выше.
+  if (m && m.m?.spend != null) tiles.push(m.spendTile);
   if (extra) tiles.push(extra);
-  if (pl?.funnel) { const c = pl.funnel.cur, p = pl.funnel.prev; tiles.push(tile({ lab:'Вышло постов за 7 дней', ic:'send', icr:true, nav:'marketing/content', val:`<span class="num">${c.published}</span>${delta(c.published, p.published)}`, cap:`просмотров ${nf(c.views)}${c.leads ? ` · заявок ${c.leads}` : ''}` })); }
+  if (pl?.funnel?.cur?.published && pl.funnel.cur.views) { const c = pl.funnel.cur, p = pl.funnel.prev; tiles.push(tile({ lab:'Вышло постов за 7 дней', ic:'send', icr:true, nav:'marketing/content', val:`<span class="num">${c.published}</span>${delta(c.published, p.published)}`, cap:`просмотров ${nf(c.views)}${c.leads ? ` · заявок ${c.leads}` : ''}` })); }
   return `<section class="tiles" style="--n:${tiles.length}">${tiles.join('')}</section>`;
 }
 function planPanel(v, f, extra = '') {
@@ -502,11 +503,17 @@ export function renderMktPage(page = 'rivals') {
 function netBody(net) {
   const b = D.mkt || {}, c = b.content || {}, pl = b.pulse, nw = (pl?.networks || []).find((x) => x.network === net), tm = (pl?.times || []).find((x) => x.network === net);
   const wk = Date.now() - 7 * 864e5, out = (c.posts || []).filter((r) => r.network === net && r.status === 'вышел' && (r.published_at || r.updated_at) > wk);
-  const tiles = `<section class="tiles" style="--n:3">${tile({ lab:'Вышло за 7 дней', ic:'send', icr:true, val:`<span class="num">${out.length}</span>`, cap: `просмотров ${nf(out.reduce((a, r) => a + (r.views || 0), 0))}` })}
-    ${tile({ lab:'Просмотров на пост', ic:'eye', icr:true, val:`<span class="num">${nf(nw?.views)}</span>`, cap: nw ? `за 30 дней · реакций ${nw.er == null ? '–' : `${nw.er}%`}` : 'посчитается по вышедшим постам' })}
-    ${tile({ lab:'Заявок с сети', ic:'inbox', icr:true, val:`<span class="num">${nw?.leads || 0}</span>`, cap: tm ? `лучшее время ${tm.best.hour}:00` : 'за 30 дней' })}</section>`;
+  // Пустые и нулевые плитки не показываем (Kai 9.12.2026: «всё пустые и нули»); цифры сети сверху, из API.
+  const views = out.reduce((a, r) => a + (r.views || 0), 0);
+  const ts = [
+    out.length ? tile({ lab:'Вышло за 7 дней', ic:'send', icr:true, val:`<span class="num">${out.length}</span>`, cap: views ? `просмотров ${nf(views)}` : '' }) : '',
+    nw?.views ? tile({ lab:'Просмотров на пост', ic:'eye', icr:true, val:`<span class="num">${nf(nw.views)}</span>`, cap: `за 30 дней${nw.er == null ? '' : ` · реакций ${nw.er}%`}` }) : '',
+    nw?.leads ? tile({ lab:'Заявок с сети', ic:'inbox', icr:true, val:`<span class="num">${nw.leads}</span>`, cap: tm ? `лучшее время ${tm.best.hour}:00` : 'за 30 дней' }) : '',
+  ].filter(Boolean);
+  const tiles = ts.length ? `<section class="tiles" style="--n:${ts.length}">${ts.join('')}</section>` : '';
+  const hasPosts = (c.posts || []).some((r) => r.network === net);
   const waiting = (c.waiting || []).filter((r) => r.network === net);
-  return `${tiles}${waitingFor({ waiting }, [])}${postsPanel(c, b.overview?.launches || [], net)}`;
+  return `${tiles}${waitingFor({ waiting }, [])}${hasPosts ? postsPanel(c, b.overview?.launches || [], net) : ''}`;
 }
 // «Ждёт тебя» на аналитике: посты по сетям ссылками (одобряются во вкладке сети) и решения руководителя.
 function waitSummary(c, reports) {
@@ -523,7 +530,7 @@ function analyticsBody() {
   const crm = optionalAvailable('crm') && D.crm;
   const o = overviewParts(b.overview, dashboard().marketingPlan, crm ? D.crm : null, b.tasks || [], mktStaff(), { showMoney:S.money, text:txt, money });
   const alerts = [...mktAlertsOf(pl, 'head'), ...o.alerts.map((text) => ({ dept:'head', text }))];
-  return `${summary(reports)}${goalTiles(v, f, pl, o, cplTile(o, f))}${waitSummary(c, reports)}${dayPanel('head', alerts)}${mktFunnel(pl)}${worksPanel(pl, c)}
+  return `${summary(reports)}${goalTiles(v, f, pl, o, o.m?.spend != null ? cplTile(o, f) : '')}${waitSummary(c, reports)}${dayPanel('head', alerts)}${mktFunnel(pl)}${worksPanel(pl, c)}
     ${crm ? `<div class="grid2">${channelsPanel(f, v)}${crmSteps(f, v)}</div>` : ''}
     ${folded(() => `${bestPanel(pl)}${mktKanban(b.tasks || [], 'head', b.depts)}${mktFeed(reports)}${planPanel(v, f, planForm(o.m) + o.setup)}`)}`;
 }
