@@ -229,7 +229,7 @@ export async function channelViews(ch, from, tgFn) {
   for (const v of albums.values()) sum += v;
   return sum;
 }
-const defaultTg = () => (config.tg?.enabled ? async (name, args) => (await import('./telegram-mcp.js')).tgCall(name, args) : null);
+export const defaultTg = () => (config.tg?.enabled ? async (name, args) => (await import('./telegram-mcp.js')).tgCall(name, args) : null);
 
 /** Telegram-канал: подписчики через Bot API, просмотры постов за период через telegram-mcp (Bot API их не даёт). */
 async function telegramStats(fetchFn, from, tgFn) {
@@ -312,7 +312,7 @@ export async function socialStats({ fresh = false, fetchFn = fetch } = {}) {
 const META_SRC = 'Meta Ads';
 let metaAccount = '';
 /** Кабинет Meta: META_ADS_ACCOUNT или первый активный из доступных подключению Composio. */
-async function adAccount(composio) {
+export async function adAccount(composio) {
   if (config.composio?.metaAds) return config.composio.metaAds.startsWith('act_') ? config.composio.metaAds : `act_${config.composio.metaAds}`;
   if (metaAccount) return metaAccount;
   const d = await composio('METAADS_GET_OBJECT', { object_id: 'me', fields: ['adaccounts{account_status,name}'] });

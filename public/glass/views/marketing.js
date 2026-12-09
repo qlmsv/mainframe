@@ -12,6 +12,7 @@ import { rvSrc } from './crm.js';
 import { DAY_ST, dayRows } from './marketing-day.js';
 import { meetBtn, meetPanel } from './meeting.js';
 import { overviewParts } from './marketing-overview.js';
+import { netNumbers } from './social-net.js';
 
 // Вкладки (Kai 7.12.2026): конкуренты → банк идей → контент по каждой сети и завод коротких видео → аналитика
 // всего отдела. Ключ страницы: rivals, ideas, net:<сеть>, shorts, analytics.
@@ -494,7 +495,8 @@ export function renderMktPage(page = 'rivals') {
   const [kind, net] = page.split(':');
   const body = () => { const b = D.mkt || {}, c = b.content || {};
     return `<div class="mkt">${kind === 'rivals' ? overview() : kind === 'ideas' ? ideasPanel(c) : kind === 'shorts' ? shortsBoard(c) : kind === 'net' ? netBody(net) : analyticsBody()}</div>`; };
-  return head(page) + need(needs(), body, skel);
+  // Цифры сети сверху (Kai 9.12.2026): грузятся отдельно и не держат страницу.
+  return head(page) + netNumbers(page) + need(needs(), body, skel);
 }
 // Сеть: цифры сети, посты на «да», неделя постов этой сети.
 function netBody(net) {

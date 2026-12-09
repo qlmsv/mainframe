@@ -16,6 +16,7 @@ import { renderHome } from './views/home.js';
 import { inbAll, inboxBadge, openMsg, renderInbox } from './views/inbox.js';
 import { pushStatus } from './views/install.js';
 import { MKT, MKT_DEPT, renderMktPage } from './views/marketing.js';
+import { SN_ROUTE } from './views/social-net.js';
 import { renderSystem } from './views/system.js';
 import { renderAI, renderMemory } from './views/team.js';
 import { renderSchool } from './views/school.js';
@@ -44,7 +45,7 @@ export const goOf = (k) => PLACES[k]?.go || k;
 export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
   home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'todos', 'pipeline'] },
-  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet'] }])),
+  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet', ...(SN_ROUTE[r] ? [SN_ROUTE[r]] : [])] }])),
   crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },

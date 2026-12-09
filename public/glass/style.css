@@ -2232,6 +2232,50 @@ button.fac-st:hover{background:var(--glass-2)}
   .sn-big{font-size:34px}
 }
 
+/* ---------- Маркетинг: «Цифры сети» сверху страницы соцсети (views/social-net.js, Kai 9.12.2026) ---------- */
+.snp{display:grid;gap:10px;margin-bottom:16px}
+.snp-h{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:var(--fs-m);line-height:1.3}
+.snp-h .sn-logo{color:#fff}
+.snp-d{color:var(--ink-3);font-size:12px}
+.snp-eng{display:flex;flex-wrap:wrap;gap:4px 8px;margin-left:auto;font-size:12px;color:var(--ink-3)}
+.snp-eng b{color:var(--ink);font-weight:600}
+.snp-eng i{font-style:normal;opacity:.6}
+.snp-row{margin:0}
+.snp-t{cursor:default;min-height:96px;gap:6px}
+.snp-t .sn-h{min-height:0}
+.snp-t .sn-big{font-size:clamp(24px,17cqi,36px)}
+.snp-cur{font-size:.5em;font-weight:600;color:var(--ink-3);letter-spacing:0}
+.snp-up{color:var(--ok)}
+.snp-dn{color:var(--bad)}
+.snp-g{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.snp-g.wide .snp-top{grid-column:1/-1}
+.snp-g .panel .p-h{margin-bottom:8px}
+.snp-ch{display:flex;gap:8px;height:150px}
+.snp-y{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--ink-3);text-align:right;padding-bottom:20px;min-width:28px}
+.snp-p{flex:1;display:flex;flex-direction:column;min-width:0}
+.snp-bs{flex:1;display:flex;align-items:flex-end;gap:2px;border-bottom:1px solid var(--line);background:linear-gradient(rgba(var(--fg),.07),rgba(var(--fg),.07)) 0 0/100% 1px no-repeat}
+.snp-b{flex:1;min-width:0;height:var(--h);border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,#a596ff,#6a58e6)}
+.snp-b:hover{filter:brightness(1.25)}
+.snp-x{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);height:20px;line-height:20px;white-space:nowrap}
+.snp-it{align-items:flex-start;gap:10px;padding:8px 0}
+.snp-it:first-child{border-top:0}
+.snp-it .it-t{font-weight:500;font-size:var(--fs-s)}
+.snp-it .it-t a{color:inherit;text-decoration:none}
+.snp-it .it-t a:hover{text-decoration:underline}
+.snp-it .it-s b{color:var(--ink-2);font-weight:600}
+.snp-it .it-r b{font-size:15px;font-weight:700;white-space:nowrap}
+.snp-rk{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:rgba(var(--fg),.08);color:var(--ink-2);margin-top:1px}
+@media (max-width:1100px){ .snp-g{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:760px){
+  .snp-eng{margin-left:0;flex-basis:100%}
+  .snp-t{min-height:88px}
+  .snp-t .sn-big{font-size:28px}
+  .snp-ch{height:130px}
+  .snp .snp-it{flex-direction:row;gap:10px}
+  .snp .snp-it .it-r{text-align:right}
+  .snp .snp-it .it-t{font-size:14px}
+}
+
 /* ---------- Маркетинг: главное одной строкой и карточки отделов (views/marketing.js, Kai 9.12.2026) ---------- */
 .mk-nav{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-bottom:16px}
 .mk-nav .subs{margin:0}

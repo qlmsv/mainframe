@@ -7,12 +7,18 @@ import { askedRuns } from '../focus.js';
 import { route } from '../router.js';
 import { schoolSummary } from '../school.js';
 import { adsTotals, socialStats } from '../social.js';
+import { NET_IDS, socialNet } from '../social-net.js';
 
 // Finance: expenses from bank mails, receipts and manual entries.
 route('GET', '/api/finance', async () => ({ ...financeSummary(), rates: await rates() }));
 
 // Главная: подписчики и просмотры соцсетей (Metricool, по запросу, 6 часов в kv) и показы рекламы.
 route('GET', '/api/social', async ({ url }) => ({ ...(await socialStats({ fresh: url.searchParams.get('fresh') === '1' })), ads: adsTotals() }));
+// Страница одной сети во вкладке «Маркетинг»: больше цифр за 30 дней (6 часов в kv social_net_<сеть>).
+route('GET', '/api/social/:net', async ({ p, url }) => {
+  if (!NET_IDS.includes(p.net)) throw new Error('Такой соцсети нет');
+  return socialNet(p.net, { fresh: url.searchParams.get('fresh') === '1' });
+});
 
 // The paid Telegram school: its own service, read from its database file.
 route('GET', '/api/school', () => schoolSummary());
