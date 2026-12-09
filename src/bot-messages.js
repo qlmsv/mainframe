@@ -13,6 +13,7 @@ import { esc, menuFor, currentProject } from './botui.js';
 import { HTML, showScreen } from './bot-send.js';
 import { cosmetic } from './oops.js';
 import { trackRun } from './bot-progress.js';
+import { sendNow, sendWait } from './bot-focus.js';
 
 const threadOf = (ctx) => (ctx.msg?.is_topic_message ? ctx.msg.message_thread_id : 1);
 export const chatKey = (ctx) => (topics.isTopicGroup(ctx.chat?.id) ? topics.destOf(ctx.chat.id, threadOf(ctx)) : ctx.chat.id);
@@ -62,6 +63,8 @@ export function registerMessages(bot) {
       const ok = requestNewSession(p.id);
       return ctx.reply(ok ? `🆕 Следующее сообщение начнёт новую сессию в «${esc(p.name)}».` : `Сессия в «${esc(p.name)}» и так новая.`, HTML);
     }
+    if (quick?.action === 'now') return sendNow(ctx).catch((e) => ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML));
+    if (quick?.action === 'wait') return sendWait(ctx).catch((e) => ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML));
     if (quick) {
       try { return await handleOwnerText(ctx, quick.prompt); } catch (e) { return ctx.reply(`⚠️ Не получилось: ${esc(e.message)}`, HTML); }
     }

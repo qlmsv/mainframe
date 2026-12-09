@@ -13,6 +13,9 @@
 //   parseMail(fromEmail, subject, body, at)          a bank mail → expense, before the generic parser
 //   dayLine()                                        one short line for the card of the day
 //   buttons:     { prefix: async (a, b, ctx) => toast }   bot buttons with data «prefix:a:b»
+//   focus:       { now(), done(id), wait(), isDeal(inboxRow) }   «Что сейчас» and «Ждёт тебя» (src/focus.js):
+//                now → [{ id, title, note, due, today }] the owner's deeds, done(id) closes one → its title;
+//                wait → [{ id, line, open, deal, at }] what waits for his word; isDeal: an inbox card is a deal
 //
 // ctx: { config, sendOwner(html, extra) }.
 import fs from 'node:fs';

@@ -35,6 +35,7 @@ import { cosmetic, logged } from './oops.js';
 
 import { registerButtons } from './bot-buttons.js';
 import { registerMessages, chatKey } from './bot-messages.js';
+import { registerFocus } from './bot-focus.js';
 import { startDelivery } from './bot-results.js';
 import { live, pushDraft, trackRun } from './bot-progress.js';
 import { announcePending, cancelPendingCard, memoryScreen, pendingCard } from './bot-memory.js';
@@ -291,6 +292,8 @@ export function startBot() {
   // What a reply (swipe) to one of the bot's messages means: a reply to an inbox card goes
   // to that person, a reply to a session result continues that session.
   // In the topics group a message works in its topic's project and is answered in that topic.
+  // «Что сейчас» (/now) and «Ждёт тебя» (/wait): src/focus.js.
+  registerFocus(bot, { chatKey });
   registerMessages(bot);
 
   registerButtons(bot, { sendMenu, trackRun, memoryScreen, pendingCard, undoMessage, undoLabels, openWidget, chatKey, modelScreen });
@@ -326,6 +329,8 @@ export function startBot() {
 
   bot.api.setMyCommands([
     { command: 'menu', description: 'Пульт и меню' },
+    { command: 'now', description: 'Что сейчас: одно дело и первый шаг' },
+    { command: 'wait', description: 'Ждёт тебя: что ждёт твоего решения' },
     { command: 'inbox', description: 'Входящие' },
     { command: 'ignore', description: 'Игнорируемые чаты: выбрать, чьи сообщения не нужны' },
     { command: 'projects', description: 'Сессии: куда идут команды' },
@@ -371,8 +376,12 @@ export function startBot() {
       // Once: replace the old always-open keyboard with the compact one.
       // Once more: the menu got quick request buttons.
       if (ownerId() && kvGet('menu_version', 0) < 3) {
-        kvSet('menu_version', 3);
+        kvSet('menu_version', 4);
         bot.api.sendMessage(ownerId(), '⌨️ В меню появились быстрые кнопки: нажал, и запрос ушёл. Меню открывается кнопкой ▦ в поле ввода. Поменять: напиши «поменяй кнопки…».', { reply_markup: mainKeyboard(currentProject()), disable_notification: true }).catch(logged('Бот: быстрые кнопки'));
+      } else if (ownerId() && kvGet('menu_version', 0) < 4) {
+        // Once more: «Что сейчас» and «Ждёт тебя» (src/focus.js).
+        kvSet('menu_version', 4);
+        bot.api.sendMessage(ownerId(), '⌨️ В меню две новые кнопки:\n⚡ <b>Что сейчас</b>: одно дело и первый шаг на 2 минуты (/now)\n🟡 <b>Ждёт тебя</b>: что ждёт твоего решения (/wait)', { parse_mode: 'HTML', reply_markup: mainKeyboard(currentProject()), disable_notification: true }).catch(logged('Бот: быстрые кнопки'));
       }
     },
   }).catch((e) => {

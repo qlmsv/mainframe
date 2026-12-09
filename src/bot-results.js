@@ -16,7 +16,7 @@ import { addEvent } from './session-options.js';
 
 const EFFECT_DONE = '5046509860389126442';
 
-function resultMessage(r, project) {
+export function resultMessage(r, project) {
   const icon = r.status === 'done' ? '✅' : r.status === 'stopped' ? '⏹' : r.status === 'deferred' ? '⏳' : '⚠️';
   const fine = r.status === 'done' || r.status === 'deferred';
   const took = r.finished_at && r.started_at ? ` · ${dur(r.finished_at - r.started_at)}` : '';

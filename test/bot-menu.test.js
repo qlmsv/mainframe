@@ -249,3 +249,33 @@ test('an owner message runs in the session and its answer comes back to the chat
     agent.setQueryForTests(null);
   }
 });
+
+test('«Что сейчас» and «Ждёт тебя»: commands, menu buttons and their taps', async () => {
+  db.db.exec(`CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, notes TEXT, status TEXT NOT NULL DEFAULT 'inbox',
+    who TEXT NOT NULL DEFAULT 'owner', due TEXT, created_at INTEGER NOT NULL, done_at INTEGER, source TEXT)`);
+  const a = Number(db.run("INSERT INTO todos (title, status, created_at) VALUES ('Написать Ивану', 'today', ?)", db.now()).lastInsertRowid);
+  db.run("INSERT INTO todos (title, status, created_at) VALUES ('Позвонить в банк', 'week', ?)", db.now());
+  const now = await command('/now');
+  assert.match(now.text, /⚡ <b>Написать Ивану<\/b>[\s\S]*👉[\s\S]*⏱ ~\d+ мин/);
+  assert.deepEqual(buttons(now), [`fn:d:t${a}`, `fn:o:t${a}`, `fn:l:t${a}`]);
+  assert.match((await tap(`fn:o:t${a}`)).edit.text, /Позвонить в банк/);
+  const done = await tap(`fn:d:t${a}`);
+  assert.match(done.answer.text, /Написать Ивану/);
+  assert.match(done.edit.text, /Позвонить в банк/);
+  assert.equal(db.get('SELECT status FROM todos WHERE id = ?', a).status, 'done');
+  const later = await tap(`fn:l:t${a + 1}`);
+  assert.match(later.edit.text, /дел сейчас нет/);
+  assert.match((await command('⚡ Что сейчас')).text, /дел сейчас нет/);
+  const mkt = await import('../src/mkt.js');
+  const post = mkt.addPost({ network: 'threads', text: 'Текст', topic: 'Тема <поста>' });
+  mkt.updatePost(post.id, { status: 'ждёт Кая' });
+  const wait = await command('/wait');
+  assert.match(wait.text, /🟡 <b>Ждёт тебя: \d+<\/b>/);
+  assert.match(wait.text, /Пост Threads: Тема &lt;поста&gt;/);
+  assert.ok(buttons(wait).includes(`fw:y:p${post.id}`));
+  assert.match((await command('🟡 Ждёт тебя')).text, /Ждёт тебя/);
+  const yes = await tap(`fw:y:p${post.id}`);
+  assert.equal(yes.answer.text, 'Пост одобрен');
+  assert.equal(mkt.postById(post.id).status, 'одобрен');
+  assert.doesNotMatch(yes.edit.text, /Тема &lt;поста&gt;/);
+});

@@ -7,6 +7,8 @@ process.env.BOT_TOKEN = '';
 process.env.TELEGRAM_SESSION_STRING = '';
 process.env.TUNNEL = 'off';
 process.env.TOOL_ROUTING = 'true';
+// «Что сейчас» takes its first step by rule: no model call from tests.
+process.env.FOCUS_STEPS = 'rule';
 // A made-up product that is not the owner's: its releases need a direct «да».
 process.env.DEPLOY_ASK_RE = 'client-prod';
 process.env.KEEP_ASK_RE = '';

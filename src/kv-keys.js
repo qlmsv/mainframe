@@ -33,6 +33,7 @@ export const KV_KEYS = {
   menu_version: 'версия меню команд, уже отправленная в Telegram',
   owner_tg_id: 'Telegram id владельца после привязки',
   quick_buttons: 'быстрые кнопки меню',
+  focus_snooze: '«Позже» в «Что сейчас» и «Ждёт тебя» (focus.js): ключ пункта → до какого времени скрыт',
   topic_group: 'группа с темами для проектов',
   // MAX (max.js)
   max_marker: 'курсор чтения обновлений MAX',
