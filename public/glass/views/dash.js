@@ -99,7 +99,7 @@ function ads() {
     const prev = i ? steps[i - 1][1] : null, conv = v != null && prev ? `${Math.round((v / prev) * 1000) / 10}%`.replace('.', ',') : '';
     return `<li><span class="dtr-ic">${I(ic, 12)}</span><span class="dtr-l">${lab}</span><span class="dtr-b"><i style="width:${v ? Math.max(4, (v / max) * 100) : 0}%"></i></span><b class="num">${nf(v)}</b><small>${conv}</small></li>`;
   };
-  const sub = a?.filled ? `внесено дней: ${a.filled} из ${a.days}` : 'цифры ещё не внесены';
+  const sub = !a?.filled ? 'цифры ещё не внесены' : a.sources?.length ? `${esc(a.sources.join(', '))}${a.spend != null ? `, расход ${nf(a.spend)} ${esc(a.currency || '')}` : ''}` : `внесено дней: ${a.filled} из ${a.days}`;
   return `<section class="dw dtr" aria-label="Реклама за 30 дней"><div class="dw-h"><h2>Реклама, 30 дней</h2><span class="dw-c">${sub}</span></div><ul class="dtr-l0">${steps.map(row).join('')}</ul></section>`;
 }
 

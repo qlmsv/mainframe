@@ -9,6 +9,7 @@ import { S } from '../state.js';
 const nf = (v) => (v == null ? '—' : Math.round(v).toLocaleString('ru'));
 const NET_C = { instagram:'#e1306c', threads:'#8a8a8a', youtube:'#ff3b30', telegram:'#2aabee', tiktok:'#25f4ee', facebook:'#1877f2' };
 const NAV = 'marketing/analytics';
+const CUR = { VND:'₫', USD:'$', EUR:'€', RUB:'₽', THB:'฿', KZT:'₸' };
 
 /** Две цифры виджета: крупная сверху, вторая под ней. */
 const pair = (a, aLab, b, bLab) => `<div class="sn-n"><div><b class="num">${nf(a)}</b><small>${aLab}</small></div><div><b class="num">${nf(b)}</b><small>${bLab}</small></div></div>`;
@@ -28,17 +29,21 @@ export function socialRow(wrap = 'tile') {
     body: `<div class="sn-big num">${nf(s.views)}</div><small class="sn-sub">подписчиков всего <b class="num">${nf(s.followers)}</b></small>`,
     label: `Просмотры в соцсетях за 30 дней: ${nf(s.views)}`,
   });
-  const net = (n) => box(wrap, {
-    head: `<i class="sn-dot" style="background:${NET_C[n.id] || 'currentColor'}"></i>${esc(n.name)}`,
-    body: pair(n.followers, 'подписчики', n.views, 'просмотры'),
-    label: `${n.name}: подписчиков ${nf(n.followers)}, просмотров ${nf(n.views)}`,
-  });
+  // Просмотров за 30 дней нет, а за всё время есть (YouTube по публичной странице): так и подписано.
+  const net = (n) => {
+    const all = n.views == null && n.viewsTotal != null;
+    return box(wrap, {
+      head: `<i class="sn-dot" style="background:${NET_C[n.id] || 'currentColor'}"></i>${esc(n.name)}`,
+      body: pair(n.followers, 'подписчики', all ? n.viewsTotal : n.views, all ? 'просмотры за всё время' : 'просмотры'),
+      label: `${n.name}: подписчиков ${nf(n.followers)}, ${all ? 'просмотров за всё время' : 'просмотров'} ${nf(all ? n.viewsTotal : n.views)}`,
+    });
+  };
   const a = s.ads || {};
   const ads = box(wrap, {
     cls: 'sn-ads',
     head: `<span class="sn-ic">${I('megaphone', 12)}</span>Реклама`,
-    body: pair(a.impressions, 'показы', a.clicks, 'переходы'),
-    label: `Реклама: показов ${nf(a.impressions)}, переходов ${nf(a.clicks)}`,
+    body: `${pair(a.impressions, 'показы', a.clicks, 'переходы')}${a.spend != null ? `<small class="sn-sub">расход <b class="num">${nf(a.spend)}</b> ${esc(CUR[a.currency] || a.currency || '')}</small>` : ''}`,
+    label: `Реклама: показов ${nf(a.impressions)}, переходов ${nf(a.clicks)}${a.spend != null ? `, расход ${nf(a.spend)} ${a.currency || ''}` : ''}`,
   });
   const note = !nets.length && s.missing ? `<p class="muted home-note">${I('alert', 13)} Соцсети не подключены: ${esc(s.missing)}.</p>` : '';
   // Общая плитка занимает две колонки: все виджеты встают в один ряд.
