@@ -57,6 +57,7 @@ document.addEventListener('click', async (e) => {
   const sp = t.closest('[data-step]'); if (sp) { openStepEdit(sp.dataset.step); return; }
   const wo = t.closest('[data-why-open]'); if (wo) { openDrawer({ type:'why', id: wo.dataset.whyOpen, back: S.drawer }); return; }
   const wy = t.closest('[data-why]'); if (wy) { setWhy(wy.dataset.id, wy.dataset.why, wy.dataset.whyT); return; }
+  const st2 = t.closest('[data-sched-tog]'); if (st2) { const on = st2.dataset.on !== '1'; await act(() => api(`/api/tasks/${st2.dataset.schedTog}`, { method:'PATCH', body:{ enabled: on ? 1 : 0 } }), on ? 'Задача включена' : 'Задача на паузе', ['tasks']); return; }
   const sc = t.closest('[data-sched-edit]'); if (sc) { openSchedEdit(sc.dataset.schedEdit); return; }
   if (t.closest('[data-sched-new]')) { if (!D.projects) await load(['projects']); openSchedEdit(null); return; }
   const sr = t.closest('[data-sched-run]'); if (sr) { await act(() => api(`/api/tasks/${sr.dataset.schedRun}/run`, { method:'POST' }), 'Запустил, итог придёт в чат', ['tasks']); return; }
