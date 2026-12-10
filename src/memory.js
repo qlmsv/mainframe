@@ -244,11 +244,18 @@ export function memoryPrompt() {
   let size = 0;
   const dropped = [];
   let unverified = 0;
+  let facts = 0;
   const isRule = (n) => n.always && !n.unverified && !n.replaced_by;
   for (const n of notes) {
     if (n.unverified) { unverified++; continue; } // retrievable by topic, but keep their text out of the standing prompt
-    if (isRule(n) && size + n.body.length < MAX_FULL) { full.push(`### ${n.title}\n${n.body}`); size += n.body.length; }
-    else { index.push(`${n.file.replace(/\.md$/, '')}: ${n.title.replace(/\s*\([^)]*\)\s*$/, '').slice(0, 48)}${n.replaced_by ? ' (устарело)' : ''}`); if (isRule(n)) dropped.push(n.title); }
+    if (isRule(n) && size + n.body.length < MAX_FULL) { full.push(`### ${n.title}\n${n.body}`); size += n.body.length; continue; }
+    if (isRule(n)) dropped.push(n.title);
+    // Audit 10.12.2026 (harness audit): the standing index lists only rules. Facts (people, projects,
+    // links) arrive by topic in <mainframe-recall> and through mainframe recall / memory_list; listing
+    // all ~280 titles in every prompt cost ~18 000 characters. Replaced notes are left out entirely.
+    if (n.replaced_by) continue;
+    if (n.rule) index.push(`${n.file.replace(/\.md$/, '')}: ${n.title.replace(/\s*\([^)]*\)\s*$/, '').slice(0, 48)}`);
+    else facts++;
   }
   // Rules and people that no longer fit in full: tell the owner once a day instead of losing them quietly.
   const today = new Date().toISOString().slice(0, 10);
@@ -266,7 +273,7 @@ export function memoryPrompt() {
 Факты (люди, продукты, цены, проекты, ссылки) мейнфрейм сам подставляет перед сообщением блоком <mainframe-recall>, если они по теме. Не хватает: открой заметку через Read или найди через mainframe recall.
 
 ${full.join('\n\n')}
-${index.length ? `\nОстальные заметки (файл.md: заголовок): ${index.join('; ')}.` : ''}${unverified ? `\nНепроверенных заметок: ${unverified}. Доступны через поиск по теме.` : ''}`.trimEnd();
+${index.length ? `\nОстальные правила (файл.md: заголовок; текст через Read, если тема задачи их касается): ${index.join('; ')}.` : ''}${facts ? `\nЗаметок с фактами: ${facts}. Оглавление: mainframe memory_list или ${INDEX} в папке памяти.` : ''}${unverified ? `\nНепроверенных заметок: ${unverified}. Доступны через поиск по теме.` : ''}`.trimEnd();
 }
 
 // A copy of the whole memory folder before the nightly cleanup: data/backups/memory-YYYYMMDD.tar.gz,

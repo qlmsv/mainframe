@@ -277,6 +277,15 @@ export function startDeferred() {
   firstDeferredTick.unref();
 }
 
+// Recall refs a session already has in its context; null forgets them (after compaction).
+function saveRecallSeen(sessionId, set) {
+  const all0 = kvGet('recall_seen', {});
+  if (set) all0[sessionId] = [...set].slice(-300); else delete all0[sessionId];
+  const ks = Object.keys(all0);
+  for (const k of ks.slice(0, Math.max(0, ks.length - 100))) delete all0[k];
+  kvSet('recall_seen', all0);
+}
+
 // One line about what is down, in front of a run that needs the Mac.
 function statusNote(tools) {
   const lines = [];
@@ -402,10 +411,14 @@ async function execute(runId, { fork = false } = {}) {
     // Related notes and history go in front of the message (not into the system prompt, which
     // would break the prompt cache of the whole conversation). Other people's work is skipped.
     let prompt = r.prompt;
+    let recallSeen = new Set();
     if (!isolatedInbox && fork && !project.session_id) prompt = `${recentSummary(project.id, runId)}${prompt}`;
     if (r.origin !== 'inbox') {
-      const ctx = await recallContext(r.prompt, { project: project.name, context: prev ? `${prev.prompt}\n${prev.result}` : '' }).catch(() => '');
+      // What this conversation already got from recall is not sent again (kept per session, reset on compaction).
+      if (project.session_id) recallSeen = new Set(kvGet('recall_seen', {})[project.session_id] || []);
+      const ctx = await recallContext(r.prompt, { project: project.name, context: prev ? `${prev.prompt}\n${prev.result}` : '', seen: recallSeen }).catch(() => '');
       abortController.signal.throwIfAborted();
+      if (project.session_id && !fork) saveRecallSeen(project.session_id, recallSeen);
       if (ctx) { prompt = `${ctx}${prompt}`; addEvent(runId, 'system', `Подсказки из памяти: ${(ctx.match(/^- /gm) || []).length}`); }
       // The work register: sent when the conversation has not seen this version of it yet.
       if (config.workLog.inject) {
@@ -426,12 +439,14 @@ async function execute(runId, { fork = false } = {}) {
       if (!isolatedInbox && m.session_id && m.session_id !== sessionId) {
         sessionId = m.session_id;
         run('UPDATE runs SET session_id = ? WHERE id = ?', sessionId, runId);
+        if (recallSeen.size && !fork) saveRecallSeen(sessionId, recallSeen);
         if (!fork) {
           run('UPDATE projects SET session_id = ? WHERE id = ?', sessionId, project.id);
           bus.change('project', project.id);
         }
       }
-      if (m.type === 'system' && m.subtype === 'init') {
+      if (m.type === 'system' && m.subtype === 'compact_boundary' && sessionId) saveRecallSeen(sessionId, null);
+      else if (m.type === 'system' && m.subtype === 'init') {
         const failed = (m.mcp_servers || []).filter((s) => s.status !== 'connected').map((s) => `${s.name}: ${s.status}`);
         addEvent(runId, 'system', `Сессия запущена · ${m.model}${failed.length ? ` · MCP не подключены: ${failed.join(', ')}` : ''}`);
       } else if (m.type === 'rate_limit_event' && m.rate_limit_info?.status === 'rejected' && m.rate_limit_info.resetsAt) {
