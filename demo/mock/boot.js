@@ -34,6 +34,14 @@ window.fetch = async (input, init = {}) => {
   return json(r.status, r.json);
 };
 
+// Default theme in the demo is «Стекло» (the visitor can switch it in the profile menu).
+try {
+  if (localStorage.getItem('pult-theme') == null) {
+    localStorage.setItem('pult-theme', 'glass');
+    document.documentElement.dataset.theme = 'glass';
+  }
+} catch { /* private mode */ }
+
 // Sums are shown from the start (the eye button hides them again).
 try { if (localStorage.getItem('mf_money') == null) localStorage.setItem('mf_money', '1'); } catch { /* private mode */ }
 
