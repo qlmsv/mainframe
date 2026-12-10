@@ -268,6 +268,8 @@ function passage(n, st, max = 900) {
 // context: the last exchange of the chat, for short replies («да», «хорошо», «второй вариант»).
 // seen: notes and history refs this conversation already got (audit 10.12.2026): they stay in its
 // context, so they are not sent again; new ones are added to the set.
+// Weight of a rule note in the rerank: picked on typical requests (deploy, Misha, Threads post, offers, Meta ads).
+const RULE_BOOST = 0.4;
 export async function recallContext(prompt, { project = null, context = '', notes = 4, noteBudget = 4200, max = 4, budget = 2000, seen = null } = {}) {
   let q = String(prompt || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/<mainframe-recall>[\s\S]*?<\/mainframe-recall>|<handoff>[\s\S]*?<\/handoff>/g, ' ').trim();
   // A short reply means something only next to what was asked: search with the last exchange too.
@@ -297,7 +299,8 @@ export async function recallContext(prompt, { project = null, context = '', note
     // Two question words side by side in the note («под ключ», «часовой пояс») count extra.
     let pairs = 0;
     for (let i = 0; i + 1 < st.length; i++) if (new RegExp(`${esc(st[i])}[\\p{L}]*\\s+(?:[\\p{L}]{1,3}\\s+)?${esc(st[i + 1])}`, 'u').test(t)) pairs++;
-    return [r.ref, cover + pairs * 0.25 + Math.max(0, (r.sem || 0) - 0.75) * 4 + Math.min(2, hits(n?.title || '', st)) * 0.1 - (n?.replaced_by ? 3 : 0)];
+    // Rules (feedback notes) are not in the standing prompt (audit 10.12.2026): on topic they come first.
+    return [r.ref, cover + pairs * 0.25 + Math.max(0, (r.sem || 0) - 0.75) * 4 + Math.min(2, hits(n?.title || '', st)) * 0.1 - (n?.replaced_by ? 3 : 0) + (n?.rule ? RULE_BOOST : 0)];
   }));
   memRows.sort((a, b) => scores.get(b.ref) - scores.get(a.ref));
   const noteLines = [];
