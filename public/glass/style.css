@@ -2318,3 +2318,13 @@ button.fac-st:hover{background:var(--glass-2)}
   .mk-dc{min-height:132px;padding:12px}
   .mk-dc-v b{font-size:28px}
 }
+
+/* Поздравления с днём рождения (Система) */
+.bd-set{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}
+.bd-set .seg{flex:1 1 auto;min-width:0}
+.bd-set .seg button{flex:1;padding:0 8px;height:34px;white-space:normal;line-height:1.1}
+.bd-time{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3)}
+.bd-time .inp{width:104px;min-height:38px;padding:6px 10px}
+.bd-up{max-height:260px;margin-bottom:8px}
+.bd-ex summary{min-height:40px;display:flex;align-items:center;cursor:pointer;font-size:13px;color:var(--ink-2)}
+.bd-ex .addbar{margin-top:8px}

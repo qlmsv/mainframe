@@ -392,7 +392,18 @@ function migrateTodos(db) {
 CREATE INDEX IF NOT EXISTS idx_todos_done ON todos(done_at);`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline, migrateTodos];
+// Поздравления с днём рождения (Kai 11.12.2026, src/birthdays.js): собранные даты и что уже отправлено.
+function migrateBirthdays(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS birthday_people (
+  user_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', username TEXT DEFAULT '', month INTEGER, day INTEGER, year INTEGER,
+  bot INTEGER NOT NULL DEFAULT 0, mutual INTEGER NOT NULL DEFAULT 0, dialog INTEGER NOT NULL DEFAULT 0, auto_excl TEXT, checked_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_birthday_people_day ON birthday_people(month, day);
+CREATE TABLE IF NOT EXISTS birthday_greetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, year INTEGER NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+  note TEXT DEFAULT '', created_at INTEGER NOT NULL, sent_at INTEGER, UNIQUE(user_id, year));`);
+}
+
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline, migrateTodos, migrateBirthdays];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

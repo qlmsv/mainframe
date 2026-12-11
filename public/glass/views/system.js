@@ -60,6 +60,20 @@ export function adhdPanel(st) {
   const note = a.ready ? 'Некит и агенты начинают с действия, нумеруют шаги, пишут, что готово и что дальше. Без вступлений и прощаний. Посты и письма людям не меняются.' : 'Файл правил не найден на сервере, режим не работает.';
   return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>Режим СДВГ</h2><div class="sub">${a.on && a.ready ? 'Включён' : 'Выключен'} · <a class="lnk" href="https://github.com/ayghri/i-have-adhd" target="_blank" rel="noopener">i-have-adhd</a></div></div></div>${sw}<p class="muted">${note}</p></section>`;
 }
+// Поздравления с днём рождения (src/birthdays.js): один экран, переключатель, режим, время, ближайшие 14 дней, исключения.
+const BD_ST = { done:['ok', 'поздравили'], skipped:['gl', 'пропущено'], wait:['gl', 'ждёт'] };
+export function birthdayPanel() {
+  const b = D.birthdays;
+  if (!b) return '';
+  const sw = `<div class="ps-prefs"><button class="ps-pref" type="button" role="switch" aria-checked="${b.on}" data-bd-on="${b.on ? '0' : '1'}"><span>Поздравлять контакты</span><i aria-hidden="true"></i></button></div>`;
+  const mode = `<div class="bd-set"><div class="seg" role="group" aria-label="Режим"><button type="button" data-bd-mode="approve" aria-pressed="${b.mode === 'approve'}">Текст мне на одобрение</button><button type="button" data-bd-mode="auto" aria-pressed="${b.mode === 'auto'}">Отправлять сам</button></div><label class="bd-time">Время<input class="inp" type="time" value="${esc(b.time)}" data-bd-time aria-label="Время отправки"></label></div>`;
+  const up = (b.upcoming || []).map((x) => { const [c, t] = x.awaiting ? ['gl', 'ждёт одобрения'] : BD_ST[x.status] || BD_ST.wait; const d = x.days === 0 ? 'сегодня' : x.days === 1 ? 'завтра' : x.date; return `<div class="lrow"><span class="grow"><b>${esc(x.name)}</b><small>${esc(d)}${x.days > 1 ? ` · через ${x.days} ${plural(x.days, 'день', 'дня', 'дней')}` : ''}</small></span><span class="chip ${c}">${t}</span></div>`; }).join('');
+  const upBox = up ? `<div class="scrollbox bd-up">${up}</div>` : `<p class="muted">${b.known ? 'В ближайшие 14 дней дней рождения нет.' : 'Даты ещё не собраны: они подтянутся утром после включения.'}</p>`;
+  const ex = (b.exclude || []).map((x) => `<div class="lrow"><span class="grow"><b>${esc(x.name)}${x.username ? ` <small style="display:inline">@${esc(x.username)}</small>` : ''}</b><small>${esc(x.why)}</small></span>${x.own ? `<button class="btn sm" type="button" data-bd-unex="${x.id}" aria-label="Вернуть ${esc(x.name)}">${I('x', 14)}</button>` : ''}</div>`).join('');
+  const exBox = `<details class="bd-ex"><summary>Не поздравлять · ${(b.exclude || []).length}</summary>${ex ? `<div class="scrollbox bd-up">${ex}</div>` : ''}<form class="addbar" data-form="bd-ex"><input class="inp" name="q" data-keep="bdq" placeholder="Имя или @ник" autocomplete="off" aria-label="Кого не поздравлять"><button class="btn sm" type="submit">Добавить</button></form></details>`;
+  const sub = b.on ? `Включено · в ${esc(b.time)}` : 'Выключено';
+  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('users', 12)}</span><div><h2>Поздравления с днём рождения</h2><div class="sub">${sub}</div></div></div>${sw}${mode}${upBox}${exBox}</section>`;
+}
 export function renderSystem() {
   const st = D.state, u = st?.usage || {};
   const lamps = need(['state'], () => `<div class="lamps">${lampsList(st).map(([k, n, s]) => `<div class="lamp ${k}"><i aria-hidden="true"></i><span style="min-width:0"><b>${n}</b><small class="clamp1">${s}</small></span><span class="vh">${k === 'ok' ? 'в порядке' : k === 'bad' ? 'проблема' : 'внимание'}</span></div>`).join('')}</div>`, skRows(4, 48));
@@ -67,7 +81,7 @@ export function renderSystem() {
   const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
   return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
   ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
-  ${need(['state'], () => gptPanel(st), '')}${need(['state'], () => adhdPanel(st), '')}${appPanels()}${sessionPanel()}${outboxPanel()}
+  ${need(['state'], () => gptPanel(st), '')}${need(['state'], () => adhdPanel(st), '')}${need(['birthdays'], () => birthdayPanel(), '')}${appPanels()}${sessionPanel()}${outboxPanel()}
   <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}

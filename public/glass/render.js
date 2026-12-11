@@ -51,7 +51,7 @@ export const ROUTES = {
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   school:{ t:'Школа', r:renderSchool, needs:['school'] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
-  system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox'], after:() => pushStatus() },
+  system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox', 'birthdays'], after:() => pushStatus() },
   team:{ t:'Сотрудники', r:renderAI, needs:[...TEAMK, 'worklog', 'state', 'tasks'] },
 };
 // Old addresses from the first version keep working.

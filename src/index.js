@@ -105,6 +105,8 @@ const stopMeetings = startMeetings();
 const stopPipeline = startPipeline();
 import('./alerts.js').then(({ startAlerts }) => { if (!shuttingDown) startAlerts((t) => sendOwner(t, { disable_notification: false })); });
 startModules();
+// Поздравления контактов с днём рождения: сбор дат утром, разбор именинников в назначенное время (src/birthdays.js).
+const stopBirthdays = config.tg.enabled ? (await import('./birthdays.js')).startBirthdays() : () => {};
 // Mark uncertain work before rearming approved sends or restoring never-started work.
 resumeOutbox();
 const uncertainReplies = recoverUncertainReplies();
@@ -139,7 +141,7 @@ const shutdown = async (signal) => {
     clearTimeout(limit);
     // Keep the provider transports up until approved in-flight sends have drained or
     // the deadline expires; a still-sending row is intentionally recovered as uncertain.
-    for (const fn of [stopHeartbeat, stopThreads, stopMeetings, stopPipeline, stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
+    for (const fn of [stopHeartbeat, stopBirthdays, stopThreads, stopMeetings, stopPipeline, stopTelegramMcp, stopMail, stopTunnel, closeDb]) {
       try { fn(); } catch (e) { console.error('Остановка:', e?.message || e); }
     }
     process.exit(0);

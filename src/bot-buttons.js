@@ -46,6 +46,12 @@ export function registerButtons(bot, { sendMenu, trackRun, memoryScreen, pending
         await ctx.answerCallbackQuery(text ? { text } : undefined);
         return;
       }
+      // Поздравления с днём рождения (src/birthdays.js): bd:<ok|ed|no>:<день>.
+      if (kind === 'bd') {
+        const text = await (await import('./birthdays.js')).handleButton(a, b, ctx);
+        await ctx.answerCallbackQuery(text ? { text } : undefined);
+        return;
+      }
       // A button may outlive the record it was made for. Refresh that list, without
       // mutating the current project or silently applying an action to a different item.
       const item = INBOX_BUTTONS.has(kind) ? getItem(Number(a)) : null;
