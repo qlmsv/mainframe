@@ -18,6 +18,7 @@ import './views/crm.js';
 import './views/system.js';
 import './views/install.js';
 import './views/trading.js';
+import './views/chat.js';
 import './drawers/items.js';
 import './drawers/drawers.js';
 import './drawers/edit.js';
@@ -67,7 +68,7 @@ export function fitKeyboard() {
   const open = innerWidth <= 760 && full - vv.height > 120;
   root.classList.toggle('kb-open', open);
   if (open) { root.style.setProperty('--vv-h', `${vv.height}px`); root.style.setProperty('--vv-top', `${vv.offsetTop}px`); }
-  const c = open ? $('#chatBody') : null; if (c && document.activeElement?.id === 'pmsg') c.scrollTop = c.scrollHeight;
+  const c = open ? $('#chatBody') || $('#c2Body') : null; if (c && ['pmsg', 'c2msg'].includes(document.activeElement?.id)) c.scrollTop = c.scrollHeight;
 }
 window.visualViewport?.addEventListener('resize', fitKeyboard);
 window.visualViewport?.addEventListener('scroll', fitKeyboard);

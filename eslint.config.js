@@ -12,7 +12,7 @@ const rules = {
 const SHADOWED = ['when', 'clients'];
 const browser = Object.fromEntries(Object.entries(globals.browser).filter(([k]) => !SHADOWED.includes(k)));
 export default [
-  { ignores: ['node_modules/**', 'personal/**', 'vendor/**', 'public/shots/**'] },
+  { ignores: ['node_modules/**', 'personal/**', 'vendor/**', 'public/shots/**', 'public/glass/vendor/**'] },
   { files: ['src/**/*.js', 'scripts/**/*.{js,mjs}', 'test/**/*.js'], languageOptions: { globals: globals.node }, rules },
   { files: ['scripts/spark-stickers.mjs'], languageOptions: { globals: { window: 'readonly' } } },
   { files: ['public/**/*.js'], ignores: ['public/sw.js'], languageOptions: { globals: browser }, rules },

@@ -10,6 +10,7 @@ import { emptyBox, errBox, skRows, stChip } from '../parts.js';
 import { render } from '../render.js';
 import { S, TEAMK } from '../state.js';
 import { runWhat } from '../views/crm.js';
+import { chatOn, openChatList, openThread } from '../views/chat.js';
 
 export async function loadAskPhotos(a) {
   if (!a?.photos || S.photos[a.id]) return;
@@ -126,8 +127,9 @@ export async function loadTimeline(id) {
     const c = $('#chatBody'); if (c && (!had || atEnd)) c.scrollTop = c.scrollHeight;
   }
 }
-export function openProject(id, focus) { id = Number(id); S.ui.messQ = ''; openDrawer({ type:'proj', id, focus, back:{ type:'mess' } }); loadTimeline(id); }
+export function openProject(id, focus) { if (chatOn()) return openThread(id); id = Number(id); S.ui.messQ = ''; openDrawer({ type:'proj', id, focus, back:{ type:'mess' } }); loadTimeline(id); }
 export function openChats() {
+  if (chatOn()) return openChatList();
   S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row' });
   const missing = [...TEAMK, 'state'].filter((k) => S.data[k] === undefined);
   if (missing.length) load(missing).then(() => { if (S.drawer?.type === 'mess') renderDrawer(); });

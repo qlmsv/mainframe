@@ -71,8 +71,10 @@ export function check(dir) {
   for (const f of walk(dir)) {
     if (!/\.(js|mjs|css|html|json|webmanifest|svg|txt)$/.test(f)) continue;
     const text = fs.readFileSync(f, 'utf8');
+    // Third-party libraries (glass/vendor) carry no owner data: only the fixed patterns, not the private word list.
+    const own = f.includes(`${path.sep}vendor${path.sep}`) ? [] : extra;
     text.split('\n').forEach((line, i) => {
-      for (const re of [...FORBIDDEN, ...extra]) {
+      for (const re of [...FORBIDDEN, ...own]) {
         const m = re.exec(line);
         if (!m || ALLOW.some((a) => a.test(m[0]))) continue;
         // Numbers in SVG paths and CSS are not phones.
