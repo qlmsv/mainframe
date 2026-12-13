@@ -218,17 +218,11 @@ test('old buttons for deleted rows recover without selecting or running another 
   assert.equal(db.get('SELECT COUNT(*) n FROM runs').n, before);
 });
 
-test('an owner message runs in the session and its answer comes back to the chat', async () => {
+test('an owner message runs through GPT and its answer comes back to Telegram', async () => {
   const agent = await import('../src/agent.js');
-  agent.setQueryForTests(() => {
-    async function* gen() {
-      yield { type: 'system', subtype: 'init', session_id: 'fixture-session', model: 'fake', tools: [], mcp_servers: [] };
-      yield { type: 'result', subtype: 'success', is_error: false, result: 'Готово: проверил фикстуру', session_id: 'fixture-session',
-        total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, num_turns: 1 };
-    }
-    const it = gen();
-    it.interrupt = async () => { await it.return(); };
-    return it;
+  agent.setGptAnswerForTests(async (prompt) => {
+    assert.match(prompt, /проверь фикстуру/);
+    return 'Готово: проверил фикстуру';
   });
   try {
     // Earlier tests point the bot at a fixture project with a cwd that cannot be created: use the main one.
@@ -246,7 +240,7 @@ test('an owner message runs in the session and its answer comes back to the chat
     });
     assert.ok(calls.slice(first).some(delivered), `ответ не дошёл до чата: ${why()}`);
   } finally {
-    agent.setQueryForTests(null);
+    agent.setGptAnswerForTests(null);
   }
 });
 
