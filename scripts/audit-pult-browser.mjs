@@ -70,6 +70,12 @@ try {
     await page.locator('[data-nav^="inbox?msg="]').click();
     await page.waitForSelector('[data-inb-deal]'); checks++;
     await page.locator('[aria-label="К списку входящих"]').click();
+    // An older message must remain the return target even when the contact has newer messages.
+    const olderMessage = await page.evaluate(async () => { const { handle } = await import('/demo/server.js'); const rows = handle('GET','/api/inbox?filter=all').json.filter((x) => x.source === 'telegram'); const older = rows[rows.length - 1]; older.username = 'synthetic_contact'; return older.id; });
+    await navigate(`inbox?msg=${olderMessage}`);
+    await page.waitForSelector(`[data-inb-deal][data-msg="${olderMessage}"]`);
+    await page.locator(`[data-inb-deal][data-msg="${olderMessage}"]`).click();
+    await page.waitForSelector(`[data-nav="inbox?msg=${olderMessage}"]`); checks++;
     await navigate('marketing/analytics');
     await page.locator('[data-nav^="crm?from="]').first().click();
     await page.waitForSelector('[data-crm-clear]');

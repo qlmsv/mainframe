@@ -98,7 +98,7 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
-  const linkDeal = t.closest('[data-inb-deal]'); if (linkDeal) return openDrawer({ type:'deal', id:linkDeal.dataset.inbDeal, back:S.drawer?.type === 'msg' ? { ...S.drawer } : null });
+  const linkDeal = t.closest('[data-inb-deal]'); if (linkDeal) return openDrawer({ type:'deal', id:linkDeal.dataset.inbDeal, originMsg:linkDeal.dataset.msg, back:S.drawer?.type === 'msg' ? { ...S.drawer } : null });
   if (t.closest('[data-crm-clear]')) { S.ui.crmFilter = null; history.replaceState(history.state, '', '#crm'); S.address = 'crm'; return render({ calm:true }); }
   const fk = t.closest('[data-fin-kind]'); if (fk) { S.ui.finKind = fk.dataset.finKind; return render({ calm:true }); }
   const ib = t.closest('[data-inb]'); if (ib) return openMsg(ib.dataset.inb);
