@@ -13,7 +13,10 @@ import { LS, S } from '../state.js';
 import { toast } from '../ui.js';
 
 export const chatOn = () => LS.get('mf_chat') !== 'old';
-const C = (S.chat = { sel:null, view:'list', q:'', quote:null, files:[], fwd:null, shown:{}, open:new Set(), sig:'', lsig:'', pushed:false, sending:false });
+const C = (S.chat = { sel:null, view:'list', q:'', drafts:{}, fwd:null, shown:{}, open:new Set(), sig:'', lsig:'', pushed:false, sending:new Set() });
+const draft = (id = C.sel) => (C.drafts[id] ||= { text:'', quote:null, files:[], revision:0 });
+const changedDraft = () => { draft().revision++; };
+const sendingUI = () => { document.querySelectorAll('[data-c2form] [type=submit], [data-c2-say], [data-c2-gpt]').forEach((b) => { b.disabled = C.sending.has(C.sel); }); };
 const phone = () => matchMedia('(max-width:760px)').matches;
 
 /* ---------- Markdown ---------- */
@@ -147,7 +150,7 @@ function runHtml(r, isLast) {
   const used = !isLast || S.gone.has(`a${r.id}`);
   const choices = x.choices.length && !used ? `<div class="c2-choices">${x.choices.map((c, i) => `<button class="${i === 0 ? 'pri' : ''}" type="button" data-c2-say="${actIdx(c)}" data-run="${r.id}"${used ? ' disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : '';
   const copies = x.copies.length ? `<div class="c2-choices">${x.copies.map((c) => `<button type="button" data-c2-copy="${actIdx(c.text)}">${I('copy', 13)}${esc(c.label)}</button>`).join('')}</div>` : '';
-  const acts = !live && x.body ? `<div class="c2-acts"><button type="button" data-c2-quote="${actIdx(x.body)}" aria-label="Ответить на это сообщение" title="Ответить">${I('reply', 15)}</button><button type="button" data-c2-fwd="${r.id}" data-t="${actIdx(x.body)}" aria-label="Переслать другому агенту" title="Переслать">${I('fwd', 15)}</button><button type="button" data-c2-copy="${actIdx(x.body)}" aria-label="Скопировать" title="Скопировать">${I('copy', 15)}</button>${isLast && D.state?.gpt?.connected && r.origin !== 'gpt' ? '<button type="button" data-c2-gpt title="Второе мнение GPT" aria-label="Спросить GPT">GPT</button>' : ''}</div>` : '';
+  const acts = !live && x.body ? `<div class="c2-acts"><button type="button" data-c2-quote="${actIdx(x.body)}" aria-label="Ответить на это сообщение" title="Ответить">${I('reply', 15)}</button><button type="button" data-c2-fwd="${r.id}" data-t="${actIdx(x.body)}" aria-label="Переслать другому агенту" title="Переслать">${I('fwd', 15)}</button><button type="button" data-c2-copy="${actIdx(x.body)}" aria-label="Скопировать" title="Скопировать">${I('copy', 15)}</button></div>` : '';
   const fwd = C.fwd?.run === r.id ? fwdHtml() : '';
   const work = live ? `<div class="c2-work" role="status"><span class="c2-orb" aria-hidden="true"></span><span class="c2-shim">${esc(workPhrase(r))}</span><button type="button" data-stop="${r.id}" aria-label="Остановить" title="Остановить">${I('stop', 13)}</button></div>` : '';
   const ai = x.body || err || x.react || live || choices || x.photos ? `<div class="c2-ai${r.origin === 'gpt' ? ' gpt' : ''}">
@@ -199,18 +202,19 @@ function feedHtml(p) {
 function barHtml(p) {
   const run = runOf(p), [k] = empStatus(p);
   const sub = run || k === 'ok' ? `<span class="c2-live">${run?.status === 'queued' ? 'в очереди' : 'печатает'}${dots}</span>` : k === 'wait' ? '<span class="c2-wait">ждёт твоего ответа</span>' : esc(roleOf(p));
-  return `<button class="ibtn sm c2-back" type="button" data-c2-back aria-label="К списку бесед">${I('arrowL', 17)}</button>${empAva(p, empG(p, projIndex(p)), 34)}<div class="c2-who"><b id="c2-t">${esc(empName(p))}</b><small>${sub}</small></div><button class="ibtn sm" type="button" data-member-edit="${p.id}" aria-label="Настройки: ${esc(empName(p))}" title="Настройки">${I('settings', 15)}</button>`;
+  const engine = D.state?.gpt?.webChat ? `GPT${D.state.gpt.model ? ` · ${esc(D.state.gpt.model)}` : ''}` : esc(D.state?.model?.name || 'Claude');
+  return `<button class="ibtn sm c2-back" type="button" data-c2-back aria-label="К списку бесед">${I('arrowL', 17)}</button>${empAva(p, empG(p, projIndex(p)), 34)}<div class="c2-who"><b id="c2-t">${esc(empName(p))}</b><small>${engine} · ${sub}</small></div><details class="c2-tools"><summary class="ibtn sm" aria-label="Меню чата">${I('dots', 15)}</summary><div class="c2-tools-menu"><button type="button" data-c2-clarify>Уточнить ответ</button>${D.state?.gpt?.connected ? '<button type="button" data-c2-gpt>Второе мнение GPT</button>' : ''}<p>Новый чат пока недоступен: история и контекст общие для этой беседы.</p></div></details><button class="ibtn sm" type="button" data-member-edit="${p.id}" aria-label="Настройки: ${esc(empName(p))}" title="Настройки">${I('settings', 15)}</button>`;
 }
 function sendHtml(p) {
   return `<form class="c2-send" data-c2form>
     <div class="c2-pre" id="c2Pre">${preHtml()}</div>
     <div class="c2-box"><label class="c2-attach ibtn sm" title="Приложить файл" aria-label="Приложить файл">${I('clip', 17)}<input type="file" multiple data-c2-file hidden></label>
-    <label class="vh" for="c2msg">Сообщение</label><textarea id="c2msg" name="prompt" rows="1" maxlength="8000" enterkeyhint="send" data-keep="c2-${p.id}" placeholder="Сообщение" autocomplete="off"></textarea>
-    <button class="c2-go" type="submit" aria-label="Отправить">${I('send', 17)}</button></div></form>`;
+    <label class="vh" for="c2msg">Сообщение</label><textarea id="c2msg" name="prompt" rows="1" maxlength="8000" enterkeyhint="send" data-keep="c2-${p.id}" placeholder="Сообщение" autocomplete="off">${esc(draft(p.id).text)}</textarea>
+    <button class="c2-go" type="submit" aria-label="Отправить"${C.sending.has(p.id) ? ' disabled' : ''}>${I('send', 17)}</button></div></form>`;
 }
 function preHtml() {
-  const q = C.quote ? `<div class="c2-chip q">${I('reply', 13)}<span class="clamp1">${esc(scrub(clean(C.quote)))}</span><button type="button" data-c2-unquote aria-label="Убрать цитату">${I('x', 13)}</button></div>` : '';
-  const f = C.files.map((x, i) => `<div class="c2-chip">${I('clip', 13)}<span class="clamp1">${esc(x.name)}${x.busy ? ' · загружаю' : ''}</span><button type="button" data-c2-unfile="${i}" aria-label="Убрать файл">${I('x', 13)}</button></div>`).join('');
+  const q = draft().quote ? `<div class="c2-chip q">${I('reply', 13)}<span class="clamp1">${esc(scrub(clean(draft().quote)))}</span><button type="button" data-c2-unquote aria-label="Убрать цитату">${I('x', 13)}</button></div>` : '';
+  const f = draft().files.map((x, i) => `<div class="c2-chip">${I('clip', 13)}<span class="clamp1">${esc(x.name)}${x.busy ? ' · загружаю' : ''}</span><button type="button" data-c2-unfile="${i}" aria-label="Убрать файл">${I('x', 13)}</button></div>`).join('');
   return q + f;
 }
 const selP = () => (D.projects || []).find((x) => x.id === C.sel);
@@ -241,16 +245,16 @@ export function patchChat() {
   const rows = $('#c2Rows'), lh = rowsHtml();
   if (lh !== C.lsig) { const st = rows.scrollTop; rows.innerHTML = lh; rows.scrollTop = st; C.lsig = lh; }
   const bar = $('#c2Bar'), bh = barHtml(p); if (bar.innerHTML !== bh) bar.innerHTML = bh;
-  patchThread();
+  sendingUI(); patchThread();
   return true;
 }
 function patchThread() {
   const p = selP(), feed = $('#c2Feed'), body = $('#c2Body'); if (!p || !feed || !body) return;
   const sig = JSON.stringify([(S.tl[p.id] || []).map((r) => [r.id, r.status, (r.events || []).length, (r.result || '').length]), S.past[`c2${p.id}`]?.items?.length ?? S.past[`c2${p.id}`]?.busy, S.tlErr[p.id], S.money, C.fwd?.run, [...S.gone].length, Boolean(S.tl[p.id]), D.state?.gpt?.connected, timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past')]);
   if (sig === C.sig) return;
-  const end = body.scrollHeight - body.scrollTop - body.clientHeight < 90, first = !C.sig;
+  const end = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
   C.sig = sig; feed.innerHTML = feedHtml(p);
-  if (end || first) { body.scrollTop = body.scrollHeight; body.dataset.end = '1'; }
+  if (end) { body.scrollTop = body.scrollHeight; body.dataset.end = '1'; }
 }
 export function chatOpened() { const b = $('#c2Body'); if (b) b.scrollTop = b.scrollHeight; C.sig = JSON.stringify([]); patchThread(); }
 
@@ -260,8 +264,8 @@ export async function loadThread(id) {
   if (S.route === 'chat' && C.sel === id) patchThread();
 }
 export function openThread(id, { push = true } = {}) {
-  id = Number(id); const was = C.sel;
-  C.sel = id; C.view = 'th'; C.fwd = null; if (was !== id) C.quote = null;
+  id = Number(id);
+  C.sel = id; C.view = 'th'; C.fwd = null;
   loadThread(id);
   if (S.route !== 'chat') { C.pushed = false; location.hash = 'chat'; return; }
   if (push && phone() && !C.pushed) { history.pushState({ c2:1 }, '', '#chat'); C.pushed = true; }
@@ -284,30 +288,45 @@ addEventListener('popstate', () => {
 
 /* ---------- Sending ---------- */
 const ATT_HEAD = 'Вложения (открой через Read, это скриншоты или файлы от владельца):';
-async function send(text, pid = C.sel, { quote = C.quote, files = C.files } = {}) {
+async function send(text, pid = C.sel, { quote = draft(pid).quote, files = [...draft(pid).files], composer = false } = {}) {
+  if (C.sending.has(pid)) return false;
   text = String(text || '').trim();
   const paths = files.filter((f) => f.path).map((f) => f.path);
   if (files.some((f) => f.busy)) { toast('Файл ещё загружается', true); return false; }
   if (!text && !paths.length) return false;
+  const submitted = draft(pid), revision = submitted.revision;
+  C.sending.add(pid); sendingUI();
   let prompt = text;
   if (quote) prompt = `${clean(quote, true).slice(0, 500).split('\n').map((l) => `> ${l}`).join('\n')}\n\n${prompt}`;
   if (paths.length) prompt = `${prompt || 'Посмотри вложение.'}\n\n${ATT_HEAD}\n${paths.map((x) => `- ${x}`).join('\n')}`;
   const tmp = { id:`t${Date.now()}`, tmp:true, prompt, origin:'ui', status:'queued', events:[], started_at:Date.now() };
   (S.tl[pid] ||= []).push(tmp); C.shown[tmp.id] = 0;
-  if (pid === C.sel) { C.quote = null; C.files = []; const pre = $('#c2Pre'); if (pre) pre.innerHTML = ''; const b = $('#c2Body'); if (b) b.dataset.end = '1'; C.sig = ''; patchThread(); }
-  try { await api(`/api/projects/${pid}/message`, { method:'POST', body:{ prompt } }); }
-  catch (e) { S.tl[pid] = (S.tl[pid] || []).filter((r) => r !== tmp); C.sig = ''; patchThread(); if (!(e instanceof AuthError)) toast(e.message || 'Не отправилось', true); return false; }
-  loadThread(pid);
-  return true;
+  if (pid === C.sel) { const b = $('#c2Body'); if (b) b.dataset.end = '1'; C.sig = ''; patchThread(); }
+  try {
+    await api(`/api/projects/${pid}/message`, { method:'POST', body:{ prompt } });
+    // The draft belongs to the thread, not to a DOM node that a render may replace.
+    // Keep every component if the owner edited anything while the request was pending.
+    if (composer && draft(pid) === submitted && submitted.revision === revision) {
+      submitted.text = ''; submitted.quote = null; submitted.files = []; submitted.revision++;
+      if (pid === C.sel) { const ta = $('#c2msg'); if (ta) { ta.value = ''; grow(ta); } refreshPre(); }
+    }
+    loadThread(pid);
+    return true;
+  } catch (e) {
+    S.tl[pid] = (S.tl[pid] || []).filter((r) => r !== tmp); C.sig = ''; patchThread();
+    if (!(e instanceof AuthError)) toast(e.message || 'Не отправилось. Черновик сохранён', true);
+    return false;
+  } finally { C.sending.delete(pid); sendingUI(); }
 }
 async function attach(input) {
+  const target = draft();
   for (const f of [...input.files]) {
     if (f.size > 25e6) { toast(`«${f.name}» больше 25 МБ`, true); continue; }
-    const item = { name: f.name, busy:true }; C.files.push(item); refreshPre();
+    const item = { name: f.name, busy:true }; target.files.push(item); target.revision++; refreshPre();
     try {
       const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(f); });
       item.path = (await api('/api/upload', { method:'POST', body:{ name: f.name, data } })).path;
-    } catch (e) { C.files = C.files.filter((x) => x !== item); if (!(e instanceof AuthError)) toast(`«${f.name}» не загрузился`, true); }
+    } catch (e) { target.files = target.files.filter((x) => x !== item); target.revision++; if (!(e instanceof AuthError)) toast(`«${f.name}» не загрузился`, true); }
     item.busy = false; refreshPre();
   }
   input.value = '';
@@ -322,12 +341,12 @@ document.addEventListener('click', async (e) => {
   const d = t.dataset;
   if (d.c2t) { if (S.tlErr[Number(d.c2t)]) delete S.tlErr[Number(d.c2t)]; return openThread(d.c2t); }
   if ('c2Back' in d) return backToList();
-  if (d.c2Say !== undefined) { const v = ACTS[Number(d.c2Say)]; if (v == null) return; S.gone.add(`a${d.run}`); t.disabled = true; return send(v, C.sel, { quote:null, files:[] }); }
+  if (d.c2Say !== undefined) { const v = ACTS[Number(d.c2Say)], key = `a${d.run}`; if (v == null || C.sending.has(C.sel) || S.gone.has(key)) return; S.gone.add(key); t.disabled = true; const ok = await send(v, C.sel, { quote:null, files:[] }); if (!ok) { S.gone.delete(key); C.sig = ''; patchThread(); } return; }
   if (d.c2Copy !== undefined) return copy(ACTS[Number(d.c2Copy)] ?? '');
   if ('c2Code' in d) return copy(t.closest('.c2-code')?.querySelector('code')?.textContent || '');
-  if (d.c2Quote !== undefined) { C.quote = ACTS[Number(d.c2Quote)] || ''; refreshPre(); $('#c2msg')?.focus(); return; }
-  if ('c2Unquote' in d) { C.quote = null; refreshPre(); return; }
-  if (d.c2Unfile !== undefined) { C.files.splice(Number(d.c2Unfile), 1); refreshPre(); return; }
+  if (d.c2Quote !== undefined) { draft().quote = ACTS[Number(d.c2Quote)] || ''; changedDraft(); refreshPre(); $('#c2msg')?.focus(); return; }
+  if ('c2Unquote' in d) { draft().quote = null; changedDraft(); refreshPre(); return; }
+  if (d.c2Unfile !== undefined) { draft().files.splice(Number(d.c2Unfile), 1); changedDraft(); refreshPre(); return; }
   if (d.c2Fwd) { C.fwd = C.fwd?.run === Number(d.c2Fwd) ? null : { run:Number(d.c2Fwd), text: ACTS[Number(d.t)] || '' }; C.sig = ''; patchThread(); return; }
   if ('c2Fwdx' in d) { C.fwd = null; C.sig = ''; patchThread(); return; }
   if (d.c2Fwdto) {
@@ -337,9 +356,14 @@ document.addEventListener('click', async (e) => {
     if (ok) { toast(`Переслал: ${empName((D.projects || []).find((x) => x.id === to))}`); openThread(to, { push:false }); }
     return;
   }
+  if ('c2Clarify' in d) { const ta = $('#c2msg'); if (ta) { ta.focus(); if (!ta.value) { ta.value = 'Уточни, пожалуйста: '; draft().text = ta.value; changedDraft(); grow(ta); } } t.closest('details').open = false; return; }
   if ('c2Gpt' in d) {
-    const ta = $('#c2msg'), q = ta?.value.trim() || '';
-    try { await api(`/api/projects/${C.sel}/gpt`, { method:'POST', body:{ prompt:q } }); if (ta) ta.value = ''; toast('Спросил GPT'); loadThread(C.sel); } catch (err) { if (!(err instanceof AuthError)) toast(err.message, true); }
+    const pid = C.sel; if (C.sending.has(pid)) return;
+    const q = draft(pid).text.trim();
+    C.sending.add(pid); sendingUI();
+    try { await api(`/api/projects/${pid}/gpt`, { method:'POST', body:{ prompt:q } }); toast('Спросил GPT'); loadThread(pid); }
+    catch (err) { if (!(err instanceof AuthError)) toast(err.message, true); }
+    finally { C.sending.delete(pid); sendingUI(); }
     return;
   }
   if (d.c2Earlier) {
@@ -371,12 +395,10 @@ document.addEventListener('toggle', (e) => { const el = e.target; if (el.matches
 document.addEventListener('submit', async (e) => {
   const f = e.target.closest?.('[data-c2form]'); if (!f) return;
   e.preventDefault();
-  if (C.sending) return;
-  const ta = $('#c2msg'); C.sending = true;
-  const v = ta.value; ta.value = ''; grow(ta);
-  const ok = await send(v);
-  if (!ok && v && !ta.value) ta.value = v;
-  C.sending = false;
+  const ta = $('#c2msg'), pid = C.sel;
+  if (!ta || C.sending.has(pid)) return;
+  if (draft(pid).text !== ta.value) { draft(pid).text = ta.value; changedDraft(); }
+  await send(ta.value, pid, { composer:true });
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.id !== 'c2msg' || e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;
@@ -384,7 +406,7 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault(); e.target.closest('form')?.requestSubmit();
 });
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'c2msg') grow(e.target);
+  if (e.target.id === 'c2msg') { draft().text = e.target.value; changedDraft(); grow(e.target); }
   if (e.target.matches?.('[data-c2q]')) { C.q = e.target.value; const rows = $('#c2Rows'); if (rows) { rows.innerHTML = rowsHtml(); C.lsig = rows.innerHTML; } }
 });
 document.addEventListener('change', (e) => { if (e.target.matches?.('[data-c2-file]')) attach(e.target); });

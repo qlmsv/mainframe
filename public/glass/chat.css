@@ -180,3 +180,12 @@
   .c2-row{padding:8px 6px}
   .c2-search .inp{min-height:42px}
 }
+
+.c2-tools { position:relative; }
+.c2-tools > summary { list-style:none; cursor:pointer; }
+.c2-tools > summary::-webkit-details-marker { display:none; }
+.c2-tools-menu { position:absolute; right:0; top:100%; z-index:12; width:min(280px,70vw); padding:12px; border:1px solid var(--line, #666); border-radius:14px; background:var(--panel, #292b28); box-shadow:0 8px 24px #0004; }
+.c2-tools-menu button { display:block; width:100%; padding:10px; text-align:left; }
+.c2-tools-menu p { font-size:12px; opacity:.7; margin:8px 4px; }
+.c2-go:disabled { opacity:.45; cursor:wait; }
+@media (max-width:760px) { #nkFab { display:none; } }
