@@ -36,3 +36,70 @@ test('the pult approves or rejects a marketing post, nothing else', async (t) =>
   assert.equal(row.status, 'одобрен');
   assert.ok(row.approved_at);
 });
+
+test('project deletion preserves schedules until explicitly reassigned and removes only its chat data', async (t) => {
+  const { get, run } = await import('../src/db.js');
+  const server = await startWeb();
+  t.after(() => new Promise((done) => server.close(done)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const project = (name) => Number(run('INSERT INTO projects (name, cwd, created_at) VALUES (?, ?, ?)', name, '/tmp', 1).lastInsertRowid);
+  const id = project('Lifecycle delete'), other = project('Lifecycle keep');
+  const ask = (pid) => run("INSERT INTO gpt_asks (project_id, prompt, at, status) VALUES (?, 'synthetic', 1, 'done')", pid);
+  ask(id); ask(other);
+  const rid = Number(run("INSERT INTO runs (project_id, prompt, status) VALUES (?, 'synthetic', 'done')", id).lastInsertRowid);
+  run("INSERT INTO recall_docs (ref, kind, chat, at, title, body) VALUES (?, 'session', 'fake', 1, 'fake', 'fake')", `run:${rid}`);
+  const tid = Number(run("INSERT INTO tasks (name, cron, prompt, project_id, enabled) VALUES ('synthetic', '0 8 * * *', 'test', ?, 0)", id).lastInsertRowid);
+  const remove = () => fetch(`${base}/api/projects/${id}`, { method: 'DELETE', headers: { 'x-mf-client': '1' } });
+  const blocked = await remove();
+  assert.equal(blocked.status, 400);
+  assert.match((await blocked.json()).error, /Переназначь|переназначь/u);
+  assert.equal(get('SELECT project_id FROM tasks WHERE id = ?', tid).project_id, id);
+  assert.ok(get('SELECT id FROM gpt_asks WHERE project_id = ?', id));
+  run('UPDATE tasks SET project_id = ? WHERE id = ?', other, tid);
+  assert.equal((await remove()).status, 200);
+  assert.equal(get('SELECT project_id FROM tasks WHERE id = ?', tid).project_id, other);
+  assert.equal(get('SELECT id FROM gpt_asks WHERE project_id = ?', id), undefined);
+  assert.ok(get('SELECT id FROM gpt_asks WHERE project_id = ?', other));
+  assert.equal(get('SELECT id FROM runs WHERE id = ?', rid), undefined);
+  assert.equal(get('SELECT id FROM recall_docs WHERE ref = ?', `run:${rid}`), undefined);
+});
+
+test('timeline paginates complete run and GPT history without losses at identical times', async (t) => {
+  const { run } = await import('../src/db.js');
+  const server = await startWeb();
+  t.after(() => new Promise((done) => server.close(done)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const project = (name) => Number(run('INSERT INTO projects (name, cwd, created_at) VALUES (?, ?, ?)', name, '/tmp', 1).lastInsertRowid);
+  const id = project('History include'), other = project('History exclude');
+  const expected = [];
+  for (let i = 0; i < 38; i++) {
+    if (i % 2 === 0) {
+      const rid = Number(run("INSERT INTO runs (project_id, prompt, status, started_at) VALUES (?, 'synthetic', 'done', 42)", id).lastInsertRowid);
+      run("INSERT INTO run_events (run_id, kind, content, created_at) VALUES (?, 'text', 'event', 42)", rid);
+      expected.push(rid);
+    } else {
+      const gid = Number(run("INSERT INTO gpt_asks (project_id, prompt, at, status) VALUES (?, 'synthetic', 42, 'done')", id).lastInsertRowid);
+      expected.push(`g${gid}`);
+    }
+  }
+  run("INSERT INTO gpt_asks (project_id, prompt, at, status) VALUES (?, 'excluded', 100, 'done')", other);
+  const root = `${base}/api/projects/${id}/timeline`;
+  const fetchTimeline = (qs = '') => fetch(root + qs, { headers: { 'x-mf-client': '1' } });
+  assert.ok(Array.isArray(await (await fetchTimeline()).json()));
+  assert.equal((await fetchTimeline('?paged=1&before=invalid')).status, 400);
+  let cursor;
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const resp = await fetchTimeline('?paged=1' + (cursor ? '&before=' + encodeURIComponent(cursor) : ''));
+    assert.equal(resp.status, 200, await resp.clone().text());
+    const { items, nextCursor } = await resp.json();
+    assert.equal(items.length, i < 2 ? 15 : 8);
+    assert.ok(items.every((item) => item.prompt === 'synthetic'));
+    assert.ok(items.filter((item) => typeof item.id === 'number').every((item) => item.events[0].content === 'event'));
+    cursor = nextCursor;
+    seen.push(...items.map((r) => r.id));
+  }
+  assert.equal(cursor, null);
+  assert.equal(seen.length, new Set(seen).size);
+  assert.deepEqual(new Set(seen), new Set(expected));
+});

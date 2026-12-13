@@ -2,14 +2,14 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { all, get, run, now, kvGet, addLog, kvSet } from '../db.js';
+import { all, get, run, now, kvGet, addLog, kvSet, transaction } from '../db.js';
 import { bus } from '../bus.js';
 import { startRun, stopRun, requestNewSession } from '../agent.js';
 import { claudeSessions, pastMessages } from '../claude-history.js';
 import { saveUpload } from '../uploads.js';
 import { route } from '../router.js';
 import { pultChatBody } from '../pult-chat-engine.js';
-import { askGpt, asksAsRuns } from '../gpt-chat.js';
+import { askGpt, askAsRun, asksAsRuns } from '../gpt-chat.js';
 
 const projectWithStatus = (p) => ({
   ...p,
@@ -42,14 +42,30 @@ route('PATCH', '/api/projects/:id', ({ p, body }) => {
   return { ok: true };
 }, { p:z.object({id:projectId}), body:projectPatch });
 route('DELETE', '/api/projects/:id', ({ p }) => {
-  const pr = get('SELECT * FROM projects WHERE id = ?', Number(p.id));
-  if (pr?.is_default) throw new Error('Общий проект удалить нельзя');
-  run('DELETE FROM projects WHERE id = ?', Number(p.id));
-  // Its name and role in the pult go with it.
-  const tm = kvGet('team_meta', {}); if (tm[Number(p.id)]) { delete tm[Number(p.id)]; kvSet('team_meta', tm); }
+  const id = Number(p.id);
+  transaction(() => {
+    const pr = get('SELECT is_default FROM projects WHERE id = ?', id);
+    if (!pr) throw new Error('Проект не найден');
+    if (pr.is_default) throw new Error('Общий проект удалить нельзя');
+    const tasks = all('SELECT id FROM tasks WHERE project_id = ? ORDER BY id LIMIT 5', id);
+    if (tasks.length) {
+      const ids = tasks.map((task) => `№${task.id}`).join(', ');
+      throw new Error(`У проекта есть задачи по расписанию (${ids}${tasks.length === 5 ? ' и, возможно, другие' : ''}). Сначала переназначь или удали их в расписании. Выключенные задачи тоже сохраняют привязку.`);
+    }
+    if (get("SELECT id FROM runs WHERE project_id = ? AND status IN ('queued', 'running', 'deferred') LIMIT 1", id)
+      || get("SELECT id FROM gpt_asks WHERE project_id = ? AND status = 'running' LIMIT 1", id)) {
+      throw new Error('У проекта есть незавершённый запуск. Сначала дождись результата или останови запуск.');
+    }
+    // Clear the indexed copy of the chat before the runs cascade away.
+    run("DELETE FROM recall_docs WHERE ref IN (SELECT 'run:' || id FROM runs WHERE project_id = ?)", id);
+    run('DELETE FROM gpt_asks WHERE project_id = ?', id);
+    run('DELETE FROM projects WHERE id = ?', id);
+    const tm = kvGet('team_meta', {});
+    if (tm[id]) { delete tm[id]; kvSet('team_meta', tm); }
+  });
   bus.change('project');
   return { ok: true };
-});
+}, { p: z.object({ id: projectId }) });
 // What the owner calls each agent and what it answers for (the pult shows it; the project's own name stays the
 // same for the sessions and tasks that address it). kind: agent | project; archived: hidden, history kept.
 route('GET', '/api/team', () => kvGet('team_meta', {}));
@@ -73,13 +89,42 @@ route('POST', '/api/projects/:id/new-session', ({ p }) => {
   bus.change('project', Number(p.id));
   return { ok: true };
 });
-route('GET', '/api/projects/:id/timeline', ({ p }) => {
-  const runs = all('SELECT * FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 15', Number(p.id)).reverse()
-    .map((r) => ({ ...r, events: all('SELECT id, kind, content, created_at FROM run_events WHERE run_id = ? ORDER BY id', r.id) }));
-  // Вопросы к GPT по этому чату, с самого раннего показанного прогона, по времени вперемешку с ними.
-  const asks = asksAsRuns(Number(p.id), runs.length === 15 ? runs[0].started_at || 0 : 0);
+const withEvents = (r) => ({ ...r, events: all('SELECT id, kind, content, created_at FROM run_events WHERE run_id = ? ORDER BY id', r.id) });
+
+const PAGE_SIZE = 15;
+const cursorPattern = /^(0|[1-9][0-9]{0,15}):([01]):([1-9][0-9]{0,15})$/;
+export function projectTimelinePage(projectIdNumber, before = '') {
+  const match = before && cursorPattern.exec(before);
+  if (before && (!match || !match.slice(1).every((n) => Number.isSafeInteger(Number(n))))) {
+    throw new Error('Некорректная отметка истории');
+  }
+  const args = match ? match.slice(1).map(Number) : [];
+  // At a shared timestamp the source and ID break ties, so crossing the page cannot hide a row.
+  const older = match ? 'AND (COALESCE(TIME_COLUMN, 0), SOURCE_TAG, id) < (?, ?, ?)' : '';
+  const window = (table, time, source) => `SELECT id, COALESCE(${time}, 0) at, ${source} source FROM ${table}
+    WHERE project_id = ? ${older.replace('TIME_COLUMN', time).replace('SOURCE_TAG', source)}
+    ORDER BY at DESC, id DESC LIMIT ${PAGE_SIZE + 1}`;
+  const rows = all(`SELECT * FROM (${window('runs', 'started_at', '0')})
+    UNION ALL SELECT * FROM (${window('gpt_asks', 'at', '1')})
+    ORDER BY at DESC, source DESC, id DESC LIMIT ${PAGE_SIZE + 1}`, projectIdNumber, ...args, projectIdNumber, ...args);
+  const page = rows.slice(0, PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    items: page.reverse().map((entry) => entry.source === 1
+      ? askAsRun(get('SELECT * FROM gpt_asks WHERE id = ?', entry.id))
+      : withEvents(get('SELECT * FROM runs WHERE id = ?', entry.id))),
+    nextCursor: rows.length > PAGE_SIZE && last ? `${last.at}:${last.source}:${last.id}` : null,
+  };
+}
+
+route('GET', '/api/projects/:id/timeline', ({ p, url }) => {
+  const id = Number(p.id);
+  if (url.searchParams.get('paged') === '1') return projectTimelinePage(id, url.searchParams.get('before') || '');
+  // Compatibility for old browser bundles during deployment.
+  const runs = all('SELECT * FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT 15', id).reverse().map(withEvents);
+  const asks = asksAsRuns(id, runs.length === 15 ? runs[0].started_at || 0 : 0);
   return [...runs, ...asks].sort((a, b) => (a.started_at || 0) - (b.started_at || 0));
-});
+}, { p: z.object({ id: projectId }) });
 // «Спросить GPT»: второе мнение по последней переписке, ответ появится в этой же ленте.
 route('POST', '/api/projects/:id/gpt', ({ p, body }) => askGpt(Number(p.id), String(body.prompt || '')));
 // Reading a session's history from disk takes 1-2 s: keep it until the next run in that project.

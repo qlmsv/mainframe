@@ -108,3 +108,18 @@ test('stopRun cancels a GPT chat without writing a late answer', async () => {
     assert.equal(status(id).result, 'Остановлено');
   } finally { agent.setGptAnswerForTests(null); }
 });
+
+test('direct Telegram bot questions use GPT even when Claude has no access', async () => {
+  const { kvSet } = await import('../src/db.js');
+  const p = defaultProject();
+  kvSet('claude_breaker', { open: true, fails: 4 });
+  agent.setGptAnswerForTests(async () => 'ответ без Claude');
+  try {
+    const id = agent.startRun({ projectId: p.id, prompt: 'проверка Telegram', origin: 'bot' });
+    await waitFor(() => status(id)?.status === 'done');
+    assert.equal(status(id).result, 'ответ без Claude');
+  } finally {
+    agent.setGptAnswerForTests(null);
+    kvSet('claude_breaker', { open: false, fails: 0 });
+  }
+});
