@@ -1,0 +1,19 @@
+// Injected only into the mock server. No disk persistence or real accounts.
+const localStorage={getItem:()=>null,setItem(){},removeItem(){}}
+function seed(){
+ const x=initial()
+ x.team[1].nick='Некит'
+ x.state.gpt={connected:true,webChat:true,model:'GPT-6.3'}
+ x.crm.clients[0].contact='@irina_demo'
+ x.inboxAll[0].username='irina_demo'
+ x.crm.clients[0].next_at=Date.now()+2700000
+ const a={id:9901,project_id:1,project:'Некит',title:'Дегустация для команды «Пенка»',question:'Перенести дегустацию на 17:00?',choices:['Да, перенести','Оставить на 16:00'],at:Date.now()-60000}
+ x.home.asked.unshift(a)
+ x.timelines[1].push({id:a.id,project_id:1,prompt:'Проверь расписание на сегодня',result:'Ирина просит сдвинуть встречу на час. В 17:00 зал свободен, а у команды нет других встреч.\n\n'+a.question,started_at:a.at,status:'done',events:[]})
+ x.notif.items.unshift({id:'demo',kind:'ask',title:a.title,body:a.question,url:'/#home?ask=9901',at:a.at})
+ x.projects.push({...x.projects[0],id:87,name:'Отдельный проект',is_default:0,last:null})
+ x.team[87]={nick:'Некит',role:'Отдельный проект'}
+ x.timelines[87]=[{id:87,project_id:87,prompt:'Вторая переписка',result:'Материалы отдельного проекта',started_at:a.at,status:'done'}]
+ return x
+}
+export function demoDB(){return db}
