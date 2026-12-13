@@ -71,3 +71,40 @@ test('stopAll pauses automation and resumeAll lifts it', () => {
   agent.resumeAll();
   assert.equal(agent.isPaused(), false);
 });
+
+test('pult chat uses GPT without replacing the Claude session or changing other runs', async () => {
+  const p = defaultProject();
+  const sid = get('SELECT session_id FROM projects WHERE id = ?', p.id).session_id;
+  const prompts = [];
+  agent.setGptAnswerForTests(async (prompt) => { prompts.push(prompt); return 'ответ GPT'; });
+  try {
+    const a = agent.startRun({ projectId: p.id, prompt: 'вопрос в пульте', origin: 'ui', pultChat: true });
+    await waitFor(() => status(a)?.status === 'done');
+    assert.equal(status(a).result, 'ответ GPT');
+    assert.deepEqual({ ...get('SELECT model, session_id FROM runs WHERE id = ?', a) }, { model: 'gpt-pult', session_id: null });
+    assert.equal(get('SELECT session_id FROM projects WHERE id = ?', p.id).session_id, sid);
+    const b = agent.startRun({ projectId: p.id, prompt: 'уточнение в пульте', origin: 'ui', pultChat: true });
+    await waitFor(() => status(b)?.status === 'done');
+    assert.match(prompts[1], /вопрос в пульте/);
+    assert.match(prompts[1], /уточнение в пульте/);
+    const c = agent.startRun({ projectId: p.id, prompt: 'внутренняя задача', origin: 'ui' });
+    await waitFor(() => status(c)?.status === 'done');
+    assert.match(status(c).result, /^ответ \d+$/);
+  } finally { agent.setGptAnswerForTests(null); }
+});
+
+test('stopRun cancels a GPT chat without writing a late answer', async () => {
+  const p = defaultProject();
+  let started = false;
+  agent.setGptAnswerForTests((_prompt, { signal }) => new Promise((_resolve, reject) => {
+    started = true;
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  }));
+  try {
+    const id = agent.startRun({ projectId: p.id, prompt: 'останови тест', origin: 'ui', pultChat: true });
+    await waitFor(() => started);
+    assert.equal(agent.stopRun(id), true);
+    await waitFor(() => status(id)?.status === 'stopped');
+    assert.equal(status(id).result, 'Остановлено');
+  } finally { agent.setGptAnswerForTests(null); }
+});

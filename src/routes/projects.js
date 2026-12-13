@@ -66,7 +66,7 @@ route('POST', '/api/team/:id', ({ p, body }) => {
   bus.change('project', id);
   return cur;
 });
-route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui' }) }));
+route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui', pultChat: true }) }));
 route('POST', '/api/projects/:id/new-session', ({ p }) => {
   requestNewSession(Number(p.id)); // the next message starts it, with a handoff from this one
   bus.change('project', Number(p.id));

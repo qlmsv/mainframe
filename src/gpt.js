@@ -49,15 +49,15 @@ export function explain(text) {
   return last ? `GPT: ${last.slice(0, 300)}` : 'GPT не ответил';
 }
 
-function exec(args, { stdin = '', timeoutMs = 240_000, cwd } = {}) {
+function exec(args, { stdin = '', timeoutMs = 240_000, cwd, signal } = {}) {
   return new Promise((resolve) => {
     let out = '', err = '', done = false;
-    const p = spawn(BIN, args, { cwd, env: codexEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn(BIN, args, { cwd, env: codexEnv(), signal, stdio: ['pipe', 'pipe', 'pipe'] });
     const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out, err }); };
     const timer = setTimeout(() => { err += '\nвремя вышло'; p.kill('SIGKILL'); }, timeoutMs);
     p.stdout.on('data', (d) => { out += d; if (out.length > 200_000) out = out.slice(-100_000); });
     p.stderr.on('data', (d) => { err += d; if (err.length > 200_000) err = err.slice(-100_000); });
-    p.on('error', (e) => { err += `\n${e.code === 'ENOENT' ? 'Codex CLI не установлен (npm ci)' : e.message}`; finish(-1); });
+    p.on('error', (e) => { err += `\n${e.code === 'ENOENT' ? 'Codex CLI не установлен (npm ci)' : e.message}`; if (e.name !== 'AbortError') finish(-1); });
     p.on('close', finish);
     p.stdin.on('error', () => {});
     p.stdin.end(stdin);
@@ -123,11 +123,13 @@ const baseArgs = (dir, out) => ['exec', '--skip-git-repo-check', '--ephemeral', 
   '-s', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec', '--disable', 'plugins', '--color', 'never',
   ...(MODEL ? ['-m', MODEL] : []), '-C', dir, '-o', out];
 
-async function call(prompt, extra = [], timeoutMs = 240_000) {
+async function call(prompt, extra = [], timeoutMs = 240_000, signal) {
+  signal?.throwIfAborted();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-gpt-'));
   const out = path.join(dir, 'answer.txt');
   try {
-    const r = await exec([...baseArgs(dir, out), ...extra, '-'], { stdin: prompt, timeoutMs, cwd: dir });
+    const r = await exec([...baseArgs(dir, out), ...extra, '-'], { stdin: prompt, timeoutMs, cwd: dir, signal });
+    signal?.throwIfAborted();
     const answer = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim() : '';
     if (r.code !== 0 || (!answer && !extra.length)) {
       const msg = explain(`${r.err}\n${r.out}`);
@@ -139,7 +141,7 @@ async function call(prompt, extra = [], timeoutMs = 240_000) {
 }
 
 /** Текстовый ответ GPT. */
-export const ask = (prompt, { timeoutMs } = {}) => serial(() => call(String(prompt), [], timeoutMs));
+export const ask = (prompt, { timeoutMs, signal } = {}) => serial(() => call(String(prompt), [], timeoutMs, signal));
 
 // Картинки Codex складывает в CODEX_HOME/generated_images/<сессия>/: берём файлы, которых не было до вызова.
 export function imagesIn(dir) {

@@ -37,6 +37,7 @@ export function validateConfigEnv(values) {
   oneOf('CHANNEL', ['telegram', 'max'], true);
   oneOf('TUNNEL', ['cloudflared', 'off']);
   oneOf('MF_MODE', ['server', 'computer', 'both']);
+  oneOf('PULT_CHAT_ENGINE', ['gpt', 'claude']);
   oneOf('MODEL_PROVIDER', Object.keys(PROVIDERS));
   oneOf('PERMISSION_MODE', ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'dontAsk', 'auto']);
   oneOf('DEPLOY_GUARD', ['block', 'warn', 'off'], true);
@@ -105,6 +106,7 @@ function secret(name, bytes = 18) {
 }
 
 export const config = {
+  pultChatEngine: env('PULT_CHAT_ENGINE', 'gpt'),
   host: env('HOST', '127.0.0.1'),
   port: Number(env('PORT', '7777')),
   dashboardToken: env('DASHBOARD_TOKEN') || secret('dashboard-token'),
