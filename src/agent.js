@@ -25,6 +25,9 @@ import { checkBridge } from './modes.js';
 
 import { consentOf, sysConsent, asksNeedlessly } from './guards.js';
 
+import { ask as askGpt } from './gpt.js';
+import { pultPrompt, PULT_GPT } from './pult-chat-engine.js';
+
 import { pickFinal } from './finalpick.js';
 import { isMacProject, macOnline } from './mac-runner.js';
 import { minus, modelName, usageBase, usageTotals } from './run-usage.js';
@@ -60,6 +63,8 @@ const EARLY_AFTER_MS = config.earlyAnswerMs;
 export const activeInfo = () => [...active.entries()].map(([id, a]) => ({ id, ...a }));
 // The SDK's query(), swappable in tests (test/agent.test.js) so runs execute without a real model.
 let sdkQuery = query;
+let gptAnswer = askGpt;
+export const setGptAnswerForTests = (fn) => { gptAnswer = fn || askGpt; };
 /** @param {typeof query} fn */
 export const setQueryForTests = (fn) => { sdkQuery = fn || query; };
 export const isPaused = () => kvGet('paused', false);
@@ -68,20 +73,21 @@ export const activeRuns = () => [...active.keys()];
 const waitingNoted = new Set();
 
 // Queue a prompt for a project session. Returns the run id at once; work happens in the background.
-export function startRun({ projectId, prompt, origin = 'ui', inboxId = null, parentRunId = null }) {
+export function startRun({ projectId, prompt, origin = 'ui', inboxId = null, parentRunId = null, pultChat = false }) {
   if (stopping) throw new Error('Мейнфрейм останавливается');
   const project = get('SELECT * FROM projects WHERE id = ?', projectId);
   if (!project) throw new Error('Проект не найден');
   if (!prompt || !prompt.trim()) throw new Error('Пустое сообщение');
-  const runId = insertQueuedRun({ project, prompt, origin, inboxId, parentRunId });
+  const model = pultChat && origin === 'ui' && config.pultChatEngine === 'gpt' ? PULT_GPT : null;
+  const runId = insertQueuedRun({ project, prompt, origin, inboxId, parentRunId, model });
   launchQueuedRun(runId, project, origin, prompt);
   return runId;
 }
 
-function insertQueuedRun({ project, prompt, origin, inboxId = null, parentRunId = null }) {
+function insertQueuedRun({ project, prompt, origin, inboxId = null, parentRunId = null, model = null }) {
   const res = run(
-    'INSERT INTO runs (project_id, session_id, prompt, origin, status, inbox_id, started_at, parent_run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    project.id, origin === 'inbox' ? null : project.session_id, prompt.trim(), origin, 'queued', inboxId, now(), parentRunId,
+    'INSERT INTO runs (project_id, session_id, prompt, origin, status, inbox_id, started_at, parent_run_id, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    project.id, origin === 'inbox' ? null : project.session_id, prompt.trim(), origin, 'queued', inboxId, now(), parentRunId, model,
   );
   return Number(res.lastInsertRowid);
 }
@@ -287,6 +293,30 @@ function statusNote(tools) {
   return lines.length ? `<mainframe-status>\n${lines.join('\n')}\n</mainframe-status>\n\n` : '';
 }
 
+async function executePultGpt(r, project, fork) {
+  const abort = new AbortController();
+  if (!run("UPDATE runs SET status = 'running', session_id = NULL, started_at = ? WHERE id = ? AND status = 'queued'", now(), r.id).changes) return;
+  active.set(r.id, { abort, projectId: project.id, fork, startedAt: Date.now() });
+  addEvent(r.id, 'system', 'Модель: GPT · чат без выполнения действий');
+  bus.change('run', r.id);
+  let status = 'error', result;
+  try {
+    const history = all("SELECT prompt, result FROM runs WHERE project_id = ? AND model = ? AND origin = 'ui' AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 4", project.id, PULT_GPT, r.id).reverse();
+    result = await gptAnswer(redact(pultPrompt({ name: project.name, history, prompt: r.prompt })), { signal: abort.signal });
+    abort.signal.throwIfAborted();
+    if (!result?.trim()) throw new Error('GPT не вернул ответ');
+    status = 'done';
+    addEvent(r.id, 'text', redact(result));
+  } catch (e) {
+    status = abort.signal.aborted ? 'stopped' : 'error';
+    result = status === 'stopped' ? 'Остановлено' : e.message;
+    if (status === 'error') addEvent(r.id, 'error', redact(result));
+  } finally {
+    active.delete(r.id);
+  }
+  finishWithout(r, project, status, redact(result));
+}
+
 async function execute(runId, { fork = false } = {}) {
   if (stopping) return;
   const r = get('SELECT * FROM runs WHERE id = ?', runId);
@@ -297,6 +327,7 @@ async function execute(runId, { fork = false } = {}) {
     bus.change('run', runId);
     return;
   }
+  if (r.origin === 'ui' && r.model === PULT_GPT) return executePultGpt(r, project, fork);
   // The subscription is at its limit, or broken (payment, login): don't spend a call that will fail.
   const live = LIVE.has(r.origin);
   // The owner writes himself: check the subscription for real, the limit may already be reset.
