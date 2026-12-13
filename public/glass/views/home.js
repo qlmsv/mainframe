@@ -1,8 +1,9 @@
 // Pult: Главная. Kai 7.12.2026: только цифры и то, что ждёт его. Соцсети и реклама виджетами
 // (views/social.js), заявки и созвоны с рекламы, дела на решение и его задачи. Остальное
 // живёт на своих страницах.
+import { postTarget } from '../context.js';
 import { asked, D, optionalAvailable } from '../data.js';
-import { clean, esc, plural, scrub, toTs } from '../format.js';
+import { clean, esc, scrub, toTs } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, need, ph, tile } from '../parts.js';
 import { S } from '../state.js';
@@ -45,14 +46,13 @@ function adsHtml() {
 export function decisions() {
   const rows = asked().map((a) => ({ k:'ask', id:a.id, at:toTs(a.at) || 0, t:a.question || a.title || 'Нужно твоё решение', s:a.project || 'Помощник' }));
   const mkt = D.mkt;
-  for (const t of (mkt?.tasks || []).filter((x) => x.status === MKT_WAIT)) rows.push({ k:'mkt', id:t.id, at:t.updated_at || 0, t:t.title, s:`Маркетинг${t.owner ? ` · ${t.owner}` : ''}` });
-  const posts = (mkt?.content?.waiting || []).length;
-  if (posts) rows.push({ k:'posts', id:'posts', at:Math.max(...mkt.content.waiting.map((p) => toTs(p.updated_at) || 0)), t:`${posts} ${plural(posts, 'пост ждёт', 'поста ждут', 'постов ждут')} одобрения`, s:'Маркетинг · контент' });
+  for (const t of (mkt?.tasks || []).filter((x) => x.status === MKT_WAIT)) rows.push({ k:'mkt', nav:`marketing?task=${t.id}`, id:t.id, at:t.updated_at || 0, t:t.title, s:`Маркетинг${t.owner ? ` · ${t.owner}` : ''}` });
+  for (const p of mkt?.content?.waiting || []) rows.push({ k:'posts', id:p.id, nav:postTarget(p), at:toTs(p.updated_at) || 0, t:p.topic || p.text || `Публикация #${p.id}`, s:`Маркетинг · ${p.network}` });
   return rows.sort((a, b) => b.at - a.at);
 }
 function decisionsHtml() {
   const row = (r) => {
-    const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${r.k === 'posts' ? 'marketing/content' : 'marketing'}"`;
+    const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${esc(r.nav)}"`;
     return `<li class="it"><button type="button" class="it-btn" ${attr}><div class="it-m"><div class="it-t">${txt(r.t, 140)}</div><div class="it-s">${esc(r.s)}</div></div><span class="it-r">${I('chevR', 14)}</span></button></li>`;
   };
   const body = need(['home'], () => {
@@ -68,8 +68,8 @@ export function renderHome() {
   // Идущее собрание видно сразу, итог прошлого живёт в Telegram и на странице отдела.
   const live = D.meet?.current ? meetPanel() : '';
   return `${ph('Главная', esc(date.charAt(0).toUpperCase() + date.slice(1)), meetBtn())}${live}
-  ${socialRow('tile')}
-  ${adsHtml()}
+  <div class="home-2">${decisionsHtml()}${todosWidget()}</div>
   ${pipelinePanel()}
-  <div class="home-2">${decisionsHtml()}${todosWidget()}</div>`;
+  ${socialRow('tile')}
+  ${adsHtml()}`;
 }

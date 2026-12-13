@@ -1,4 +1,5 @@
 // Pult: навигация и рендер страниц.
+import { postTarget } from './context.js';
 import { load, markBusy, pend } from './api.js';
 import { D, asked, clients, optionalAvailable, ownerName, routeAvailable } from './data.js';
 import { closeDrawer, openDrawer } from './drawers/drawers.js';
@@ -37,18 +38,18 @@ export const PLACES = {
   system:{ t:'Система', ic:'settings' },
   chat:{ t:'Чаты', ic:'chat' },
 };
-export const MAIN = ['home', 'inbox', 'marketing', 'crm', 'team', 'finance', 'school'];
+export const MAIN = ['home', 'inbox', 'chat', 'marketing', 'crm', 'team', 'finance', 'school'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
-export const MAIN_PHONE = ['home', 'inbox', 'crm', 'team'];
+export const MAIN_PHONE = ['home', 'inbox', 'crm', 'chat'];
 export const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings']];
-export const MORE_PHONE = [['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ['school', 'Школа', 'cap'], ...MENU];
+export const MORE_PHONE = [['team', 'Команда', 'ai'], ['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ['school', 'Школа', 'cap'], ...MENU];
 export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
-  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
+  inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats', 'crm'] },
   home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'todos', 'pipeline'] },
   ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet', ...(SN_ROUTE[r] ? [SN_ROUTE[r]] : [])] }])),
-  crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
+  crm:{ t:'Продажи', r:renderDeals, needs:['crm', 'inboxAll'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   school:{ t:'Школа', r:renderSchool, needs:['school'] },
@@ -59,7 +60,7 @@ export const ROUTES = {
   chat:{ t:'Чаты', r:renderChat, patch:patchChat, needs:[...TEAMK, 'state'], after:() => chatOpened() },
 };
 // Old addresses from the first version keep working.
-export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/analytics', 'marketing/content':'marketing/threads', 'marketing/growth':'marketing/analytics', 'marketing/crm':'marketing/analytics', 'marketing/product':'marketing', 'marketing/video':'marketing/shorts', more:'home' };
+export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/analytics', 'marketing/growth':'marketing/analytics', 'marketing/crm':'marketing/analytics', 'marketing/product':'marketing', 'marketing/video':'marketing/shorts', more:'home' };
 // A focused control, found again after a re-render by its data attributes.
 export const FOCUS_ATTR = /^(id|data-(deal|proj|nav|act|ask|choice|hero|stage-set|id|day|cf|dview|mtype|note|recall|retry|todo|ignore|publish|stop|past|tl|close|expand|form|task-for|post|plan|unplan|net|pst|idea-use|idea-drop|calitem|calday|calnav|calview|calmonth|layer|qadd|back|todo-done|rem-done|menu|pref|push-rm|askopen|lead|lead-deal|post-raw|inb|inbch|inbst|inbpromo|inbread|inbsend|inbskip|inbclose|ign|ignt|ignchat|suggest|wa|wa-link|wa-unlink|mknet|mkday|mkt-take|mkt-topost|mkt-toscript|mkt-post|mkt-vid|mkt-mv))$/;
 export function focusSel(el) {
@@ -145,12 +146,22 @@ export function markNav() {
   cur($('#tabbar [data-menu]'), !MAIN_PHONE.filter(routeAvailable).includes(pl));
   cur($('#user[data-menu]'), MENU.some(([k]) => k === pl));
 }
+export const routeSnapshots = new Map();
+let routeToken = 0;
 export function setRoute(h, focus) {
   const [base, qs] = String(h || '').split('?');
   const want = new URLSearchParams(qs || '');
   const s = routeOf(base);
-  // An old or unknown address is rewritten in place, so Back does not bounce through it.
-  if (location.hash.slice(1) !== s && (h || location.hash)) history.replaceState(null, '', `#${s}`);
+  const address = s + (want.size ? `?${want}` : '');
+  if (S.address && S.address !== address) routeSnapshots.set(S.address, { ui:structuredClone(S.ui), kept:keepInputs($('#page')), top:$('#scroll').scrollTop, drawer:S.drawer ? { ...S.drawer } : null });
+  const saved = S.address !== address ? routeSnapshots.get(address) : null;
+  if (saved) S.ui = structuredClone(saved.ui);
+  S.address = address;
+  const token = ++routeToken;
+  if (location.hash.slice(1) !== address && (h || location.hash)) history.replaceState(history.state, '', `#${address}`);
+  S.ui.focusPost = null; S.ui.focusTask = null;
+  if (s === 'crm' && (want.has('from') || want.has('source') || want.has('stage'))) S.ui.crmFilter = { from:want.get('from'), to:want.get('to'), sources:want.getAll('source'), stage:want.get('stage') };
+
   const changed = s !== S.route;
   S.route = s;
   closeDrawer(); closeMenu();
@@ -158,44 +169,62 @@ export function setRoute(h, focus) {
   const page = $('#page');
   if (changed) { page.classList.remove('in'); void page.offsetWidth; page.classList.add('in'); }
   markNav();
-  $('#scroll').scrollTop = 0;
+  if (saved) { restoreInputs(page, saved.kept); $('#scroll').scrollTop = saved.top; if (saved.drawer) openDrawer(saved.drawer); }
+  else $('#scroll').scrollTop = 0;
   const pl = PLACES[placeOf(s)];
   document.title = `${PLACES[placeOf(s)].subs && ROUTES[s].t !== pl.t ? `${ROUTES[s].t} · ` : ''}${pl.t} · Пульт`;
   if (focus) page.focus({ preventScroll:true });
   const needs = ROUTES[s].needs.filter((k) => k !== 'state');
   const metadata = D.state ? Promise.resolve() : pend.state && S.busy.state ? pend.state : load(['state']);
-  const refresh = () => { if (!S.authShown && S.route === s) render({ calm:true }); };
+  const refresh = () => { if (!S.authShown && token === routeToken) render({ calm:true }); };
   // The Mac calendar may take longer than the core feed; don't hold all of Home behind it.
   const optional = needs.filter((k) => OPTIONAL_FEATURES[k]);
   metadata.then(refresh);
   Promise.all([metadata, load(needs.filter((k) => !OPTIONAL_FEATURES[k]))]).then(() => {
-    if (!S.authShown && S.route === s) { refresh(); ROUTES[s].after?.(); }
+    if (!S.authShown && token === routeToken) { refresh(); if (!saved || s !== 'chat') ROUTES[s].after?.(); }
   });
-  for (const k of optional) metadata.then(() => S.authShown || S.route !== s ? null : load([k])).then(refresh);
-  if ([...want.keys()].length) deepOpen(want).catch(() => {});
+  for (const k of optional) metadata.then(() => S.authShown || token !== routeToken ? null : load([k])).then(refresh);
+  if (want.size) metadata.then(() => token === routeToken ? deepOpen(want, token) : null).catch(() => { if (token === routeToken) toast('Не удалось открыть объект. Попробуй ещё раз', true); });
 }
 // What a notification is about opens on top of its section; if it is gone, the section stays and says so.
-export async function deepOpen(q) {
+export async function deepOpen(q, token = routeToken) {
+  const active = () => token === routeToken;
   const id = (k) => q.get(k);
+  if (q.has('post') || q.has('task')) {
+    await load(['mkt']); if (!active()) return;
+    if (q.has('post')) {
+      const c = D.mkt?.content || {}, rows = [...(c.posts || []), ...(c.waiting || []), ...(D.mkt?.overview?.launches || [])];
+      const post = rows.find((p) => String(p.id) === id('post'));
+      if (!post) return toast('Публикация недоступна в текущей выборке');
+      const target = postTarget(post);
+      if (S.address !== target) { history.replaceState(history.state, '', `#${target}`); return setRoute(target); }
+      S.ui.focusPost = post.id;
+    } else {
+      const task = (D.mkt?.tasks || []).find((t) => String(t.id) === id('task'));
+      if (!task) return toast('Эта задача больше недоступна');
+      S.ui.focusTask = task.id;
+    }
+    render({ calm:true }); return;
+  }
   if (q.has('notif')) return openNotif();
   if (q.has('msg')) {
-    await load(['inboxAll']);
+    await load(['inboxAll']); if (!active()) return;
     if (inbAll().some((x) => String(x.id) === id('msg'))) return openMsg(id('msg'));
     return toast('Этого сообщения уже нет во «Входящих»');
   }
   if (q.has('ask')) {
-    await load(['home', 'projects']);
+    await load(['home', 'projects']); if (!active()) return;
     const a = asked().find((x) => String(x.id) === id('ask'));
     if (a) { openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
     if (!q.has('proj')) return toast('На этот вопрос уже ответили');
   }
   if (q.has('proj')) {
-    await load(['projects', 'state']);
+    await load(['projects', 'state']); if (!active()) return;
     if ((D.projects || []).some((x) => x.id === Number(id('proj')))) return openProject(id('proj'));
     return toast('Этого сотрудника больше нет');
   }
   if (q.has('deal')) {
-    await load(['crm']);
+    await load(['crm']); if (!active()) return;
     if (!optionalAvailable('crm')) return toast('CRM не подключена');
     if (clients().some((x) => String(x.id) === id('deal'))) return openDrawer({ type:'deal', id:id('deal') });
     return toast('Этой сделки уже нет в CRM');

@@ -7,7 +7,7 @@ import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
 import { loadAskPhotos, loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
 import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
-import { hintsOn, render, setRoute } from './render.js';
+import { routeSnapshots, hintsOn, render, setRoute } from './render.js';
 import { EP, S } from './state.js';
 import { closeMenu, openMenu, search, setEye, setTheme, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
@@ -85,8 +85,9 @@ document.addEventListener('click', async (e) => {
   }
   const nd = t.closest('[data-note-del]'); if (nd) { const name = nd.dataset.noteDel; if (await ask('Удалить эту заметку из памяти? ИИ перестанет её помнить.')) { const ok = await act(() => api(`/api/memory/${encodeURIComponent(name)}`, { method:'DELETE' }), 'Заметка удалена', ['memory']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-edit-del]') && EDIT?.del) { const d0 = EDIT.del, keys = EDIT.reload || []; if (await ask(d0.ask)) { const ok = await act(d0.run, d0.ok || 'Удалено', keys); if (ok) closeDrawer(); } return; }
-  const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
+  const nfg = t.closest('[data-nfgo]'); if (nfg) { go(nfg.dataset.nfgo); return; }
   if (t.closest('[data-hint]')) { S.ui.hintsBy = { ...S.ui.hintsBy, [S.route]: !hintsOn() }; return render({ calm:true }); }
+  if (t.closest('[data-route-back]')) { if (routeSnapshots.size) history.back(); else go(S.route); return; }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
@@ -97,6 +98,9 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
+  const linkDeal = t.closest('[data-inb-deal]'); if (linkDeal) return openDrawer({ type:'deal', id:linkDeal.dataset.inbDeal, back:S.drawer?.type === 'msg' ? { ...S.drawer } : null });
+  if (t.closest('[data-crm-clear]')) { S.ui.crmFilter = null; history.replaceState(history.state, '', '#crm'); S.address = 'crm'; return render({ calm:true }); }
+  const fk = t.closest('[data-fin-kind]'); if (fk) { S.ui.finKind = fk.dataset.finKind; return render({ calm:true }); }
   const ib = t.closest('[data-inb]'); if (ib) return openMsg(ib.dataset.inb);
   if (t.closest('[data-inbclose]')) { S.ui.inb.sel = null; return render({ calm:true }); }
   if (t.closest('[data-inbread]')) { await act(readAll, 'Всё прочитано', ['inboxAll']); return; }

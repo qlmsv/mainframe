@@ -1,4 +1,5 @@
 // Pult: Входящие.
+import { contactMatches, queueState } from '../context.js';
 import { AuthError, api, load } from '../api.js';
 import { D, hashG, optionalAvailable } from '../data.js';
 import { closeDrawer, openDrawer, renderDrawer } from '../drawers/drawers.js';
@@ -107,7 +108,7 @@ export function renderInbox() {
   if (waOn() || all.some((i) => i.source === 'whatsapp')) channels.push('whatsapp');
   const current = channels.includes(u.ch) ? u.ch : 'all';
   const byCh = (ch) => convs(base.filter((i) => ch === 'all' || i.source === ch));
-  const list = byCh(current), waiting = list.filter((c) => c.waiting.length), rest = list.filter((c) => !c.waiting.length);
+  const conversations = byCh(current), list = conversations.filter((c) => u.st === 'all' || queueState(c.items) === u.st), waiting = list.filter((c) => c.waiting.length), rest = list.filter((c) => !c.waiting.length);
   const unread = convs(all).filter((c) => c.unread).length, promo = all.filter(isPromo).length;
   const chip = (id, name, n) => `<button class="fp" type="button" data-inbch="${id}" aria-pressed="${current === id}">${id !== 'all' ? I((CH[id] || [0, 'chat'])[1], 13) : ''}${esc(name)}<span class="num">${n}</span></button>`;
   const feed = need(['inboxAll'], () => {
@@ -127,6 +128,7 @@ export function renderInbox() {
       <button type="button" data-ign>${I('eyeoff', 15)}<span>Игнорируемые чаты${D.chats?.ignored?.length ? ` · ${D.chats.ignored.length}` : ''}</span></button>
       <button type="button" data-inbpromo aria-pressed="${u.promo}">${I('inbox', 15)}<span>${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</span></button>${waBtn}${zlBtn}
     </div></details></div>
+  <div class="filters" role="group" aria-label="Очередь">${[['all','Все'], ['needs','Нужен ответ'], ['working','В работе у ИИ'], ['done','Завершённые']].map(([id,t]) => `<button class="fp" type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${t}<span class="num">${id === 'all' ? conversations.length : conversations.filter((c) => queueState(c.items) === id).length}</span></button>`).join('')}</div>
   <div class="inb-wrap ${paneOn() ? 'two' : ''}"><section class="panel inb-panel">${feed}</section>${pane}</div>`;
 }
 // Chats the owner ignores: nothing from them comes in. Recent chats with a switch each.
@@ -207,14 +209,16 @@ export function msgView(i, closeAttr) {
   const m = metaOf(i), [cn, ic] = CH[i.source] || [i.source, 'chat'], [k, lab] = INB_ST[i.status] || ['', ''];
   const h = S.past[`inb${i.id}`];
   const hist = i.source === 'mail' ? '' : !h ? skRows(3, 40) : h.err ? `<p class="muted" style="font-size:12px">${esc(h.err)}</p>` : h.items.length ? `<div class="chat">${h.items.map((x) => `<div class="bub ${x.out ? 'me' : 'ai'}"><div>${esc(scrub(clean(x.text, true)))}</div><small class="muted">${when(x.date)}</small></div>`).join('')}</div>` : '<p class="muted" style="font-size:12px">Других сообщений нет</p>';
+  const related = (D.crm?.clients || []).filter((c) => contactMatches(i, c));
   const draft = S.past[`draft${i.id}`];
   const draftBlocked = WAIT_ST.includes(i.status) && i.draftCut && !draft?.text;
   return `<div class="dr-hero">
-      <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="ibtn sm" type="button" ${closeAttr} aria-label="Закрыть">${I('x', 16)}</button></div>
+      <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="btn sm" type="button" ${closeAttr} aria-label="К списку входящих">${I('arrowL', 16)}<span>К списку</span></button></div>
       <h2 id="dr-t">${txt(i.source === 'group' && m.title ? m.title : i.name) || 'Без имени'}</h2>
       <p>${m.email ? `${esc(m.email)} · ` : ''}${when(i.created_at)}</p>
     </div>
     <div class="dr-body">
+      ${related.length ? `<section class="dr-s"><h3>${related.length === 1 ? 'Сделка в CRM' : 'Связанные сделки'}</h3>${related.map((c) => `<button type="button" class="btn sm" data-inb-deal="${esc(c.id)}" data-msg="${esc(i.id)}">${txt(c.name)} · ${txt(c.stage)}</button>`).join('')}</section>` : ''}
       ${m.subject ? `<section class="dr-s"><h3>Тема</h3><b>${txt(m.subject)}</b></section>` : ''}
       ${i.decision?.summary && !i.decision.auto ? `<section class="dr-s"><h3>Коротко</h3><p>${txt(i.decision.summary)}</p></section>` : ''}
       ${i.source === 'threads' && m.post_text ? `<section class="dr-s"><h3>Под постом</h3><p class="muted clamp2">${txt(m.post_text)}</p>${/^https:\/\//.test(m.url || '') ? `<a class="linkbtn" href="${esc(m.url)}" target="_blank" rel="noopener">Открыть в Threads</a>` : ''}</section>` : ''}

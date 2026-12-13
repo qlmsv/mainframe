@@ -52,7 +52,7 @@ export async function load(keys) {
     const p = (async () => {
       try {
         const d = await api(EP[k]);
-        if (n === seq[k]) { S.data[k] = d; delete S.err[k]; S.optionalMissing.delete(k); }
+        if (n === seq[k]) { S.data[k] = d; (S.loadedAt ||= {})[k] = Date.now(); delete S.err[k]; S.optionalMissing.delete(k); }
       } catch (e) {
         if (n !== seq[k] || e instanceof AuthError) return;
         // An older install may not expose an optional API. A server/network failure is still retryable.

@@ -2,7 +2,7 @@
 import { D, running } from '../data.js';
 import { esc, hm, isCmd, money, plural, txt, when } from '../format.js';
 import { I } from '../icons.js';
-import { btn, emptyBox, kc, kv, need, num, ph, skRows, tile } from '../parts.js';
+import { btn, emptyBox, foldPanel, kc, kv, need, num, ph, skRows, tile } from '../parts.js';
 import { S } from '../state.js';
 import { appPanels, outboxPanel, sessionPanel } from './install.js';
 import { chatOn } from './chat.js';
@@ -67,7 +67,7 @@ export function adhdPanel(st) {
 // Чат с командой: новый вид (views/chat.js, беседы слева) или старая панель; пока Кай не одобрил новый, можно вернуться.
 export function chatPanel() {
   const on = chatOn();
-  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('chat', 12)}</span><div><h2>Чат с командой</h2><div class="sub">${on ? 'Новый вид: беседы слева, ответ печатается, шаги под ответом' : 'Старый вид: панель справа'}</div></div></div><div class="ps-prefs"><button class="ps-pref" type="button" role="switch" aria-checked="${on}" data-chat-mode="${on ? 'old' : 'new'}"><span>Новый чат</span><i aria-hidden="true"></i></button></div></section>`;
+  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('chat', 12)}</span><div><h2>Чат с командой</h2><div class="sub">${on ? 'Новый вид: беседы слева, ответ печатается, шаги под ответом' : 'Старый вид: панель справа'}</div></div></div><div class="ps-prefs"><button class="ps-pref" type="button" role="switch" aria-checked="${on}" data-chat-mode="${on ? 'old' : 'new'}"><span>Современный вид чата</span><i aria-hidden="true"></i></button></div></section>`;
 }
 // Поздравления с днём рождения (src/birthdays.js): один экран, переключатель, режим, время, ближайшие 14 дней, исключения.
 const BD_ST = { done:['ok', 'поздравили'], skipped:['gl', 'пропущено'], wait:['gl', 'ждёт'] };
@@ -90,8 +90,11 @@ export function renderSystem() {
   const action = st ? (st.paused ? btn('Включить', 'refresh', 'data-act="resume"', true) : `<button class="btn danger" type="button" data-act="stop-all">${I('stop', 15)}Остановить всё</button>`) : '';
   return `${ph('Система', st?.tunnel?.url ? `Мейнфрейм на ${esc(st.tunnel.url.replace(/^https?:\/\//, ''))}` : 'Мейнфрейм и подключения', action)}
   ${need(['state'], () => sysSummary(lampsList(st)), skRows(1, 76))}
-  ${chatPanel()}${need(['state'], () => gptPanel(st), '')}${need(['state'], () => adhdPanel(st), '')}${need(['birthdays'], () => birthdayPanel(), '')}${appPanels()}${sessionPanel()}${outboxPanel()}
-  <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Подробнее</summary>
+  ${outboxPanel()}
+  ${st && (st.gpt?.webChat || st.gpt?.botChat) && !st.gpt?.connected ? gptPanel(st) : ''}
+  ${need(['state'], () => { const issues = lampsList(st).filter(([k]) => ['bad','wait'].includes(k)); return issues.length ? `<section class="panel"><h2>Нужна проверка</h2>${issues.map(([,name,status]) => `<p><b>${esc(name)}</b> · ${status}</p>`).join('')}</section>` : ''; }, '')}
+  <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Настройки и подробности</summary>
+  ${foldPanel(chatPanel())}${need(['state'], () => st && (st.gpt?.webChat || st.gpt?.botChat) && !st.gpt?.connected ? '' : foldPanel(gptPanel(st)), '')}${need(['state'], () => foldPanel(adhdPanel(st)), '')}${need(['birthdays'], () => foldPanel(birthdayPanel()), '')}${appPanels()}${sessionPanel()}
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
     ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'если бы платили за каждый запрос' })}

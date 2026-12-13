@@ -1,7 +1,8 @@
 // Pult: открытие и закрытие панелей, панель сделки.
+import { contactMatches } from '../context.js';
 import { markBusy } from '../api.js';
 import { inTG, tg } from '../base.js';
-import { CLOSED, G, NEG, SRC_IC, clients, stageOf, stages } from '../data.js';
+import { CLOSED, D, G, NEG, SRC_IC, clients, stageOf, stages } from '../data.js';
 import { editDrawer, newDealDrawer, stagesDrawer, whyDrawer } from './edit.js';
 import { backBtn, docDrawer, itemDrawer, noteDrawer } from './items.js';
 import { askDrawer, messDrawer, projDrawer } from './project.js';
@@ -57,6 +58,7 @@ export function dealDrawer(id) {
   const c = clients().find((x) => String(x.id) === String(id)); if (!c) return '';
   const s = stageOf(c.stage), g = G[clients().indexOf(c) % G.length];
   const tgUser = tgOf(c), why = NEG.includes(c.stage) ? lostWhy(c) : null;
+  const messages = (D.inboxAll || []).filter((i) => contactMatches(i, c)).sort((a,b) => b.created_at - a.created_at);
   const notes = [...(c.notes || [])].sort((a, b) => (toTs(b.at) || 0) - (toTs(a.at) || 0));
   return `<aside class="drawer g-${g}" role="dialog" aria-modal="true" aria-labelledby="dr-t">
     <div class="dr-hero">
@@ -66,6 +68,7 @@ export function dealDrawer(id) {
       <div class="acts"><button class="btn" type="button" data-deal-edit="${esc(c.id)}">${I('settings', 15)}Изменить</button>${tgUser ? `<a class="btn" href="https://t.me/${encodeURIComponent(tgUser)}" target="_blank" rel="noopener">${I('send', 15)}Написать</a>` : ''}<span class="btn" style="cursor:default">${c.amount ? money(Number(c.amount), c.currency || 'RUB') : 'без суммы'}</span></div>
     </div>
     <div class="dr-body">
+      ${messages.length ? `<section class="dr-s"><h3>Исходная переписка</h3><button type="button" class="btn" data-nav="inbox?msg=${esc(messages[0].id)}">Открыть сообщение</button></section>` : ''}
       <section class="dr-s"><h3>Этап</h3><div class="stgs" role="group" aria-label="Перенести на этап">${stages().map((x) => `<button type="button" data-stage-set="${esc(x.id)}" data-id="${esc(c.id)}" aria-pressed="${x.id === c.stage}">${esc(x.name)}</button>`).join('')}</div></section>
       ${why !== null ? `<section class="dr-s"><h3>Почему не сложилось</h3><div class="why-cur"><b>${esc(why || 'Причина не указана')}</b><button class="pill-sm" type="button" data-why-open="${esc(c.id)}">${why ? 'Изменить' : 'Указать причину'}</button></div></section>` : ''}
       <section class="dr-s"><h3>Детали</h3><div class="kv">
