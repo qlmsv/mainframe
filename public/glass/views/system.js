@@ -13,8 +13,9 @@ const ST_RU = { running:'работает', up:'работает', static:'ра�
 const stRu = (v) => ST_RU[v] || String(v || '').replace(/_/g, ' ');
 export function lampsList(st) {
   const L = [];
+  if (st.gpt?.webChat || st.gpt?.botChat) L.push([st.gpt.connected ? 'ok' : 'bad', 'GPT-чат', st.gpt.connected ? 'подключён' : 'нужно подключить']);
   const lim = st.claude?.limitUntil && st.claude.limitUntil > Date.now();
-  L.push([st.authError ? 'bad' : lim || st.claude?.breaker ? 'wait' : 'ok', 'Claude', st.authError ? 'нужен вход' : lim ? `лимит до ${hm(st.claude.limitUntil)}` : st.claude?.breaker ? 'пауза после ошибки' : txt(st.model?.name) || 'работает']);
+  L.push([st.authError ? 'bad' : lim || st.claude?.breaker ? 'wait' : 'ok', 'Claude (фоновые задачи)', st.authError ? 'нет доступа' : lim ? `лимит до ${hm(st.claude.limitUntil)}` : st.claude?.breaker ? 'пауза после ошибки' : txt(st.model?.name) || 'работает']);
   if (st.paused) L.push(['wait', 'Автоматика', 'на паузе']);
   L.push([st.telegram?.client === 'connected' ? 'ok' : st.telegram?.enabled ? 'bad' : 'free', 'Telegram', esc(st.telegram?.account || st.telegram?.client || 'выключен')]);
   L.push([st.bot?.status === 'running' ? 'ok' : 'bad', 'Бот', st.bot?.username ? `@${esc(st.bot.username)}` : esc(stRu(st.bot?.status))]);
@@ -47,11 +48,13 @@ export const LOG_K = { system:'система', run:'сессия', tool:'инс
 // Вход по одноразовому коду: ссылка и код прямо здесь, Кай вводит код на сайте OpenAI.
 export function gptPanel(st) {
   const g = st?.gpt || {};
+  const channels = [g.webChat && 'пульт', g.botChat && 'Telegram'].filter(Boolean).join(' и ');
+  const scope = channels ? `<p class="muted">GPT отвечает в чате: ${channels}. Доступны память, вложения и личные задачи. Внешние инструменты и фоновые процессы пока используют Claude.</p>` : '';
   const body = g.connected
-    ? `<p class="muted">Подключён${g.via === 'chatgpt' ? ' через подписку ChatGPT' : g.via === 'apikey' ? ' по API-ключу (платно по токенам)' : ''}. Рисует обложки к постам, проверяет посты перед одобрением, в чатах есть кнопка GPT.</p><div class="h-acts">${btn('Отключить', 'x', 'data-gpt-logout')}</div>`
+    ? `<p class="muted">Подключён${g.via === 'chatgpt' ? ' через подписку ChatGPT' : g.via === 'apikey' ? ' по API-ключу (платно по токенам)' : ''}. Также рисует обложки и проверяет посты перед одобрением.</p><div class="h-acts">${btn('Отключить', 'x', 'data-gpt-logout')}</div>`
     : g.login ? `<ol class="gpt-steps"><li>Открой <a class="lnk" href="${esc(g.login.url)}" target="_blank" rel="noopener">${esc(g.login.url.replace(/^https:\/\//, ''))}</a> и войди в свой ChatGPT</li><li>Введи код <b class="num gpt-code">${esc(g.login.code)}</b> (действует 15 минут)</li></ol><p class="muted">Если ChatGPT пишет, что вход по коду выключен: в ChatGPT Настройки → Безопасность включи вход по коду для Codex и нажми «Подключить» ещё раз.</p>`
       : `<p class="muted">Обложки к постам, проверка постов и второе мнение в чатах через твою подписку ChatGPT, без API-ключа.${g.error ? ` ${esc(g.error)}` : ''}</p><div class="h-acts">${btn('Подключить', 'link', 'data-gpt-login', true)}</div>`;
-  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>GPT</h2><div class="sub">${g.connected ? 'Подключён' : g.login ? 'Ждёт кода' : 'Не подключён'}</div></div></div>${body}</section>`;
+  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>GPT</h2><div class="sub">${g.connected ? 'Подключён' : g.login ? 'Ждёт кода' : 'Не подключён'}</div></div></div>${scope}${body}</section>`;
 }
 // Режим СДВГ (src/adhd.js, скилл i-have-adhd): ответы начинаются с действия, шаги нумерованы, без вступлений.
 export function adhdPanel(st) {

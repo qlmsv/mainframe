@@ -4,7 +4,7 @@ import { D, asked, clients, empName, stageOf } from './data.js';
 import { backOrClose, closeDrawer, openDrawer, renderDrawer } from './drawers/drawers.js';
 import { EDIT, openDealEdit, openMemberEdit, openSchedEdit, openStageEdit, openStepEdit, setWhy } from './drawers/edit.js';
 import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
-import { loadAskPhotos, loadTimeline, openProject } from './drawers/project.js';
+import { loadAskPhotos, loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
 import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
 import { hintsOn, render, setRoute } from './render.js';
@@ -101,9 +101,17 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-inbclose]')) { S.ui.inb.sel = null; return render({ calm:true }); }
   if (t.closest('[data-inbread]')) { await act(readAll, 'Всё прочитано', ['inboxAll']); return; }
   const isd = t.closest('[data-inbsend]'); if (isd) {
-    const id = isd.dataset.inbsend, i = D.inboxAll?.find((x) => String(x.id) === id); if (!i?.draft) return;
-    if (await ask(`Отправить ${clean(i.name) || 'собеседнику'}: «${clean(i.draft)}»?`)) await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text: i.draft } }), 'Ответ отправлен', ['inboxAll']);
-    return;
+    const id = isd.dataset.inbsend, url = `/api/inbox/${encodeURIComponent(id)}`;
+    return once(`[data-inbsend="${CSS.escape(id)}"]`, async () => {
+      const i = await act(() => api(url));
+      if (typeof i?.draft !== 'string' || !i.draft.trim() || !['new', 'routed', 'error'].includes(i.status)) return;
+      const draft = i.draft.trim(), prompt = `Отправить ${clean(i.name) || 'собеседнику'}:\n\n${draft}`;
+      // A long native Telegram confirmation may not display; review it in the editor instead.
+      if (prompt.length > 240) return openMsg(id);
+      if (await ask(prompt)) {
+        await act(() => api(`${url}/reply`, { method:'POST', body:{ text: draft } }), 'Ответ отправлен', ['inboxAll']);
+      }
+    });
   }
   const isk = t.closest('[data-inbskip]'); if (isk) {
     const ids = isk.dataset.inbskip.split(',').filter(Boolean);
@@ -184,6 +192,7 @@ document.addEventListener('click', async (e) => {
     if (inflight.has(sel) || !(await ask('Опубликовать этот пост сейчас?'))) return;
     return once(sel, () => act(() => api(`/api/content/posts/${id}/publish`, { method:'POST' }), 'Отправил в публикацию', ['content']));
   }
+  const tlEarlier = t.closest('[data-tl-earlier]'); if (tlEarlier) return loadEarlierTimeline(Number(tlEarlier.dataset.tlEarlier));
   const pm = t.closest('[data-past]'); if (pm) return loadPast(Number(pm.dataset.past));
   const dv = t.closest('[data-dview]'); if (dv) { S.ui.dview = dv.dataset.dview; return render({ calm:true }); }
 });

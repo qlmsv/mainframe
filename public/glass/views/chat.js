@@ -3,10 +3,11 @@
 // вложения. Старый чат в панели остаётся: Система → «Чат» → «Старый вид» (localStorage mf_chat = old).
 // API те же, что у старого чата: /api/projects/:id/timeline, /message, /past, /gpt, /api/runs/:id/stop, /api/upload.
 import { Marked, Renderer } from '../vendor/marked.esm.js';
-import { AuthError, api, headers, seq } from '../api.js';
+import { AuthError, api, headers } from '../api.js';
 import { D, empAva, empG, empName, empStatus, idsOf, isArchived, isHidden, isNekit, isProject, lastAt, nekit, projIndex, roleOf, running } from '../data.js';
 import { $, clean, dShort, esc, firstLine, hm, isoDay, plural, runTitle, scrub, toTs } from '../format.js';
 import { I } from '../icons.js';
+import { fetchEarlierTimeline, fetchRecentTimeline, timelineAnchor, timelineEarlierHtml } from '../drawers/project.js';
 import { render } from '../render.js';
 import { LS, S } from '../state.js';
 import { toast } from '../ui.js';
@@ -188,12 +189,12 @@ function feedHtml(p) {
   ACTS.length = 0;
   const tl = S.tl[p.id], past = S.past[`c2${p.id}`];
   if (!tl) return S.tlErr[p.id] ? `<div class="err" role="alert"><b>Не загрузилось</b><span>${esc(S.tlErr[p.id])}</span><button class="btn sm" type="button" data-c2t="${p.id}">Повторить</button></div>` : '<div class="sk-col"><div class="sk" style="height:60px;width:60%;margin-left:auto"></div><div class="sk" style="height:120px"></div><div class="sk" style="height:60px;width:50%;margin-left:auto"></div></div>';
-  const pastHtml = !past ? (p.session_id ? `<button class="c2-past" type="button" data-c2-past="${p.id}">${I('history', 13)}Раньше в этой сессии</button>` : '')
+  const pastHtml = !past ? (p.session_id ? `<button class="c2-past" type="button" data-c2-past="${p.id}">${I('history', 13)}Архив Claude</button>` : '')
     : past.busy ? '<div class="sk" style="height:40px"></div>' : past.err ? `<p class="muted c2-none">${esc(past.err)}</p>`
       : (past.items || []).length ? `${past.items.map((m) => (m.role === 'user' ? `<div class="c2-me old"><div class="c2-mt">${esc(scrub(runTitle(m.text)))}</div></div>` : `<div class="c2-ai old"><div class="c2-md">${mdHtml(extract(m.text).body)}</div></div>`)).join('')}<div class="c2-cut">Дальше из мейнфрейма</div>` : '';
   if (!tl.length) return `${pastHtml}<div class="c2-hello">${empAva(p, empG(p, projIndex(p)), 56)}<b>${esc(empName(p))}</b><span>${esc(roleOf(p))}</span><small>Напиши задачу ниже: ответ появится здесь, шаги работы под ним.</small></div>`;
   const lastId = tl[tl.length - 1].id;
-  return pastHtml + tl.map((r) => runHtml(r, r.id === lastId)).join('');
+  return timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past') + pastHtml + tl.map((r) => runHtml(r, r.id === lastId)).join('');
 }
 function barHtml(p) {
   const run = runOf(p), [k] = empStatus(p);
@@ -226,7 +227,7 @@ export function renderChat() {
   document.body.classList.toggle('c2-th-open', C.view === 'th');
   return `<div class="c2" data-c2 data-view="${C.view}" data-sel="${p?.id ?? ''}">
     <aside class="c2-list" aria-label="Беседы"><div class="c2-search"><label class="vh" for="c2q">Поиск по беседам</label><input class="inp" id="c2q" type="search" data-c2q data-keep="c2q" placeholder="Поиск" value="${esc(C.q)}" autocomplete="off"></div><div class="c2-rows" id="c2Rows">${rowsHtml()}</div></aside>
-    <section class="c2-th" aria-labelledby="c2-t">${p ? `<div class="c2-bar" id="c2Bar">${barHtml(p)}</div><div class="c2-body" id="c2Body" data-end="1"><div class="c2-feed" id="c2Feed">${feedHtml(p)}</div></div>${sendHtml(p)}` : '<div class="c2-body"></div>'}</section>
+    <section class="c2-th" aria-labelledby="c2-t">${p ? `<div class="c2-bar" id="c2Bar">${barHtml(p)}</div><div class="c2-body" id="c2Body" tabindex="-1" data-end="1"><div class="c2-feed" id="c2Feed">${feedHtml(p)}</div></div>${sendHtml(p)}` : '<div class="c2-body"></div>'}</section>
   </div>`;
 }
 // A live update redraws only what changed; the composer, its text and focus stay as they are.
@@ -245,7 +246,7 @@ export function patchChat() {
 }
 function patchThread() {
   const p = selP(), feed = $('#c2Feed'), body = $('#c2Body'); if (!p || !feed || !body) return;
-  const sig = JSON.stringify([(S.tl[p.id] || []).map((r) => [r.id, r.status, (r.events || []).length, (r.result || '').length]), S.past[`c2${p.id}`]?.items?.length ?? S.past[`c2${p.id}`]?.busy, S.tlErr[p.id], S.money, C.fwd?.run, [...S.gone].length, Boolean(S.tl[p.id]), D.state?.gpt?.connected]);
+  const sig = JSON.stringify([(S.tl[p.id] || []).map((r) => [r.id, r.status, (r.events || []).length, (r.result || '').length]), S.past[`c2${p.id}`]?.items?.length ?? S.past[`c2${p.id}`]?.busy, S.tlErr[p.id], S.money, C.fwd?.run, [...S.gone].length, Boolean(S.tl[p.id]), D.state?.gpt?.connected, timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past')]);
   if (sig === C.sig) return;
   const end = body.scrollHeight - body.scrollTop - body.clientHeight < 90, first = !C.sig;
   C.sig = sig; feed.innerHTML = feedHtml(p);
@@ -255,13 +256,7 @@ export function chatOpened() { const b = $('#c2Body'); if (b) b.scrollTop = b.sc
 
 /* ---------- Data ---------- */
 export async function loadThread(id) {
-  delete S.tlErr[id];
-  const n = (seq[`tl${id}`] = (seq[`tl${id}`] || 0) + 1);
-  try {
-    const tl = await api(`/api/projects/${id}/timeline`); if (n !== seq[`tl${id}`]) return;
-    const keep = (S.tl[id] || []).filter((r) => r.tmp && !tl.some((x) => x.prompt === r.prompt && x.started_at >= r.started_at - 5000) && Date.now() - r.started_at < 30000);
-    S.tl[id] = [...(Array.isArray(tl) ? tl : []), ...keep];
-  } catch (e) { if (n !== seq[`tl${id}`]) return; if (!(e instanceof AuthError)) S.tlErr[id] = e.message; }
+  if (!await fetchRecentTimeline(id)) return;
   if (S.route === 'chat' && C.sel === id) patchThread();
 }
 export function openThread(id, { push = true } = {}) {
@@ -345,6 +340,19 @@ document.addEventListener('click', async (e) => {
   if ('c2Gpt' in d) {
     const ta = $('#c2msg'), q = ta?.value.trim() || '';
     try { await api(`/api/projects/${C.sel}/gpt`, { method:'POST', body:{ prompt:q } }); if (ta) ta.value = ''; toast('Спросил GPT'); loadThread(C.sel); } catch (err) { if (!(err instanceof AuthError)) toast(err.message, true); }
+    return;
+  }
+  if (d.c2Earlier) {
+    if (t.getAttribute('aria-disabled') === 'true') return;
+    const id = Number(d.c2Earlier);
+    t.setAttribute('aria-disabled', 'true'); t.textContent = 'Загружаю…';
+    await fetchEarlierTimeline(id);
+    if (S.route !== 'chat' || C.sel !== id) return;
+    const body = $('#c2Body'), restore = timelineAnchor(body, '.c2-run[data-run]');
+    const focused = document.activeElement?.matches('[data-c2-earlier]');
+    C.sig = ''; patchThread(); restore(body);
+    if (body) body.dataset.end = body.scrollHeight - body.scrollTop - body.clientHeight < 90 ? '1' : '0';
+    if (focused) (body?.querySelector('[data-c2-earlier]') || body)?.focus({ preventScroll:true });
     return;
   }
   if (d.c2Past) {

@@ -137,13 +137,13 @@ export function routeOf(h) {
 // Which nav buttons light up: the place pill and rail icon, the phone tab (or «Ещё»), the menu item.
 export function markNav() {
   const s = S.route, pl = placeOf(s);
-  document.querySelectorAll('#tabs [data-nav], #rail [data-nav], #tabbar [data-nav], #menu [data-nav], #inbBtn').forEach((b) => {
+  document.querySelectorAll('#tabs [data-nav], #rail [data-nav], #tabbar [data-nav], #menu [data-nav]').forEach((b) => {
     if (placeOf(b.dataset.nav) === pl) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   // «⋯» lights up when the open page lives in its list.
   const cur = (b, on) => (b ? (on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')) : null);
   cur($('#tabbar [data-menu]'), pl !== 'chat' && !MAIN_PHONE.filter(routeAvailable).includes(pl));
-  cur($('#tabs [data-menu]'), MENU.some(([k]) => k === pl));
+  cur($('#user[data-menu]'), MENU.some(([k]) => k === pl));
 }
 export function setRoute(h, focus) {
   const [base, qs] = String(h || '').split('?');

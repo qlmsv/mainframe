@@ -53,10 +53,10 @@ export function projDrawer(id) {
   const g = empG(p, projIndex(p)), [k] = empStatus(p);
   const run = running().find((r) => idsOf(p).includes(r.project_id) && r.status === 'running');
   const tl = S.tl[p.id], past = S.past[p.id];
-  const pastHtml = !past ? `<button class="btn sm ms-past" type="button" data-past="${esc(p.id)}">${I('history', 14)}Показать раньше</button>`
+  const pastHtml = !p.session_id ? '' : !past ? `<button class="btn sm ms-past" type="button" data-past="${esc(p.id)}">${I('history', 14)}Архив Claude</button>`
     : past.busy ? skRows(2, 50) : past.err ? `<p class="muted" style="font-size:12px">Раньше: ${esc(past.err)}</p>`
-      : (past.items || []).length ? `<div class="sep-l">Раньше в этой сессии</div>${past.items.map((m) => bubble(m.role === 'user' ? 'me' : 'ai', m.text)).join('')}<div class="sep-l">Дальше из мейнфрейма</div>` : '<p class="muted" style="font-size:12px;margin-bottom:8px">Раньше ничего нет</p>';
-  const hist = tl ? (tl.length ? pastHtml + tl.map(runHtml).join('') : emptyBox('history', 'Переписка пустая', 'Напиши задачу ниже, и здесь появится работа'))
+      : (past.items || []).length ? `<div class="sep-l">Архив Claude</div>${past.items.map((m) => bubble(m.role === 'user' ? 'me' : 'ai', m.text)).join('')}<div class="sep-l">Дальше из мейнфрейма</div>` : '<p class="muted" style="font-size:12px;margin-bottom:8px">Архив Claude пуст</p>';
+  const hist = tl ? (tl.length ? timelineEarlierHtml(p.id) + pastHtml + tl.map(runHtml).join('') : emptyBox('history', 'Переписка пустая', 'Напиши задачу ниже, и здесь появится работа'))
     : S.tlErr[p.id] ? errBox(['tl'], S.tlErr[p.id]).replace('data-retry="tl"', `data-tl="${esc(p.id)}"`) : skRows(4, 60);
   const sub = run ? `<span class="ms-live">${esc(runWhat(run) || 'работает')}<span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></span>` : k === 'wait' ? '<span class="ms-wait">ждёт твоего ответа</span>' : esc(roleOf(p));
   return `<aside class="drawer ms ms-chat g-${g}" role="dialog" aria-modal="true" aria-labelledby="dr-t">
@@ -68,7 +68,7 @@ export function projDrawer(id) {
       <button class="ibtn sm" type="button" data-member-edit="${esc(p.id)}" aria-label="Изменить: ${esc(empName(p))}">${I('settings', 15)}</button>
       <button class="ibtn sm" type="button" data-close aria-label="Закрыть">${I('x', 16)}</button>
     </div>
-    <div class="dr-body chat" id="chatBody">${hist}</div>
+    <div class="dr-body chat" id="chatBody" tabindex="-1">${hist}</div>
     <form class="dr-send" data-form="msg" data-id="${esc(p.id)}"><label class="vh" for="pmsg">Сообщение для ${esc(empName(p))}</label><textarea class="inp" enterkeyhint="send" id="pmsg" name="prompt" data-keep="pm-${esc(p.id)}" required maxlength="8000" rows="1" placeholder="Сообщение"></textarea>${D.state?.gpt?.connected ? '<button class="btn ms-gpt" type="submit" name="to" value="gpt" formnovalidate title="Второе мнение GPT по последнему ответу. Можно со своим вопросом в поле." aria-label="Спросить GPT">GPT</button>' : ''}<button class="btn pri" type="submit" aria-label="Отправить">${I('send', 18)}</button></form>
   </aside>`;
 }
@@ -111,20 +111,84 @@ export function runHtml(r) {
   const answer = live ? '' : r.result || texts[texts.length - 1]?.content || '';
   const err = (r.events || []).filter((e) => e.kind === 'error').pop()?.content;
   const [k, lab] = RUN_ST[r.status] || ['free', r.status];
-  return `<div class="run"><div class="r1">${stChip(k, lab)}<span>${ORIGIN[r.origin] || ''}</span><span>· ${when(r.started_at)}</span></div>
+  return `<div class="run" data-timeline-id="${esc(r.id)}"><div class="r1">${stChip(k, lab)}<span>${ORIGIN[r.origin] || ''}</span><span>· ${when(r.started_at)}</span></div>
     ${bubble('me', r.prompt)}${answer ? bubble('ai', answer, `ans${r.id}`, r.origin === 'gpt' ? 'gpt' : '') : live ? `<div class="bub ai muted">${r.origin === 'gpt' ? 'GPT думает…' : 'Работает над этим…'}</div>` : ''}
     ${r.status === 'error' && err ? `<div class="bub ai" style="color:var(--bad)">${txt(err)}</div>` : ''}</div>`;
 }
-export async function loadTimeline(id) {
+const pages = new Map();
+const timelinePage = (id) => {
+  if (!pages.has(id)) pages.set(id, { cursor:null, busy:false, error:false, expanded:false });
+  return pages.get(id);
+};
+const pageUrl = (id, before) => `/api/projects/${id}/timeline?paged=1${before ? `&before=${encodeURIComponent(before)}` : ''}`;
+export function timelineEarlierHtml(id, attr = 'data-tl-earlier', cls = 'btn sm ms-past') {
+  const { cursor, busy, error } = timelinePage(id);
+  return cursor ? `<button class="${cls}" type="button" ${attr}="${esc(id)}"${busy ? ' aria-disabled="true"' : ''}>${I('history', 14)}${busy ? 'Загружаю…' : error ? 'Не загрузилось · повторить' : 'Ранние сообщения'}</button>` : '';
+}
+function uniqueTimeline(items) { return [...new Map(items.map((r) => [r.id, r])).values()]; }
+export async function fetchRecentTimeline(id) {
   delete S.tlErr[id];
+  const n = (seq[`tl${id}`] = (seq[`tl${id}`] || 0) + 1);
+  try {
+    const data = await api(pageUrl(id));
+    if (n !== seq[`tl${id}`]) return false;
+    // A backend still rolling out can return the legacy array, with no cursor.
+    const fresh = Array.isArray(data) ? data : data.items;
+    if (!Array.isArray(fresh)) throw new Error('Не удалось прочитать историю');
+    const page = timelinePage(id), old = S.tl[id] || [], ids = new Set(fresh.map((r) => r.id));
+    const first = old.findIndex((r) => ids.has(r.id));
+    // If a burst displaced the whole recent page, reload from the new cursor instead of hiding a gap.
+    const contiguous = page.expanded && first >= 0;
+    if (!contiguous) { page.cursor = data.nextCursor ?? null; page.expanded = false; page.error = false; }
+    const keep = old.filter((r) => r.tmp && !fresh.some((x) => x.prompt === r.prompt && x.started_at >= r.started_at - 5000) && Date.now() - r.started_at < 30000);
+    S.tl[id] = uniqueTimeline([...(contiguous ? old.slice(0, first) : []), ...fresh, ...keep]);
+  } catch (e) { if (n !== seq[`tl${id}`]) return false; if (!(e instanceof AuthError)) S.tlErr[id] = e.message; }
+  return true;
+}
+export async function fetchEarlierTimeline(id) {
+  const page = timelinePage(id), cursor = page.cursor;
+  if (!cursor || page.busy) return false;
+  page.busy = true; page.error = false;
+  try {
+    const { items, nextCursor } = await api(pageUrl(id, cursor));
+    if (page.cursor !== cursor) return false;
+    if (!Array.isArray(items)) throw new Error('Не удалось прочитать историю');
+    S.tl[id] = uniqueTimeline([...items, ...(S.tl[id] || [])]);
+    page.cursor = nextCursor ?? null; page.expanded = true;
+    return true;
+  } catch (e) { if (!(e instanceof AuthError) && page.cursor === cursor) page.error = true; return false; }
+  finally { page.busy = false; }
+}
+export function timelineAnchor(body, selector) {
+  const top = body?.getBoundingClientRect().top;
+  const row = body && [...body.querySelectorAll(selector)].find((el) => el.getBoundingClientRect().bottom > top);
+  const id = row?.getAttribute(selector.match(/\[([^\]]+)\]/)?.[1]);
+  const offset = row?.getBoundingClientRect().top - top;
+  return (updated) => {
+    const same = updated && id != null && [...updated.querySelectorAll(selector)].find((el) => el.getAttribute(selector.match(/\[([^\]]+)\]/)?.[1]) === id);
+    if (same) updated.scrollTop += same.getBoundingClientRect().top - updated.getBoundingClientRect().top - offset;
+  };
+}
+export async function loadEarlierTimeline(id) {
+  const button = $(`[data-tl-earlier="${id}"]`);
+  if (!button || button.getAttribute('aria-disabled') === 'true') return;
+  button.setAttribute('aria-disabled', 'true'); button.textContent = 'Загружаю…';
+  await fetchEarlierTimeline(id);
+  if (S.drawer?.type !== 'proj' || S.drawer.id !== id) return;
+  const restore = timelineAnchor($('#chatBody'), '[data-timeline-id]');
+  const focused = document.activeElement?.matches('[data-tl-earlier]');
+  renderDrawer();
+  const chat = $('#chatBody'); restore(chat);
+  if (focused) (chat?.querySelector('[data-tl-earlier]') || chat)?.focus({ preventScroll:true });
+}
+export async function loadTimeline(id) {
   const had = Boolean(S.tl[id]), cb = $('#chatBody');
   const atEnd = cb ? cb.scrollHeight - cb.scrollTop - cb.clientHeight < 80 : true;
-  const n = (seq[`tl${id}`] = (seq[`tl${id}`] || 0) + 1);
-  try { const tl = await api(`/api/projects/${id}/timeline`); if (n !== seq[`tl${id}`]) return; S.tl[id] = Array.isArray(tl) ? tl : []; }
-  catch (e) { if (n !== seq[`tl${id}`]) return; if (!(e instanceof AuthError)) S.tlErr[id] = e.message; }
+  if (!await fetchRecentTimeline(id)) return;
   if (S.drawer?.type === 'proj' && S.drawer.id === id) {
+    const restore = timelineAnchor($('#chatBody'), '[data-timeline-id]');
     renderDrawer();
-    const c = $('#chatBody'); if (c && (!had || atEnd)) c.scrollTop = c.scrollHeight;
+    const c = $('#chatBody'); if (c && (!had || atEnd)) c.scrollTop = c.scrollHeight; else restore(c);
   }
 }
 export function openProject(id, focus) { if (chatOn()) return openThread(id); id = Number(id); S.ui.messQ = ''; openDrawer({ type:'proj', id, focus, back:{ type:'mess' } }); loadTimeline(id); }
