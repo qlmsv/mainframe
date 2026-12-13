@@ -26,6 +26,7 @@ import { checkBridge } from './modes.js';
 import { consentOf, sysConsent, asksNeedlessly } from './guards.js';
 
 import { ask as askGpt } from './gpt.js';
+import { stopGptAsks } from './gpt-chat.js';
 import { explicitTodo, pultInput, pultPrompt, PULT_GPT } from './pult-chat-engine.js';
 
 import { listTodos, addTodo, setTodoDone } from './todos.js';
@@ -81,7 +82,9 @@ export function startRun({ projectId, prompt, origin = 'ui', inboxId = null, par
   const project = get('SELECT * FROM projects WHERE id = ?', projectId);
   if (!project) throw new Error('Проект не найден');
   if (!prompt || !prompt.trim()) throw new Error('Пустое сообщение');
-  const model = pultChat && origin === 'ui' && config.pultChatEngine === 'gpt' ? PULT_GPT : null;
+  const direct = (pultChat && origin === 'ui' && config.pultChatEngine === 'gpt')
+    || (origin === 'bot' && !inboxId && !parentRunId && config.botChatEngine === 'gpt');
+  const model = direct ? PULT_GPT : null;
   const runId = insertQueuedRun({ project, prompt, origin, inboxId, parentRunId, model });
   launchQueuedRun(runId, project, origin, prompt);
   return runId;
@@ -304,7 +307,7 @@ async function executePultGpt(r, project, fork) {
   bus.change('run', r.id);
   let status = 'error', result;
   try {
-    const history = all("SELECT prompt, result FROM runs WHERE project_id = ? AND model = ? AND origin = 'ui' AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 4", project.id, PULT_GPT, r.id).reverse();
+    const history = all("SELECT prompt, result FROM runs WHERE project_id = ? AND model = ? AND origin IN ('ui', 'bot') AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 4", project.id, PULT_GPT, r.id).reverse();
     const input = pultInput(r.prompt, UPLOAD_DIR);
     const command = explicitTodo(r.prompt);
     if (command?.kind === 'add') {
@@ -347,7 +350,7 @@ async function execute(runId, { fork = false } = {}) {
     bus.change('run', runId);
     return;
   }
-  if (r.origin === 'ui' && r.model === PULT_GPT) return executePultGpt(r, project, fork);
+  if (r.model === PULT_GPT && ['ui', 'bot'].includes(r.origin)) return executePultGpt(r, project, fork);
   // The subscription is at its limit, or broken (payment, login): don't spend a call that will fail.
   const live = LIVE.has(r.origin);
   // The owner writes himself: check the subscription for real, the limit may already be reset.
@@ -570,7 +573,7 @@ async function execute(runId, { fork = false } = {}) {
   if (kind === 'access') {
     setAuthError(result);
     noteAccessFailure(result);
-    result = `Подписка Claude не работает: оплата или вход (${result.replace(/^Claude Code returned an error result:\s*/i, '').slice(0, 160)}). Проверь claude.ai/settings/billing. Как заработает, задачи по расписанию продолжатся сами.`;
+    result = `Подписка Claude не работает: оплата или вход (${result.replace(/^Claude Code returned an error result:\s*/i, '').slice(0, 160)}). Если доступ отключила организация, его может вернуть её администратор. GPT-чат остаётся доступен. Задачи с инструментами автоматически не повторяю.`;
   } else if (kind === 'limit' && config.limitResume) {
     const { until: at, first } = noteLimit(result, limitReset);
     if (isolatedInbox) {
@@ -698,6 +701,7 @@ export function stopAll() {
   for (const timer of pendingContinuations.values()) clearTimeout(timer);
   pendingContinuations.clear();
   for (const [id] of active) stopRun(id);
+  stopGptAsks();
   for (const [pid, q] of queues) {
     for (const id of q) run("UPDATE runs SET status = 'stopped', finished_at = ? WHERE id = ?", now(), id);
     queues.set(pid, []);
@@ -724,6 +728,7 @@ export async function stopAgent() {
   for (const timer of pendingContinuations.values()) clearTimeout(timer);
   pendingContinuations.clear();
   for (const { abort } of active.values()) abort.abort();
+  stopGptAsks();
   for (const controller of structuredTasks.keys()) controller.abort();
   await Promise.allSettled([...runTasks, ...structuredTasks.values()]);
 }
