@@ -36,7 +36,6 @@ import { inTG, tg } from './base.js';
 import { D } from './data.js';
 import { backOrClose } from './drawers/drawers.js';
 import { nekitFab } from './fab.js';
-import { $ } from './format.js';
 import { stream } from './live.js';
 import { notifs } from './notify.js';
 import { setRoute, topbar } from './render.js';
@@ -50,30 +49,33 @@ import { standalone, swReady } from './views/install.js';
 // Telegram's Back button (and Android's back) closes an open drawer instead of the Mini App.
 if (inTG) try { tg.BackButton?.onClick(() => backOrClose()); } catch { /* old client */ }
 import('/spark.js').catch(() => { /* the cat is optional */ });
-// iOS gives an installed web app a layout height shorter than the screen (fixed layers stop above the
-// bottom), so on an iPhone home-screen app the window takes its height from the real screen size.
+// Size installed iOS windows from the current layout viewport, never from the physical screen.
 export function fitIOSApp() {
-  if (!standalone() || !/iPhone/.test(navigator.userAgent)) return;
-  const port = innerHeight >= innerWidth, a = Math.max(screen.height, screen.width), b = Math.min(screen.height, screen.width);
-  document.documentElement.style.setProperty('--app-h', `${Math.max(innerHeight, port ? a : b)}px`);
-  document.documentElement.classList.add('ios-app');
+  const root = document.documentElement;
+  const installed = standalone() && /iPhone/.test(navigator.userAgent);
+  root.classList.toggle('ios-app', installed);
+  if (installed) root.style.setProperty('--app-h', `${innerHeight}px`);
+  else root.style.removeProperty('--app-h');
 }
 fitIOSApp();
 addEventListener('resize', fitIOSApp);
-// When the on-screen keyboard opens, the visible part of the screen (visualViewport) gets shorter while the
-// page does not (iOS). The window is then sized and placed to that part: the input stays right above the keys.
+// Safari keeps the layout viewport while its keyboard reduces/pans the visual viewport.
 export function fitKeyboard() {
   const vv = window.visualViewport; if (!vv) return;
-  const root = document.documentElement, full = root.clientHeight;
-  const open = innerWidth <= 760 && full - vv.height > 120;
-  root.classList.toggle('kb-open', open);
+  const root = document.documentElement;
+  const editable = document.activeElement?.matches('input,textarea,[contenteditable="true"]');
+  const open = innerWidth <= 760 && (vv.scale || 1) < 1.05 && innerHeight - vv.height > 120 && (editable || root.classList.contains('kb-open'));
+  root.classList.toggle('kb-open', Boolean(open));
   if (open) { root.style.setProperty('--vv-h', `${vv.height}px`); root.style.setProperty('--vv-top', `${vv.offsetTop}px`); }
-  const c = open ? $('#chatBody') || $('#c2Body') : null; if (c && ['pmsg', 'c2msg'].includes(document.activeElement?.id)) c.scrollTop = c.scrollHeight;
+  else { root.style.removeProperty('--vv-h'); root.style.removeProperty('--vv-top'); }
 }
 window.visualViewport?.addEventListener('resize', fitKeyboard);
 window.visualViewport?.addEventListener('scroll', fitKeyboard);
+addEventListener('resize', fitKeyboard);
+addEventListener('focusin', fitKeyboard);
 addEventListener('focusout', () => setTimeout(fitKeyboard, 120));
-addEventListener('orientationchange', () => setTimeout(fitIOSApp, 300));
+addEventListener('orientationchange', () => { setTimeout(() => { fitIOSApp(); fitKeyboard(); }, 300); });
+fitKeyboard();
 buildNav();
 nekitFab();
 setEye(S.money, false);

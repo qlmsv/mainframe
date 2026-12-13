@@ -1,5 +1,6 @@
 // Pult: открытие и закрытие панелей, панель сделки.
 import { contactMatches } from '../context.js';
+import { openChatList, openDecision, openThread } from '../views/chat.js';
 import { markBusy } from '../api.js';
 import { inTG, tg } from '../base.js';
 import { CLOSED, D, G, NEG, SRC_IC, clients, stageOf, stages } from '../data.js';
@@ -21,6 +22,9 @@ import { meetDrawer } from '../views/meeting.js';
 // so the control is remembered by its data attributes, not as a DOM node.
 export let lastFocus = null;
 export function openDrawer(d) {
+  if (d.type === 'ask') return openDecision(d.id);
+  if (d.type === 'proj') return openThread(d.id);
+  if (d.type === 'mess') return openChatList();
   if (!S.drawer) { const el = document.activeElement; lastFocus = { el, sel: focusSel(el) }; }
   S.drawer = d; renderDrawer(true);
   document.body.classList.add('drawer-open');

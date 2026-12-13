@@ -28,3 +28,10 @@ export function movementKind(item) {
   if (['обмен', 'переводы'].includes(item.category)) return 'other';
   return item.direction === 'in' ? 'in' : 'out';
 }
+
+export function chatTarget(projectId, runId = null, from = null) {
+  const q = new URLSearchParams({ proj:String(projectId) });
+  if (runId != null && String(runId)) q.set('run', String(runId));
+  if (from === 'home') q.set('from', 'home');
+  return `chat?${q}`;
+}

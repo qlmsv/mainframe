@@ -1,14 +1,8 @@
 // Pult: кнопка Некита и всплывающие подсказки.
-import { openChats } from './drawers/project.js';
 import { $ } from './format.js';
 
 /* ================= Team chats on every screen ================= */
-export function nekitFab() {
-  const b = $('#nkFab'); if (!b) return;
-  b.innerHTML = `<span class="nk-ava" aria-hidden="true"><mf-spark size="30"></mf-spark></span><span class="nk-l">Чаты</span><i class="nk-dot" aria-hidden="true"></i>`;
-  b.setAttribute('aria-label', 'Чаты с командой');
-  b.addEventListener('click', () => openChats());
-}
+export function nekitFab() { $('#nkFab')?.remove(); }
 // The floating tooltip for charts: hover on a computer, a tap on a phone.
 export const ftip = document.createElement('div');
 ftip.className = 'ftip'; ftip.setAttribute('role', 'tooltip');

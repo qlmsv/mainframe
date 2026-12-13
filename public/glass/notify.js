@@ -1,11 +1,12 @@
 // Pult: колокольчик уведомлений.
 import { load } from './api.js';
-import { D, asked, empName, projById } from './data.js';
+import { D, asked } from './data.js';
 import { openDrawer, renderDrawer } from './drawers/drawers.js';
 import { clean, esc, txt, when } from './format.js';
 import { I } from './icons.js';
 import { skRows } from './parts.js';
 import { setRoute, topbar } from './render.js';
+import { chatName } from './views/chat.js';
 import { LS, S } from './state.js';
 
 /* ================= Notifications (the bell) ================= */
@@ -23,7 +24,7 @@ export async function openNotif() {
 }
 export function nfAsk(a) {
   const t = clean(a.title), q0 = clean(a.question), q = (q0 && q0 !== t ? `${t ? `${t}. ` : ''}${q0}` : t || q0) || 'Открой, чтобы посмотреть вопрос';
-  return `<button class="nf" type="button" data-askopen="${esc(a.id)}"><span class="nf-ic k-ask">${I('help', 15)}</span><span class="nf-t"><b>${(() => { const ap = projById(a.project_id); return ap ? esc(empName(ap)) : txt(a.project || 'ИИ'); })()}</b><small>${esc(q.slice(0, 160))}</small></span><span class="nf-w">${when(a.finished_at)}</span></button>`;
+  return `<button class="nf" type="button" data-askopen="${esc(a.id)}"><span class="nf-ic k-ask">${I('help', 15)}</span><span class="nf-t"><b>${(() => { const ap = (D.projects || []).find((p) => p.id === a.project_id); return ap ? esc(chatName(ap)) : txt(a.project || 'ИИ'); })()}</b><small>${esc(q.slice(0, 160))}</small></span><span class="nf-w">${when(a.finished_at)}</span></button>`;
 }
 export function nfRow(n, seen) {
   const to = String(n.url || '').split('#')[1] || 'home';

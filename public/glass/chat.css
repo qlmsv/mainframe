@@ -189,3 +189,26 @@
 .c2-tools-menu p { font-size:12px; opacity:.7; margin:8px 4px; }
 .c2-go:disabled { opacity:.45; cursor:wait; }
 @media (max-width:760px) { #nkFab { display:none; } }
+
+/* Safari composer: one rounded surface, native field chrome reset, 44px hit targets. */
+.r-chat .top{flex:none}
+.r-chat #page.in{animation:none}
+.c2-th{min-width:0}
+.c2-send{position:relative;z-index:2;isolation:isolate}
+.c2-box{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:2px;min-height:54px;padding:4px;border-radius:28px}
+.c2-box textarea{display:block;width:100%;min-width:0;min-height:44px;max-height:min(160px,30dvh);margin:0;padding:11px 6px;border:0;border-radius:16px;outline:0;box-shadow:none!important;-webkit-appearance:none;appearance:none;background:transparent;font-size:16px;line-height:22px;overflow-y:auto;touch-action:manipulation}
+.c2-attach,.c2-go{position:relative;z-index:1;width:44px!important;height:44px!important;min-width:44px;min-height:44px;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+.c2-go svg,.c2-attach svg{pointer-events:none}
+.c2-run.is-target{border-left:3px solid var(--inv);padding-left:10px;scroll-margin-top:16px}
+.c2-run:focus{outline:none}
+.c2-bar{position:relative;z-index:3}
+.c2-tools-menu{background:rgba(var(--surf),.98);max-height:min(280px,50dvh);overflow:auto}
+.c2-back.c2-source{display:flex;width:auto!important;gap:4px;padding:0 9px;border-radius:16px;font-size:12px}
+@media(max-width:760px){
+  .r-chat .scroll{overscroll-behavior:none}
+  .c2-th{isolation:isolate}
+  .c2-body{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+  .c2-send{padding:4px 6px 6px}
+  .kb-open .c2-send{padding-bottom:6px}
+  .c2-back.c2-source{max-width:104px}
+}

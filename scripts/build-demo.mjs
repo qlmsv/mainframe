@@ -115,7 +115,7 @@ function build() {
     .replace(/\s*<script src="https:\/\/telegram\.org[^>]*><\/script>/, '')
     .replace(/\s*<link rel="manifest"[^>]*>/, '')
     .replace('<title>Пульт</title>', '<title>Пульт ИИ-команды: демо</title>\n<meta name="description" content="Открытое демо пульта: ИИ-сотрудники, продажи, маркетинг и деньги малого бизнеса. Данные вымышленные.">\n<meta property="og:title" content="Пульт ИИ-команды: демо">\n<meta property="og:description" content="Кликабельное демо пульта на вымышленных данных">')
-    .replace('<script type="module" src="/glass/app.js"></script>', '<script type="module" src="/demo/boot.js"></script>\n<script type="module" src="/glass/app.js"></script>')
+    .replace(/<script type="module" src="\/glass\/app\.js(?:\?[^"]*)?"><\/script>/, (tag) => '<script type="module" src="/demo/boot.js"></script>\n' + tag)
     .replace('>В</span>', '>А</span>');
   fs.writeFileSync(path.join(OUT, 'index.html'), transform(html));
   fs.writeFileSync(path.join(OUT, 'vercel.json'), `${JSON.stringify({

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contactMatches, filterClients, movementKind, postTarget, queueState } from '../public/glass/context.js';
+import { chatTarget, contactMatches, filterClients, movementKind, postTarget, queueState } from '../public/glass/context.js';
 
 test('post destinations retain the object and its real network, including older content links', () => {
   assert.equal(postTarget({ id:12, network:'instagram' }), 'marketing/instagram?post=12');
@@ -27,4 +27,12 @@ test('transfers and exchanges remain other movements regardless of direction', (
   assert.equal(movementKind({ category:'переводы', direction:'out' }), 'other');
   assert.equal(movementKind({ category:'оплата клиента', direction:'in' }), 'in');
   assert.equal(movementKind({ category:'продукты', direction:'out' }), 'out');
+});
+
+test('chat targets keep exact thread and turn IDs without combining assistant histories', () => {
+  const main = new URLSearchParams(chatTarget(1, 950, 'home').split('?')[1]);
+  const stored = new URLSearchParams(chatTarget(17, 950, 'home').split('?')[1]);
+  assert.equal(main.get('proj'), '1'); assert.equal(stored.get('proj'), '17');
+  assert.equal(stored.get('run'), '950'); assert.equal(stored.get('from'), 'home');
+  assert.equal(new URLSearchParams(chatTarget(17, 'g:12', 'https://example.com').split('?')[1]).get('from'), null);
 });

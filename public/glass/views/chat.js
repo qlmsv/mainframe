@@ -1,22 +1,26 @@
 // Pult: новый чат (12.12.2026). Беседы слева (главная сессия, агенты, проекты), лента справа: ответ печатается,
 // шаги агента свёрнуты под ответом, Markdown через marked 18 (MIT, vendor/), кнопки из ответа, цитата, пересылка,
-// вложения. Старый чат в панели остаётся: Система → «Чат» → «Старый вид» (localStorage mf_chat = old).
+// вложения. Очередь, уведомления и прежние адреса открывают тот же компонент по точным ID.
 // API те же, что у старого чата: /api/projects/:id/timeline, /message, /past, /gpt, /api/runs/:id/stop, /api/upload.
 import { Marked, Renderer } from '../vendor/marked.esm.js';
-import { AuthError, api, headers } from '../api.js';
-import { D, empAva, empG, empName, empStatus, idsOf, isArchived, isHidden, isNekit, isProject, lastAt, nekit, projIndex, roleOf, running } from '../data.js';
+import { chatTarget } from '../context.js';
+import { closeDrawer } from '../drawers/drawers.js';
+import { AuthError, api, headers, load } from '../api.js';
+import { D, asked, empAva, empG, empName, isArchived, isHidden, isNekit, isProject, lastAt, nekit, projIndex, roleOf, running } from '../data.js';
 import { $, clean, dShort, esc, firstLine, hm, isoDay, plural, runTitle, scrub, toTs } from '../format.js';
 import { I } from '../icons.js';
 import { fetchEarlierTimeline, fetchRecentTimeline, timelineAnchor, timelineEarlierHtml } from '../drawers/project.js';
-import { render } from '../render.js';
-import { LS, S } from '../state.js';
+import { render, setRoute } from '../render.js';
+import { S } from '../state.js';
 import { toast } from '../ui.js';
 
-export const chatOn = () => LS.get('mf_chat') !== 'old';
-const C = (S.chat = { sel:null, view:'list', q:'', drafts:{}, fwd:null, shown:{}, open:new Set(), sig:'', lsig:'', pushed:false, sending:new Set() });
+// Compatibility for an older cached entry: every entry now uses this component.
+export const chatOn = () => true;
+const C = (S.chat = { sel:null, requested:null, view:'list', q:'', drafts:{}, fwd:null, shown:{}, open:new Set(), sig:'', lsig:'', focusRun:null, anchorPending:false, returnTo:null, loadTicket:0, sending:new Set() });
 const draft = (id = C.sel) => (C.drafts[id] ||= { text:'', quote:null, files:[], revision:0 });
 const changedDraft = () => { draft().revision++; };
 const sendingUI = () => { document.querySelectorAll('[data-c2form] [type=submit], [data-c2-say], [data-c2-gpt]').forEach((b) => { b.disabled = C.sending.has(C.sel); }); };
+export const chatName = (p) => isHidden(p) ? `${empName(p)} · ${p.name}` : empName(p);
 const phone = () => matchMedia('(max-width:760px)').matches;
 
 /* ---------- Markdown ---------- */
@@ -71,20 +75,20 @@ const dur = (a, b) => { const s = Math.max(0, Math.round((toTs(b) - toTs(a)) / 1
 export function threads() {
   const q = C.q.trim().toLowerCase();
   const last = (p) => (p.last ? firstLine(clean(p.last.result)) || runTitle(p.last.prompt) : '');
-  return (D.projects || []).filter((p) => !isHidden(p) && !isArchived(p))
-    .filter((p) => !q || [empName(p), roleOf(p), last(p)].some((x) => String(x || '').toLowerCase().includes(q)))
+  return (D.projects || []).filter((p) => !isArchived(p))
+    .filter((p) => !q || [chatName(p), roleOf(p), last(p)].some((x) => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (isNekit(b) - isNekit(a)) || lastAt(b) - lastAt(a)).map((p) => ({ p, last: last(p) }));
 }
-const runOf = (p) => running().find((r) => idsOf(p).includes(r.project_id) && ['running', 'queued'].includes(r.status));
+const runOf = (p) => running().find((r) => r.project_id === p.id && ['running', 'queued'].includes(r.status));
 const shortTime = (ts) => { const t = toTs(ts); if (!t) return ''; return isoDay(t) === isoDay(Date.now()) ? hm(t) : dShort(t); };
 const dots = '<span class="c2-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
 function rowsHtml() {
   if (!D.projects) return '<div class="sk-col">' + '<div class="sk" style="height:52px"></div>'.repeat(6) + '</div>';
   const all = threads(); if (!all.length) return `<p class="muted c2-none">Никого не нашёл по «${esc(C.q)}»</p>`;
   const row = ({ p, last }) => {
-    const g = empG(p, projIndex(p)), [k] = empStatus(p), run = runOf(p);
+    const g = empG(p, projIndex(p)), run = runOf(p), k = asked().some((a) => a.project_id === p.id) ? 'wait' : run ? 'ok' : 'free';
     const line = run || k === 'ok' ? `<span class="c2-live">${run?.status === 'queued' ? 'в очереди' : 'печатает'}${dots}</span>` : k === 'wait' ? '<span class="c2-wait">ждёт твоего ответа</span>' : esc(scrub(last) || roleOf(p));
-    return `<button class="c2-row${k === 'wait' ? ' unread' : ''}" type="button" data-c2t="${p.id}" aria-current="${String(C.sel === p.id && (!phone() || C.view === 'th'))}">${empAva(p, g, 40)}<span class="c2-rt"><span class="c2-r1"><b>${esc(empName(p))}</b><small>${shortTime(lastAt(p))}</small></span><span class="c2-r2"><span class="clamp1">${line}</span>${k === 'wait' ? '<i class="c2-dot" aria-label="ждёт ответа"></i>' : ''}</span></span></button>`;
+    return `<button class="c2-row${k === 'wait' ? ' unread' : ''}" type="button" data-c2t="${p.id}" aria-current="${String(C.sel === p.id && (!phone() || C.view === 'th'))}">${empAva(p, g, 40)}<span class="c2-rt"><span class="c2-r1"><b>${esc(chatName(p))}</b><small>${shortTime(lastAt(p))}</small></span><span class="c2-r2"><span class="clamp1">${line}</span>${k === 'wait' ? '<i class="c2-dot" aria-label="ждёт ответа"></i>' : ''}</span></span></button>`;
   };
   const ag = all.filter((x) => !isProject(x.p)), pr = all.filter((x) => isProject(x.p));
   return `${ag.map(row).join('')}${pr.length ? `<div class="c2-sec">Проекты</div>${pr.map(row).join('')}` : ''}`;
@@ -147,7 +151,9 @@ function runHtml(r, isLast) {
   const shown = Math.min(C.shown[r.id], x.body.length), typing = shown < x.body.length;
   if (typing) queueMicrotask(tick);
   const midTexts = live ? [] : texts.slice(0, -1);
-  const used = !isLast || S.gone.has(`a${r.id}`);
+  const pending = asked().find((a) => String(a.id) === String(r.id) && a.project_id === C.sel);
+  if (pending) x.choices = pending.choices || x.choices;
+  const used = (!isLast && !pending) || S.gone.has(`a${r.id}`);
   const choices = x.choices.length && !used ? `<div class="c2-choices">${x.choices.map((c, i) => `<button class="${i === 0 ? 'pri' : ''}" type="button" data-c2-say="${actIdx(c)}" data-run="${r.id}"${used ? ' disabled' : ''}>${esc(c)}</button>`).join('')}</div>` : '';
   const copies = x.copies.length ? `<div class="c2-choices">${x.copies.map((c) => `<button type="button" data-c2-copy="${actIdx(c.text)}">${I('copy', 13)}${esc(c.label)}</button>`).join('')}</div>` : '';
   const acts = !live && x.body ? `<div class="c2-acts"><button type="button" data-c2-quote="${actIdx(x.body)}" aria-label="Ответить на это сообщение" title="Ответить">${I('reply', 15)}</button><button type="button" data-c2-fwd="${r.id}" data-t="${actIdx(x.body)}" aria-label="Переслать другому агенту" title="Переслать">${I('fwd', 15)}</button><button type="button" data-c2-copy="${actIdx(x.body)}" aria-label="Скопировать" title="Скопировать">${I('copy', 15)}</button></div>` : '';
@@ -160,11 +166,11 @@ function runHtml(r, isLast) {
       ${err ? `<div class="c2-err">Не получилось: ${esc(scrub(clean(err)).slice(0, 400))}</div>` : ''}
       ${r.status === 'stopped' ? '<div class="c2-sys">Остановлено</div>' : ''}
       ${work}${choices}${copies}${stepsHtml(r, midTexts)}${acts}${fwd}</div>` : '';
-  return `<div class="c2-run" data-run="${r.id}">${r.origin === 'gpt' ? '' : userHtml(r)}${ai}</div>`;
+  return `<div class="c2-run${String(C.focusRun) === String(r.id) ? ' is-target' : ''}" data-run="${r.id}" tabindex="-1">${r.origin === 'gpt' ? '' : userHtml(r)}${ai}</div>`;
 }
 function fwdHtml() {
   const list = threads().filter(({ p }) => p.id !== C.sel);
-  return `<div class="c2-fwd" role="menu" aria-label="Кому переслать"><b>Переслать</b>${list.map(({ p }) => `<button type="button" role="menuitem" data-c2-fwdto="${p.id}">${empAva(p, empG(p, projIndex(p)), 24)}<span>${esc(empName(p))}</span></button>`).join('')}<button type="button" class="c2-fwdx" data-c2-fwdx>Отмена</button></div>`;
+  return `<div class="c2-fwd" role="menu" aria-label="Кому переслать"><b>Переслать</b>${list.map(({ p }) => `<button type="button" role="menuitem" data-c2-fwdto="${p.id}">${empAva(p, empG(p, projIndex(p)), 24)}<span>${esc(chatName(p))}</span></button>`).join('')}<button type="button" class="c2-fwdx" data-c2-fwdx>Отмена</button></div>`;
 }
 // The typing effect: the answer comes from the mainframe in whole blocks, here it is shown letter by letter.
 let ticking = false;
@@ -195,15 +201,15 @@ function feedHtml(p) {
   const pastHtml = !past ? (p.session_id ? `<button class="c2-past" type="button" data-c2-past="${p.id}">${I('history', 13)}Архив Claude</button>` : '')
     : past.busy ? '<div class="sk" style="height:40px"></div>' : past.err ? `<p class="muted c2-none">${esc(past.err)}</p>`
       : (past.items || []).length ? `${past.items.map((m) => (m.role === 'user' ? `<div class="c2-me old"><div class="c2-mt">${esc(scrub(runTitle(m.text)))}</div></div>` : `<div class="c2-ai old"><div class="c2-md">${mdHtml(extract(m.text).body)}</div></div>`)).join('')}<div class="c2-cut">Дальше из мейнфрейма</div>` : '';
-  if (!tl.length) return `${pastHtml}<div class="c2-hello">${empAva(p, empG(p, projIndex(p)), 56)}<b>${esc(empName(p))}</b><span>${esc(roleOf(p))}</span><small>Напиши задачу ниже: ответ появится здесь, шаги работы под ним.</small></div>`;
+  if (!tl.length) return `${pastHtml}<div class="c2-hello">${empAva(p, empG(p, projIndex(p)), 56)}<b>${esc(chatName(p))}</b><span>${esc(roleOf(p))}</span><small>Напиши задачу ниже: ответ появится здесь, шаги работы под ним.</small></div>`;
   const lastId = tl[tl.length - 1].id;
   return timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past') + pastHtml + tl.map((r) => runHtml(r, r.id === lastId)).join('');
 }
 function barHtml(p) {
-  const run = runOf(p), [k] = empStatus(p);
+  const run = runOf(p), k = asked().some((a) => a.project_id === p.id) ? 'wait' : run ? 'ok' : 'free';
   const sub = run || k === 'ok' ? `<span class="c2-live">${run?.status === 'queued' ? 'в очереди' : 'печатает'}${dots}</span>` : k === 'wait' ? '<span class="c2-wait">ждёт твоего ответа</span>' : esc(roleOf(p));
   const engine = D.state?.gpt?.webChat ? `GPT${D.state.gpt.model ? ` · ${esc(D.state.gpt.model)}` : ''}` : esc(D.state?.model?.name || 'Claude');
-  return `<button class="ibtn sm c2-back" type="button" data-c2-back aria-label="К списку бесед">${I('arrowL', 17)}</button>${empAva(p, empG(p, projIndex(p)), 34)}<div class="c2-who"><b id="c2-t">${esc(empName(p))}</b><small>${engine} · ${sub}</small></div><details class="c2-tools"><summary class="ibtn sm" aria-label="Меню чата">${I('dots', 15)}</summary><div class="c2-tools-menu"><button type="button" data-c2-clarify>Уточнить ответ</button>${D.state?.gpt?.connected ? '<button type="button" data-c2-gpt>Второе мнение GPT</button>' : ''}<p>Новый чат пока недоступен: история и контекст общие для этой беседы.</p></div></details><button class="ibtn sm" type="button" data-member-edit="${p.id}" aria-label="Настройки: ${esc(empName(p))}" title="Настройки">${I('settings', 15)}</button>`;
+  return `<button class="ibtn sm c2-back${C.returnTo ? ' c2-source' : ''}" type="button" data-c2-back aria-label="${C.returnTo === 'home' ? 'Назад к решениям' : 'К списку бесед'}">${I('arrowL', 17)}${C.returnTo === 'home' ? '<span>Решения</span>' : ''}</button>${empAva(p, empG(p, projIndex(p)), 34)}<div class="c2-who"><b id="c2-t">${esc(chatName(p))}</b><small>${engine} · ${sub}</small></div><details class="c2-tools"><summary class="ibtn sm" aria-label="Меню чата">${I('dots', 15)}</summary><div class="c2-tools-menu"><button type="button" data-member-edit="${p.id}">Настройки беседы</button><button type="button" data-c2-clarify>Уточнить ответ</button>${D.state?.gpt?.connected ? '<button type="button" data-c2-gpt>Второе мнение GPT</button>' : ''}<p>Новый чат пока недоступен: история и контекст общие для этой беседы.</p></div></details>`;
 }
 function sendHtml(p) {
   return `<form class="c2-send" data-c2form>
@@ -219,6 +225,7 @@ function preHtml() {
 }
 const selP = () => (D.projects || []).find((x) => x.id === C.sel);
 function ensureSel() {
+  if (C.requested != null) { C.sel = (D.projects || []).some((p) => p.id === C.requested) ? C.requested : null; return; }
   if (C.sel && selP()) return;
   C.sel = nekit()?.id ?? (D.projects || [])[0]?.id ?? null;
   if (C.sel && !S.tl[C.sel]) loadThread(C.sel);
@@ -250,41 +257,78 @@ export function patchChat() {
 }
 function patchThread() {
   const p = selP(), feed = $('#c2Feed'), body = $('#c2Body'); if (!p || !feed || !body) return;
-  const sig = JSON.stringify([(S.tl[p.id] || []).map((r) => [r.id, r.status, (r.events || []).length, (r.result || '').length]), S.past[`c2${p.id}`]?.items?.length ?? S.past[`c2${p.id}`]?.busy, S.tlErr[p.id], S.money, C.fwd?.run, [...S.gone].length, Boolean(S.tl[p.id]), D.state?.gpt?.connected, timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past')]);
+  const sig = JSON.stringify([(S.tl[p.id] || []).map((r) => [r.id, r.status, (r.events || []).length, (r.result || '').length]), S.past[`c2${p.id}`]?.items?.length ?? S.past[`c2${p.id}`]?.busy, S.tlErr[p.id], S.money, C.fwd?.run, [...S.gone].length, Boolean(S.tl[p.id]), D.state?.gpt?.connected, C.focusRun, asked().map((a) => a.id), timelineEarlierHtml(p.id, 'data-c2-earlier', 'c2-past')]);
   if (sig === C.sig) return;
   const end = body.scrollHeight - body.scrollTop - body.clientHeight < 90;
   C.sig = sig; feed.innerHTML = feedHtml(p);
-  if (end) { body.scrollTop = body.scrollHeight; body.dataset.end = '1'; }
+  if (C.anchorPending) requestAnimationFrame(focusMessage);
+  else if (end) { body.scrollTop = body.scrollHeight; body.dataset.end = '1'; }
 }
-export function chatOpened() { const b = $('#c2Body'); if (b) b.scrollTop = b.scrollHeight; C.sig = JSON.stringify([]); patchThread(); }
+export function chatOpened() { const b = $('#c2Body'); if (b && !C.focusRun) b.scrollTop = b.scrollHeight; C.sig = JSON.stringify([]); patchThread(); }
 
 /* ---------- Data ---------- */
+function focusMessage() {
+  if (S.route !== 'chat' || !C.anchorPending) return;
+  const body = $('#c2Body'), row = [...(body?.querySelectorAll('.c2-run') || [])].find((el) => el.dataset.run === String(C.focusRun));
+  if (!row) return;
+  C.anchorPending = false;
+  body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top - 16;
+  body.dataset.end = '0';
+  if (document.activeElement?.id !== 'c2msg') row.focus({ preventScroll:true });
+}
 export async function loadThread(id) {
   if (!await fetchRecentTimeline(id)) return;
   if (S.route === 'chat' && C.sel === id) patchThread();
 }
-export function openThread(id, { push = true } = {}) {
-  id = Number(id);
-  C.sel = id; C.view = 'th'; C.fwd = null;
-  loadThread(id);
-  if (S.route !== 'chat') { C.pushed = false; location.hash = 'chat'; return; }
-  if (push && phone() && !C.pushed) { history.pushState({ c2:1 }, '', '#chat'); C.pushed = true; }
-  render();
-  chatOpened();
-  if (!phone()) $('#c2msg')?.focus({ preventScroll:true });
+export async function showThread(id, { runId = null, returnTo = null } = {}) {
+  id = Number(id); if (!(D.projects || []).some((p) => p.id === id)) return toast('Этой переписки больше нет');
+  closeDrawer();
+  C.requested = id; C.sel = id; C.view = 'th'; C.fwd = null; C.returnTo = returnTo === 'home' ? 'home' : null;
+  C.focusRun = runId; C.anchorPending = Boolean(runId);
+  const ticket = ++C.loadTicket;
+  render(); chatOpened();
+  await loadThread(id);
+  // Load complete earlier pages of the same thread until its exact target is found.
+  while (ticket === C.loadTicket && S.route === 'chat' && C.sel === id && runId && !(S.tl[id] || []).some((r) => String(r.id) === String(runId))) {
+    if (!await fetchEarlierTimeline(id)) break;
+  }
+  if (ticket !== C.loadTicket || S.route !== 'chat' || C.sel !== id) return;
+  C.sig = ''; patchThread(); focusMessage();
+  if (runId && !(S.tl[id] || []).some((r) => String(r.id) === String(runId))) { C.anchorPending = false; toast('Сообщение не найдено в истории этой переписки', true); }
 }
-export function openChatList() {
-  C.view = phone() ? 'list' : 'th';
-  if (S.route !== 'chat') { location.hash = 'chat'; return; }
-  render();
+export function openThread(id, { runId = null, returnTo = null, replace = false } = {}) {
+  const target = chatTarget(Number(id), runId, returnTo), from = S.address || 'home';
+  closeDrawer();
+  if (target === S.address) return showThread(id, { runId, returnTo });
+  history[replace ? 'replaceState' : 'pushState']({ chatFrom:replace ? history.state?.chatFrom : from }, '', `#${target}`);
+  setRoute(target, true);
+}
+export async function openDecision(id, { projectId = null, replace = false } = {}) {
+  if (!D.home || !D.projects) await load(['home', 'projects']);
+  const a = asked().find((x) => String(x.id) === String(id));
+  const pid = a?.project_id ?? Number(projectId);
+  if (!pid) return toast('На этот вопрос уже ответили');
+  return openThread(pid, { runId:id, returnTo:'home', replace });
+}
+export function prepareChatRoute(q) {
+  if (!q.has('proj')) return openChatList({ navigate:false });
+  C.requested = Number(q.get('proj')); C.view = 'th'; C.returnTo = q.get('from') === 'home' ? 'home' : null;
+  C.focusRun = q.get('run'); C.anchorPending = Boolean(C.focusRun); C.loadTicket++;
+}
+export function openChatList({ navigate = true } = {}) {
+  C.requested = null; C.view = 'list'; C.focusRun = null; C.anchorPending = false; C.returnTo = null; C.loadTicket++;
+  if (!navigate) return;
+  closeDrawer();
+  if (S.address !== 'chat') { history.pushState(null, '', '#chat'); setRoute('chat'); }
+  else render();
 }
 function backToList() {
-  if (C.pushed) { C.pushed = false; history.back(); return; }
-  C.view = 'list'; render();
+  $('#c2msg')?.blur();
+  const target = C.returnTo || 'chat';
+  if (history.state?.chatFrom === target) { history.back(); return; }
+  if (target === 'chat') openChatList({ navigate:false });
+  history.replaceState(null, '', `#${target}`); setRoute(target, true);
 }
-addEventListener('popstate', () => {
-  if (S.route === 'chat' && C.view === 'th' && phone()) { C.pushed = false; C.view = 'list'; patchChat() || render(); }
-});
 
 /* ---------- Sending ---------- */
 const ATT_HEAD = 'Вложения (открой через Read, это скриншоты или файлы от владельца):';
@@ -332,7 +376,7 @@ async function attach(input) {
   input.value = '';
 }
 const refreshPre = () => { const pre = $('#c2Pre'); if (pre) pre.innerHTML = preHtml(); };
-const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = `${Math.min(200, ta.scrollHeight)}px`; };
+const grow = (ta) => { ta.style.height = 'auto'; ta.style.height = `${Math.min(160, ta.scrollHeight, (window.visualViewport?.height || innerHeight) * .3)}px`; };
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Скопировано'); } catch { toast('Не удалось скопировать', true); } }
 
 /* ---------- Events ---------- */
@@ -418,10 +462,5 @@ document.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files || [])]; if (!files.length) return;
   e.preventDefault(); attach({ files, set value(_) { /* not an input */ } });
 });
-// Система → «Чат с командой»: новый вид или старая панель.
-document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('[data-chat-mode]'); if (!b) return;
-  LS.set('mf_chat', b.dataset.chatMode);
-  toast(b.dataset.chatMode === 'old' ? 'Чат: старый вид' : 'Чат: новый вид');
-  render({ calm:true });
-});
+
+document.addEventListener('pointerdown', (e) => { document.querySelectorAll('.c2-tools[open]').forEach((el) => { if (!el.contains(e.target)) el.open = false; }); });

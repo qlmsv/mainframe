@@ -454,6 +454,7 @@ export function seed(now = Date.now()) {
     timelines[p.id] = runs;
   }
 
+  for (const a of home.asked) timelines[a.project_id].push({ id:a.id, project_id:a.project_id, prompt:'Подготовь решение', origin:'ui', status:'done', result:`${a.text}\n[[кнопки: ${a.choices.join(' | ')}]]`, started_at:a.at - 30000, finished_at:a.at, events:[] });
   return { v: 1, born: now, projects, team, state, home, crm, crmPosts, finance, tasks, inboxAll, history, chats, contacts, memory, mkt, social,
     sn_instagram, sn_threads, sn_telegram, sn_youtube, sn_ads, pipeline, meet, school, trading, notif, worklog, log, todos, sessions, timelines,
     wa: { state: 'open', qr: null, me: 'WhatsApp кофейни', error: null, at: ago(1), linked: true }, zalo: { state: 'close', qr: null, me: '', error: null, at: ago(1), linked: false, via: 'server' },

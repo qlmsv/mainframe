@@ -5,7 +5,6 @@ import { I } from '../icons.js';
 import { btn, emptyBox, foldPanel, kc, kv, need, num, ph, skRows, tile } from '../parts.js';
 import { S } from '../state.js';
 import { appPanels, outboxPanel, sessionPanel } from './install.js';
-import { chatOn } from './chat.js';
 
 /* ================= Система ================= */
 // Service states as words, never raw codes (not_configured, off…).
@@ -64,11 +63,6 @@ export function adhdPanel(st) {
   const note = a.ready ? 'Некит и агенты начинают с действия, нумеруют шаги, пишут, что готово и что дальше. Без вступлений и прощаний. Посты и письма людям не меняются.' : 'Файл правил не найден на сервере, режим не работает.';
   return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('ai', 12)}</span><div><h2>Режим СДВГ</h2><div class="sub">${a.on && a.ready ? 'Включён' : 'Выключен'} · <a class="lnk" href="https://github.com/ayghri/i-have-adhd" target="_blank" rel="noopener">i-have-adhd</a></div></div></div>${sw}<p class="muted">${note}</p></section>`;
 }
-// Чат с командой: новый вид (views/chat.js, беседы слева) или старая панель; пока Кай не одобрил новый, можно вернуться.
-export function chatPanel() {
-  const on = chatOn();
-  return `<section class="panel gap"><div class="p-h"><span class="p-ic">${I('chat', 12)}</span><div><h2>Чат с командой</h2><div class="sub">${on ? 'Новый вид: беседы слева, ответ печатается, шаги под ответом' : 'Старый вид: панель справа'}</div></div></div><div class="ps-prefs"><button class="ps-pref" type="button" role="switch" aria-checked="${on}" data-chat-mode="${on ? 'old' : 'new'}"><span>Современный вид чата</span><i aria-hidden="true"></i></button></div></section>`;
-}
 // Поздравления с днём рождения (src/birthdays.js): один экран, переключатель, режим, время, ближайшие 14 дней, исключения.
 const BD_ST = { done:['ok', 'поздравили'], skipped:['gl', 'пропущено'], wait:['gl', 'ждёт'] };
 export function birthdayPanel() {
@@ -94,7 +88,7 @@ export function renderSystem() {
   ${st && (st.gpt?.webChat || st.gpt?.botChat) && !st.gpt?.connected ? gptPanel(st) : ''}
   ${need(['state'], () => { const issues = lampsList(st).filter(([k]) => ['bad','wait'].includes(k)); return issues.length ? `<section class="panel"><h2>Нужна проверка</h2>${issues.map(([,name,status]) => `<p><b>${esc(name)}</b> · ${status}</p>`).join('')}</section>` : ''; }, '')}
   <details class="sys-more" ${S.ui.sysMore ? 'open' : ''}><summary>Настройки и подробности</summary>
-  ${foldPanel(chatPanel())}${need(['state'], () => st && (st.gpt?.webChat || st.gpt?.botChat) && !st.gpt?.connected ? '' : foldPanel(gptPanel(st)), '')}${need(['state'], () => foldPanel(adhdPanel(st)), '')}${need(['birthdays'], () => foldPanel(birthdayPanel()), '')}${appPanels()}${sessionPanel()}
+  ${need(['state'], () => st && (st.gpt?.webChat || st.gpt?.botChat) && !st.gpt?.connected ? '' : foldPanel(gptPanel(st)), '')}${need(['state'], () => foldPanel(adhdPanel(st)), '')}${need(['birthdays'], () => foldPanel(birthdayPanel()), '')}${appPanels()}${sessionPanel()}
   <section class="tiles" data-n="3" style="--n:3">
     ${tile({ lab:'Задач ИИ сегодня', ic:'ai', icr:true, val: kv(['state'], () => num(u.runs)), cap: kc(['state'], () => `${running().length} работают сейчас`) })}
     ${tile({ lab:'Стоимость сегодня', ic:'coins', icr:true, val: kv(['state'], () => money(u.cost || 0, 'USD')), cap:'если бы платили за каждый запрос' })}

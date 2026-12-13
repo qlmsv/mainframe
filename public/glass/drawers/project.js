@@ -1,16 +1,16 @@
 // Pult: панели сессии, вопроса и истории.
 // Pictures of an answer come through the API (with its headers), shown as local blob URLs.
-import { AuthError, api, headers, load, seq } from '../api.js';
+import { AuthError, api, headers, seq } from '../api.js';
 import { D, asked, empAva, empG, empName, empStatus, idsOf, isArchived, isHidden, isNekit, isProject, lastAt, projById, projIndex, roleOf, running } from '../data.js';
-import { openDrawer, renderDrawer } from './drawers.js';
+import { renderDrawer } from './drawers.js';
 import { linkify } from './items.js';
 import { $, clean, dShort, esc, firstLine, hm, isoDay, plural, runTitle, scrub, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, errBox, skRows, stChip } from '../parts.js';
 import { render } from '../render.js';
-import { S, TEAMK } from '../state.js';
+import { S } from '../state.js';
 import { runWhat } from '../views/crm.js';
-import { chatOn, openChatList, openThread } from '../views/chat.js';
+import { openChatList, openThread } from '../views/chat.js';
 
 export async function loadAskPhotos(a) {
   if (!a?.photos || S.photos[a.id]) return;
@@ -191,10 +191,5 @@ export async function loadTimeline(id) {
     const c = $('#chatBody'); if (c && (!had || atEnd)) c.scrollTop = c.scrollHeight; else restore(c);
   }
 }
-export function openProject(id, focus) { if (chatOn()) return openThread(id); id = Number(id); S.ui.messQ = ''; openDrawer({ type:'proj', id, focus, back:{ type:'mess' } }); loadTimeline(id); }
-export function openChats() {
-  if (chatOn()) return openChatList();
-  S.ui.messQ = ''; openDrawer({ type:'mess', focus:'.ms-row' });
-  const missing = [...TEAMK, 'state'].filter((k) => S.data[k] === undefined);
-  if (missing.length) load(missing).then(() => { if (S.drawer?.type === 'mess') renderDrawer(); });
-}
+export function openProject(id) { return openThread(id); }
+export function openChats() { return openChatList(); }

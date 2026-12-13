@@ -3,7 +3,6 @@ import { postTarget } from './context.js';
 import { load, markBusy, pend } from './api.js';
 import { D, asked, clients, optionalAvailable, ownerName, routeAvailable } from './data.js';
 import { closeDrawer, openDrawer } from './drawers/drawers.js';
-import { loadAskPhotos, openProject } from './drawers/project.js';
 import { $, initials, plural } from './format.js';
 import { notifNew, openNotif } from './notify.js';
 import { errBox, ph, placeOf } from './parts.js';
@@ -20,7 +19,7 @@ import { MKT, MKT_DEPT, renderMktPage } from './views/marketing.js';
 import { SN_ROUTE } from './views/social-net.js';
 import { renderSystem } from './views/system.js';
 import { renderAI, renderMemory } from './views/team.js';
-import { chatOpened, patchChat, renderChat } from './views/chat.js';
+import { chatOpened, openDecision, openThread, patchChat, prepareChatRoute, renderChat, showThread } from './views/chat.js';
 import { renderSchool } from './views/school.js';
 import { renderTrading } from './views/trading.js';
 
@@ -85,7 +84,8 @@ export function keepInputs(root) {
 export function restoreInputs(root, kept) {
   root.querySelectorAll('[data-keep]').forEach((el) => {
     const k = kept.inputs[el.dataset.keep]; if (!k) return;
-    el.value = k.v;
+    // The chat draft is owned by its thread state; a saved list snapshot may be older.
+    if (el.id !== 'c2msg') el.value = k.v;
     if (k.f) { el.focus({ preventScroll:true }); try { el.setSelectionRange(k.s, k.e); } catch { /* number inputs */ } }
   });
   for (const [p, open] of kept.folds) { const el = atPath(p, root); if (el?.tagName === 'DETAILS') el.open = open; }
@@ -164,6 +164,7 @@ export function setRoute(h, focus) {
 
   const changed = s !== S.route;
   S.route = s;
+  if (s === 'chat') prepareChatRoute(want);
   closeDrawer(); closeMenu();
   render();
   const page = $('#page');
@@ -215,12 +216,15 @@ export async function deepOpen(q, token = routeToken) {
   if (q.has('ask')) {
     await load(['home', 'projects']); if (!active()) return;
     const a = asked().find((x) => String(x.id) === id('ask'));
-    if (a) { openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
+    if (a || q.has('proj')) return openDecision(id('ask'), { projectId:id('proj'), replace:true });
     if (!q.has('proj')) return toast('На этот вопрос уже ответили');
   }
   if (q.has('proj')) {
     await load(['projects', 'state']); if (!active()) return;
-    if ((D.projects || []).some((x) => x.id === Number(id('proj')))) return openProject(id('proj'));
+    if ((D.projects || []).some((x) => x.id === Number(id('proj')))) {
+      if (S.route === 'chat') return showThread(id('proj'), { runId:id('run'), returnTo:id('from') });
+      return openThread(id('proj'), { runId:id('run'), replace:true });
+    }
     return toast('Этого сотрудника больше нет');
   }
   if (q.has('deal')) {

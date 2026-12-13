@@ -4,7 +4,7 @@ import { D, asked, clients, empName, stageOf } from './data.js';
 import { backOrClose, closeDrawer, openDrawer, renderDrawer } from './drawers/drawers.js';
 import { EDIT, openDealEdit, openMemberEdit, openSchedEdit, openStageEdit, openStepEdit, setWhy } from './drawers/edit.js';
 import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
-import { loadAskPhotos, loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
+import { loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
 import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
 import { routeSnapshots, hintsOn, render, setRoute } from './render.js';
@@ -13,6 +13,7 @@ import { closeMenu, openMenu, search, setEye, setTheme, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
 import { openMsg, readAll, refreshMsg, waWatch, zlWatch } from './views/inbox.js';
 import { PWA, dashboardUrl, installApp, pushOff, pushOn, pushPref, pushStatus } from './views/install.js';
+import { openDecision } from './views/chat.js';
 import { mktStaff } from './views/marketing.js';
 
 /* ================= Events ================= */
@@ -135,7 +136,7 @@ document.addEventListener('click', async (e) => {
     const ta = $(`#rpm${CSS.escape(id)}`); if (ta) ta.value = S.past[`draft${id}`].text || ta.value;
     return refreshMsg();
   }
-  const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
+  const ao = t.closest('[data-askopen]'); if (ao) return openDecision(ao.dataset.askopen);
   const ch = t.closest('[data-choice]'); if (ch) {
     const a = asked().find((x) => String(x.id) === ch.dataset.ask); if (!a) return;
     const choice = a.choices[Number(ch.dataset.choice)];
