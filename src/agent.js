@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-import { recallContext } from './recall.js';
+import { recallContext, recall } from './recall.js';
 
 import path from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
@@ -26,7 +26,10 @@ import { checkBridge } from './modes.js';
 import { consentOf, sysConsent, asksNeedlessly } from './guards.js';
 
 import { ask as askGpt } from './gpt.js';
-import { pultPrompt, PULT_GPT } from './pult-chat-engine.js';
+import { explicitTodo, pultInput, pultPrompt, PULT_GPT } from './pult-chat-engine.js';
+
+import { listTodos, addTodo, setTodoDone } from './todos.js';
+import { UPLOAD_DIR } from './uploads.js';
 
 import { pickFinal } from './finalpick.js';
 import { isMacProject, macOnline } from './mac-runner.js';
@@ -306,12 +309,29 @@ async function executePultGpt(r, project, fork) {
   const abort = new AbortController();
   if (!run("UPDATE runs SET status = 'running', session_id = NULL, started_at = ? WHERE id = ? AND status = 'queued'", now(), r.id).changes) return;
   active.set(r.id, { abort, projectId: project.id, fork, startedAt: Date.now() });
-  addEvent(r.id, 'system', 'Модель: GPT · чат без выполнения действий');
+  addEvent(r.id, 'system', 'Модель: GPT · память, вложения и личные задачи');
   bus.change('run', r.id);
   let status = 'error', result;
   try {
     const history = all("SELECT prompt, result FROM runs WHERE project_id = ? AND model = ? AND origin = 'ui' AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 4", project.id, PULT_GPT, r.id).reverse();
-    result = await gptAnswer(redact(pultPrompt({ name: project.name, history, prompt: r.prompt })), { signal: abort.signal });
+    const input = pultInput(r.prompt, UPLOAD_DIR);
+    const command = explicitTodo(r.prompt);
+    if (command?.kind === 'add') {
+      const saved = addTodo(command.title);
+      result = `Добавил задачу №${saved.id}: ${saved.title}`;
+    } else if (command?.kind === 'done') {
+      const saved = setTodoDone(command.id);
+      result = `Отметил задачу №${saved.id} выполненной: ${saved.title}`;
+    } else if (command?.kind === 'list') {
+      result = listTodos().open.map(t => `№${t.id}: ${t.title}`).join('\n') || 'Открытых задач нет.';
+    } else {
+      // Only owner memory snippets; don't forward inbox or other projects' conversations.
+      const memory = (input.prompt.trim() ? recall({ query: input.prompt, kind: 'memory', limit: 4 }) : [])
+        .map(n => `${n.title}: ${n.snip}`).join('\n').slice(0, 2800);
+      result = await gptAnswer(redact(pultPrompt({ name: project.name, role: project.description, history, ...input, memory })), {
+        signal: abort.signal, images: input.images,
+      });
+    }
     abort.signal.throwIfAborted();
     if (!result?.trim()) throw new Error('GPT не вернул ответ');
     status = 'done';

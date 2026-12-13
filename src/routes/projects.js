@@ -8,6 +8,7 @@ import { startRun, stopRun, requestNewSession } from '../agent.js';
 import { claudeSessions, pastMessages } from '../claude-history.js';
 import { saveUpload } from '../uploads.js';
 import { route } from '../router.js';
+import { pultChatBody } from '../pult-chat-engine.js';
 import { askGpt, asksAsRuns } from '../gpt-chat.js';
 
 const projectWithStatus = (p) => ({
@@ -66,7 +67,7 @@ route('POST', '/api/team/:id', ({ p, body }) => {
   bus.change('project', id);
   return cur;
 });
-route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui', pultChat: true }) }));
+route('POST', '/api/projects/:id/message', ({ p, body }) => ({ runId: startRun({ projectId: Number(p.id), prompt: body.prompt, origin: 'ui', pultChat: true }) }), { p: z.object({ id: projectId }), body: pultChatBody });
 route('POST', '/api/projects/:id/new-session', ({ p }) => {
   requestNewSession(Number(p.id)); // the next message starts it, with a handoff from this one
   bus.change('project', Number(p.id));

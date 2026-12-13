@@ -65,8 +65,12 @@ function exec(args, { stdin = '', timeoutMs = 240_000, cwd, signal } = {}) {
 }
 
 // По одному вызову за раз.
-let chain = Promise.resolve();
-const serial = (fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
+const queue = () => {
+  let chain = Promise.resolve();
+  return (fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
+};
+const serial = queue();
+const serialText = queue();
 
 // ---------- вход по коду ----------
 const st = { connected: false, via: '', checkedAt: 0, error: '', login: null };
@@ -123,12 +127,19 @@ const baseArgs = (dir, out) => ['exec', '--skip-git-repo-check', '--ephemeral', 
   '-s', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec', '--disable', 'plugins', '--color', 'never',
   ...(MODEL ? ['-m', MODEL] : []), '-C', dir, '-o', out];
 
-async function call(prompt, extra = [], timeoutMs = 240_000, signal) {
+async function call(prompt, extra = [], timeoutMs = 240_000, signal, images = []) {
   signal?.throwIfAborted();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-gpt-'));
   const out = path.join(dir, 'answer.txt');
   try {
-    const r = await exec([...baseArgs(dir, out), ...extra, '-'], { stdin: prompt, timeoutMs, cwd: dir, signal });
+    const attachments = images.flatMap(({ name, bytes }, i) => {
+      const ext = path.extname(name).toLowerCase();
+      if (!IMG_EXT.has(ext) || !Buffer.isBuffer(bytes) || bytes.length > 8_000_000) return [];
+      const file = path.join(dir, `image-${i}${ext}`);
+      fs.writeFileSync(file, bytes, { mode: 0o600 });
+      return ['--image', file];
+    });
+    const r = await exec([...baseArgs(dir, out), ...extra, ...attachments, '-'], { stdin: prompt, timeoutMs, cwd: dir, signal });
     signal?.throwIfAborted();
     const answer = fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim() : '';
     if (r.code !== 0 || (!answer && !extra.length)) {
@@ -141,7 +152,7 @@ async function call(prompt, extra = [], timeoutMs = 240_000, signal) {
 }
 
 /** Текстовый ответ GPT. */
-export const ask = (prompt, { timeoutMs, signal } = {}) => serial(() => call(String(prompt), [], timeoutMs, signal));
+export const ask = (prompt, { timeoutMs, signal, images } = {}) => serialText(() => call(String(prompt), [], timeoutMs, signal, images));
 
 // Картинки Codex складывает в CODEX_HOME/generated_images/<сессия>/: берём файлы, которых не было до вызова.
 export function imagesIn(dir) {
