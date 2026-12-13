@@ -3,6 +3,7 @@ import { headers, load } from './api.js';
 import { showLogin } from './auth.js';
 import { renderDrawer } from './drawers/drawers.js';
 import { loadTimeline } from './drawers/project.js';
+import { loadThread } from './views/chat.js';
 import { ROUTES, render } from './render.js';
 import { EV_KEYS, S, TEAMK } from './state.js';
 
@@ -18,9 +19,10 @@ export function onEvent(e) {
     const DR = { mess:[...TEAMK, 'state'], notif:['notif', 'home'], wa:['wa'], zl:['zalo'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], item:['agenda', 'tasks'], meet:['meet'] };
     const dr = DR[S.drawer?.type] || [];
     const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll' || k === 'notif'); evKeys.clear();
-    const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null;
+    const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null, evRunChat = evRun;
     evRun = false;
     if (keys.length) { await load(keys); render({ calm:true }); if (S.drawer && S.drawer.type !== 'proj') renderDrawer(); }
+    if (evRunChat && S.route === 'chat' && S.chat?.sel) loadThread(S.chat.sel);
     if (tlId) loadTimeline(tlId);
     else if (keys.includes('projects') && S.drawer?.type === 'proj') renderDrawer();
   }, 400);

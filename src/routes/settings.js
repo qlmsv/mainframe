@@ -8,6 +8,7 @@ import * as google from '../google.js';
 import { route } from '../router.js';
 import * as gpt from '../gpt.js';
 import { setAdhd } from '../adhd.js';
+import * as birthdays from '../birthdays.js';
 
 // Model provider (src/models.js): the key is written to .env and never sent back.
 route('GET', '/api/model', () => modelState());
@@ -49,3 +50,9 @@ route('POST', '/api/connect/google/client', ({ body }) => { google.saveGoogleCli
 route('POST', '/api/connect/google/start', ({ body }) => google.googleStart(body));
 route('POST', '/api/connect/google/finish', async ({ body }) => { await google.googleFinish(body); return connectState(); });
 route('POST', '/api/connect/google/forget', () => { google.googleForget(); return connectState(); });
+
+// Поздравления с днём рождения (src/birthdays.js): настройки, исключения, ближайшие даты.
+route('GET', '/api/birthdays', () => birthdays.birthdaysState());
+route('POST', '/api/birthdays', ({ body }) => { birthdays.saveSettings({ on: body.on, mode: body.mode, time: body.time }); return birthdays.birthdaysState(); });
+route('POST', '/api/birthdays/exclude', ({ body }) => { birthdays.addExclusion(body.q); return birthdays.birthdaysState(); });
+route('DELETE', '/api/birthdays/exclude/:id', ({ p }) => { birthdays.removeExclusion(p.id); return birthdays.birthdaysState(); });

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const { config } = await import('../src/config.js');
 const { kvGet } = await import('../src/db.js');
 const s = await import('../src/social.js');
-const noDirect = () => { config.instagram = { token: '' }; config.threads = { token: '' }; config.social = { channel: '', youtube: '' }; };
+const noDirect = () => { config.instagram = { token: '' }; config.threads = { token: '' }; config.social = { channel: '', youtube: '' }; config.composio = { key: '' }; };
 
 test('points: читает и v2 timelines, и старый stats/timeline', () => {
   const v2 = { data: [{ metric: 'followers', values: [{ dateTime: '2026-12-02T00:00:00', value: 158 }, { dateTime: '2026-12-05T00:00:00', value: '181' }, { dateTime: '2026-12-06T00:00:00', value: null }] }] };
@@ -43,6 +43,7 @@ test('напрямую: Instagram и Threads по API, YouTube по страни
   config.instagram = { token: 'ig-env-token-1' };
   config.threads = { token: 'th-env-token-1' };
   config.social = { channel: '', youtube: 'UCabc' };
+  config.composio = { key: '' };
   const seen = [];
   const fetchFn = async (url) => {
     const u = new URL(String(url));
@@ -61,7 +62,7 @@ test('напрямую: Instagram и Threads по API, YouTube по страни
   assert.deepEqual(r.nets.map((n) => n.id), ['instagram', 'threads', 'youtube']);
   assert.deepEqual([by.instagram.followers, by.instagram.views], [186, null]);
   assert.deepEqual([by.threads.followers, by.threads.views], [293, 400]);
-  assert.deepEqual([by.youtube.followers, by.youtube.views], [133, null]);
+  assert.deepEqual([by.youtube.followers, by.youtube.views, by.youtube.viewsTotal], [133, null, null]);
   assert.equal(r.followers, 186 + 293 + 133);
   assert.equal(r.views, 400);
   assert.equal(r.missing, null);
@@ -106,7 +107,6 @@ test('Metricool запасной: подписчики последним зна
   assert.deepEqual([by.instagram.followers, by.instagram.views], [181, 3000]);
   assert.deepEqual([by.threads.followers, by.threads.views], [50, 300]);
   assert.deepEqual([by.youtube.followers, by.youtube.views], [132, 1000]);
-  assert.deepEqual([by.facebook.followers, by.facebook.views], [null, null]);
   assert.equal(r.followers, 181 + 50 + 10 + 132);
   assert.equal(r.views, 3000 + 300 + 10 + 1000);
   assert.equal(r.source, 'direct+metricool');
@@ -135,4 +135,50 @@ test('реклама: день заменяется, сумма за 30 дней
   const t = s.adsTotals({ at });
   assert.deepEqual([t.impressions, t.clicks, t.filled, t.last], [2000, 50, 2, '2026-12-07']);
   assert.throws(() => s.setAdsDay({ day: '7.12.2026', impressions: 1, clicks: 1 }), /ГГГГ-ММ-ДД/);
+});
+
+test('Composio: просмотры YouTube за 30 дней, просмотры Telegram-канала; пустых сетей нет', async () => {
+  noDirect();
+  config.metricool = { token: '', userId: '', blogId: '' };
+  config.social = { channel: 'chan', youtube: 'UCabc' };
+  const calls = [];
+  const composio = async (slug, args) => {
+    calls.push({ slug, args });
+    if (slug === 'YOUTUBE_QUERY_ANALYTICS') return { rows: [[35002]] };
+    if (slug === 'METAADS_GET_OBJECT') return { adaccounts: { data: [{ id: 'act_1', account_status: 1 }] } };
+    if (slug === 'METAADS_GET_INSIGHTS') return { data: [] };
+    throw new Error(slug);
+  };
+  const tgFn = async () => ({ results: [{ id: 1, engagement: { views: 70 } }, { id: 2, grouped_id: 9, engagement: { views: 40 } }, { id: 3, grouped_id: 9, engagement: { views: 40 } }, { id: 4 }] });
+  const fetchFn = async () => new Response('"subscriberCountText":"133 subscribers","viewCountText":"54,674 views"', { status: 200 });
+  const r = await s.collect({ fetchFn, composio, tgFn });
+  const by = Object.fromEntries(r.nets.map((n) => [n.id, n]));
+  assert.deepEqual([by.youtube.followers, by.youtube.views, by.youtube.viewsTotal], [133, 35002, 54674]);
+  assert.equal(calls.find((c) => c.slug === 'YOUTUBE_QUERY_ANALYTICS').args.ids, 'channel==UCabc');
+  assert.ok(!by.facebook, 'Facebook не показывается');
+  assert.deepEqual([by.telegram.followers, by.telegram.views], [null, 110], 'альбом считается один раз');
+  assert.equal(r.views, 35002 + 110);
+  assert.ok(!by.tiktok);
+});
+
+test('Meta Ads: дни за 30 дней в mkt_ads, пустые дни нулями, ручной день из другого кабинета не трогается', async () => {
+  const at = Date.parse('2026-12-20T12:00:00Z');
+  config.composio = { key: '', metaAds: '9' };
+  s.setAdsDay({ day: '2026-12-19', impressions: 5, clicks: 1, spend: 2, currency: 'USD', source: 'Google Ads' });
+  const asked = [];
+  const composio = async (slug, args) => {
+    asked.push(slug);
+    assert.equal(args.object_id, 'act_9');
+    assert.deepEqual(args.time_range, { since: '2026-11-21', until: '2026-12-20' });
+    return { data: [{ date_start: '2026-12-18', impressions: '1000', inline_link_clicks: '20', spend: '150000', account_currency: 'VND' }, { date_start: '2026-12-19', impressions: '9', inline_link_clicks: '9', spend: '9', account_currency: 'VND' }] };
+  };
+  const r = await s.syncMetaAds({ at, composio });
+  assert.equal(r.days, 29);
+  assert.deepEqual(asked, ['METAADS_GET_INSIGHTS']);
+  const t = s.adsTotals({ at });
+  assert.equal(t.filled, 30);
+  assert.deepEqual([t.impressions, t.clicks], [1005, 21]);
+  assert.equal(kvGet('mkt_ads')['2026-12-19'].source, 'Google Ads');
+  assert.equal(kvGet('mkt_ads')['2026-12-01'].impressions, 0);
+  assert.equal(t.spend, null, 'разные валюты не складываются');
 });

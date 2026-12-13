@@ -10,7 +10,10 @@ const root = path.resolve(import.meta.dirname, '../public/glass');
 const modules = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => f.split(path.sep).join('/'));
 const exportsOf = (file) => {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
-  return new Set([...text.matchAll(/^export (?:async )?(?:function\*?|const|let|class) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
+  const names = [...text.matchAll(/^export (?:async )?(?:function\*?|const|let|class) ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  // A bundled library (vendor/) exports a list: export{a as Marked,b as Renderer}.
+  for (const m of text.matchAll(/export\s*\{([^}]+)\}/g)) names.push(...m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+  return new Set(names);
 };
 
 test('every named import in the pult exists in its module', () => {

@@ -16,6 +16,9 @@
 //   focus:       { now(), done(id), wait(), isDeal(inboxRow) }   «Что сейчас» and «Ждёт тебя» (src/focus.js):
 //                now → [{ id, title, note, due, today }] the owner's deeds, done(id) closes one → its title;
 //                wait → [{ id, line, open, deal, at }] what waits for his word; isDeal: an inbox card is a deal
+//   birthdays:   { style, excludeChats, exclude(), polish(text) }   поздравления с днём рождения (src/birthdays.js):
+//                style: строка к промпту (голос владельца); excludeChats: [{ match: 'regexp названия группы', label }] участников
+//                не поздравляем; exclude() → [{ id?, username?, name?, reason }]; polish(text) → text, личная чистка текста
 //
 // ctx: { config, sendOwner(html, extra) }.
 import fs from 'node:fs';

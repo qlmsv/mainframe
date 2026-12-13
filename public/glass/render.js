@@ -16,8 +16,10 @@ import { renderHome } from './views/home.js';
 import { inbAll, inboxBadge, openMsg, renderInbox } from './views/inbox.js';
 import { pushStatus } from './views/install.js';
 import { MKT, MKT_DEPT, renderMktPage } from './views/marketing.js';
+import { SN_ROUTE } from './views/social-net.js';
 import { renderSystem } from './views/system.js';
 import { renderAI, renderMemory } from './views/team.js';
+import { chatOpened, patchChat, renderChat } from './views/chat.js';
 import { renderSchool } from './views/school.js';
 import { renderTrading } from './views/trading.js';
 
@@ -33,6 +35,7 @@ export const PLACES = {
   team:{ t:'Команда', ic:'ai' },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
+  chat:{ t:'Чаты', ic:'chat' },
 };
 export const MAIN = ['home', 'inbox', 'marketing', 'crm', 'team', 'finance', 'school'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
@@ -44,14 +47,16 @@ export const goOf = (k) => PLACES[k]?.go || k;
 export const ROUTES = {
   inbox:{ t:'Входящие', r:renderInbox, needs:['inboxAll', 'wa', 'zalo', 'web', 'chats'] },
   home:{ t:'Главная', r:() => (document.documentElement.dataset.theme ? renderDash() : renderHome()), needs:['home', 'state', 'crm', 'projects', 'team', 'meet', 'mkt', 'social', 'todos', 'pipeline'] },
-  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet'] }])),
+  ...Object.fromEntries(MKT.map(([r, t]) => [r, { t, r: () => renderMktPage(MKT_DEPT[r]), needs:[...TEAMK, 'crm', 'memory', 'mkt', 'tasks', 'meet', ...(SN_ROUTE[r] ? [SN_ROUTE[r]] : [])] }])),
   crm:{ t:'Продажи', r:renderDeals, needs:['crm'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
   school:{ t:'Школа', r:renderSchool, needs:['school'] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
-  system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox'], after:() => pushStatus() },
+  system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox', 'birthdays'], after:() => pushStatus() },
   team:{ t:'Сотрудники', r:renderAI, needs:[...TEAMK, 'worklog', 'state', 'tasks'] },
+  // Новый чат (views/chat.js): живые обновления перерисовывают только изменившееся (patch).
+  chat:{ t:'Чаты', r:renderChat, patch:patchChat, needs:[...TEAMK, 'state'], after:() => chatOpened() },
 };
 // Old addresses from the first version keep working.
 export const REDIRECT = { app:'system', deals:'crm', clients:'crm', 'crm/clients':'crm', 'crm/messages':'inbox', 'crm/tasks':'home', 'crm/calendar':'home', projects:'team', 'team/projects':'team', todos:'home', calendar:'home', tasks:'home', 'tasks/calendar':'home', ai:'team', reports:'home', people:'inbox', messages:'inbox', growth:'home', 'marketing/factory':'marketing', 'marketing/smm':'marketing', 'marketing/studio':'marketing', 'marketing/plan':'marketing', 'marketing/ads':'marketing/analytics', 'marketing/content':'marketing/threads', 'marketing/growth':'marketing/analytics', 'marketing/crm':'marketing/analytics', 'marketing/product':'marketing', 'marketing/video':'marketing/shorts', more:'home' };
@@ -94,10 +99,12 @@ export const hintsOn = () => S.ui.hintsBy?.[S.route] ?? hintFirst === S.route;
 export const hint = (t) => `<div class="sub hint"><button class="hint-q" type="button" data-hint aria-expanded="${hintsOn()}" aria-label="${hintsOn() ? 'Спрятать пояснение' : 'Как это работает'}">?</button><span class="hint-t">${t}</span></div>`;
 export function render({ calm = false } = {}) {
   if (!hintSeen.has(S.route)) { hintSeen.add(S.route); LS.set('mf_hints', [...hintSeen].join(',')); hintFirst = S.route; }
+  document.body.classList.toggle('r-chat', S.route === 'chat');
+  if (calm && ROUTES[S.route].patch?.()) { topbar(); return; }
   const page = $('#page'), sc = $('#scroll'), top = sc.scrollTop;
   // A calm re-render keeps what the old DOM had; a section switch starts clean.
   const kept = calm ? keepInputs(page) : { inputs:{}, scroll:[], folds:[], focus:null };
-  page.classList.toggle('calm', calm);
+  page.classList.toggle('calm', calm && S.route !== 'chat');
   page.classList.toggle('hints-off', !hintsOn());
   // A surprise in the data must not leave a blank page: the section shows its error state instead.
   try { page.innerHTML = ROUTES[S.route].r(); }

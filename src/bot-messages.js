@@ -50,6 +50,8 @@ export function registerMessages(bot) {
   }
 
   bot.on('message:text', async (ctx) => {
+    // Ответ на «Что поправить?» под карточкой поздравлений (src/birthdays.js).
+    if (ctx.message.reply_to_message && await (await import('./birthdays.js')).handleEditReply(ctx).catch(() => false)) return;
     // A quick button: its request goes on as if the owner typed it.
     const quick = quickFor(ctx.message.text);
     // «эта тема для …» in the topics group: tie this topic to a project or a role.

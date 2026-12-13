@@ -31,6 +31,10 @@ document.addEventListener('click', async (e) => {
   const muc = t.closest('[data-mkt-uncover]'); if (muc) { await act(() => api(`/api/mkt/posts/${muc.dataset.mktUncover}/cover`, { method:'DELETE' }), 'Обложка убрана', ['mkt']); return; }
   if (t.closest('[data-gpt-login]')) { await act(() => api('/api/gpt/login', { method:'POST', body:{} }), '', ['state']); return; }
   const adhd = t.closest('[data-adhd]'); if (adhd) { const on = adhd.dataset.adhd === '1'; await act(() => api('/api/adhd', { method:'POST', body:{ on } }), on ? 'Режим СДВГ включён' : 'Режим СДВГ выключен', ['state']); return; }
+  // Поздравления с днём рождения: переключатель, режим, возврат из исключений.
+  const bdo = t.closest('[data-bd-on]'); if (bdo) { const on = bdo.dataset.bdOn === '1'; await act(() => api('/api/birthdays', { method:'POST', body:{ on } }), on ? 'Поздравления включены' : 'Поздравления выключены', ['birthdays']); return; }
+  const bdm = t.closest('[data-bd-mode]'); if (bdm) { await act(() => api('/api/birthdays', { method:'POST', body:{ mode: bdm.dataset.bdMode } }), '', ['birthdays']); return; }
+  const bdu = t.closest('[data-bd-unex]'); if (bdu) { await act(() => api(`/api/birthdays/exclude/${bdu.dataset.bdUnex}`, { method:'DELETE' }), 'Вернул в список', ['birthdays']); return; }
   if (t.closest('[data-gpt-logout]')) { await act(() => api('/api/gpt/logout', { method:'POST', body:{} }), 'GPT отключён', ['state']); return; }
   // Банк идей (7.12.2026): пост конкурента в банк, идея в пост для сети или в сценарий (пишет агент контента).
   const mtk = t.closest('[data-mkt-take]'); if (mtk) { await act(() => api(`/api/mkt/top/${mtk.dataset.mktTake}/idea`, { method:'POST', body:{} }), 'В банке идей', ['mkt']); return; }
@@ -57,6 +61,7 @@ document.addEventListener('click', async (e) => {
   const sp = t.closest('[data-step]'); if (sp) { openStepEdit(sp.dataset.step); return; }
   const wo = t.closest('[data-why-open]'); if (wo) { openDrawer({ type:'why', id: wo.dataset.whyOpen, back: S.drawer }); return; }
   const wy = t.closest('[data-why]'); if (wy) { setWhy(wy.dataset.id, wy.dataset.why, wy.dataset.whyT); return; }
+  const st2 = t.closest('[data-sched-tog]'); if (st2) { const on = st2.dataset.on !== '1'; await act(() => api(`/api/tasks/${st2.dataset.schedTog}`, { method:'PATCH', body:{ enabled: on ? 1 : 0 } }), on ? 'Задача включена' : 'Задача на паузе', ['tasks']); return; }
   const sc = t.closest('[data-sched-edit]'); if (sc) { openSchedEdit(sc.dataset.schedEdit); return; }
   if (t.closest('[data-sched-new]')) { if (!D.projects) await load(['projects']); openSchedEdit(null); return; }
   const sr = t.closest('[data-sched-run]'); if (sr) { await act(() => api(`/api/tasks/${sr.dataset.schedRun}/run`, { method:'POST' }), 'Запустил, итог придёт в чат', ['tasks']); return; }
@@ -226,7 +231,10 @@ document.addEventListener('submit', async (e) => {
   const clear = () => keepNames.forEach((k) => document.querySelectorAll(`[data-keep="${CSS.escape(k)}"]`).forEach((el) => { el.value = ''; }));
   const sel = `form[data-form="${kind}"]${id ? `[data-id="${CSS.escape(id)}"]` : ''} [type="submit"]`;
   await once(sel, async () => {
-    if (kind === 'todo') {
+    if (kind === 'bd-ex') {
+      const q = str(fd.q); if (!q) return;
+      await act(() => api('/api/birthdays/exclude', { method:'POST', body:{ q } }), 'Не будем поздравлять', ['birthdays'], clear);
+    } else if (kind === 'todo') {
       const title = str(fd.title); if (!title) return;
       await act(() => api('/api/todos', { method:'POST', body:{ title } }), '', ['todos'], clear);
     } else if (kind === 'meet-say') {
@@ -320,6 +328,7 @@ document.addEventListener('drop', (e) => { const col = e.target.closest?.('.col[
 // On the phone the field is narrow: a short placeholder instead of «Поиск по г…» (audit 4.12.2026).
 { const mq = matchMedia('(max-width:760px)'), ph = () => { $('#q').placeholder = mq.matches ? 'Поиск' : 'Поиск по пульту'; }; ph(); mq.addEventListener('change', ph); addEventListener('resize', ph, { passive:true }); }
 $('#q').addEventListener('input', (e) => search(e.target.value));
+document.addEventListener('change', (e) => { const t = e.target.closest?.('[data-bd-time]'); if (t && t.value) act(() => api('/api/birthdays', { method:'POST', body:{ time: t.value } }), 'Время сохранено', ['birthdays']); });
 document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('sys-more')) S.ui.sysMore = e.target.open; }, true);
 $('#q').addEventListener('focus', () => { const miss = ['crm', 'projects'].filter((k) => !S.data[k]); if (miss.length) load(miss).then(() => search($('#q').value)); });
 window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || 'home', true));

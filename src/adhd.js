@@ -20,7 +20,9 @@ export function skillBody(file = SKILL) {
   }
 }
 
-const BODY = skillBody();
+// Audit 10.12.2026 (approved by the owner): the prompt gets a Russian digest of the skill
+// (SKILL.ru.md, ~1 500 characters instead of ~7 000); the original SKILL.md stays as the source.
+const BODY = skillBody(path.join(ROOT, 'skills', 'i-have-adhd', 'SKILL.ru.md')) || skillBody();
 
 export const adhdOn = () => kvGet('adhd_mode', true) !== false;
 
@@ -37,5 +39,5 @@ export function setAdhd(on) {
 /** Добавка к системному промпту или '' (режим выключен или файла нет). */
 export function adhdPrompt() {
   if (!BODY || !adhdOn()) return '';
-  return `Режим СДВГ включён владельцем в пульте. Ответы владельцу строй по правилам скилла i-have-adhd ниже. Пиши по-русски; общие правила мейнфрейма выше (формат Telegram, кнопки, когда спрашивать «да») важнее этого скилла, форма ответа остаётся по скиллу. Тексты для других людей (посты, письма, сообщения клиентам) пишутся по своим правилам, не по этому скиллу. «Выключи режим СДВГ» или «stop adhd mode» от владельца выключает его до конца разговора; насовсем он выключается в пульте, раздел Система.\n\n${BODY}`;
+  return `Режим СДВГ включён владельцем в пульте. Ответы владельцу строй по правилам скилла i-have-adhd ниже; общие правила мейнфрейма выше (формат Telegram, кнопки, когда спрашивать «да») важнее. Тексты для других людей (посты, письма, сообщения клиентам) пишутся по своим правилам, не по этому скиллу. «Выключи режим СДВГ» или «stop adhd mode» от владельца выключает его до конца разговора; насовсем он выключается в пульте, раздел Система.\n\n${BODY}`;
 }
