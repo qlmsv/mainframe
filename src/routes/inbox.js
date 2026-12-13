@@ -16,7 +16,9 @@ route('GET', '/api/inbox', ({ url }) => {
     let meta = i.meta;
     try { const m = JSON.parse(i.meta || '{}'); delete m.before; delete m.samples; meta = JSON.stringify(m); } catch { /* keep as is */ }
     const text = String(i.text || '');
-    return { ...i, meta, text: text.slice(0, 400), cut: text.length > 400, draft: i.draft ? String(i.draft).slice(0, 400) : i.draft, decision: i.decision ? { action: i.decision.action, summary: i.decision.summary, auto: i.decision.auto, rule: i.decision.rule } : null };
+    const draftCut = String(i.draft || '').length > 400;
+    // A preview must never masquerade as sendable text, even on an older cached client.
+    return { ...i, meta, text: text.slice(0, 400), cut: text.length > 400 || draftCut, draftCut, draft: draftCut ? null : i.draft, decision: i.decision ? { action: i.decision.action, summary: i.decision.summary, auto: i.decision.auto, rule: i.decision.rule } : null };
   });
 });
 route('GET', '/api/inbox/:id', ({ p }) => { const i = getItem(Number(p.id)); if (!i) throw new Error('Сообщение не найдено'); return { ...i, decision: i.decision ? JSON.parse(i.decision) : null }; });
@@ -28,7 +30,10 @@ route('POST', '/api/inbox/read', ({ body }) => ({ read: markRead({ ids: Array.is
 route('POST', '/api/inbox/:id/restore', ({ p }) => restoreItem(Number(p.id)));
 route('GET', '/api/inbox/:id/history', async ({ p }) => chatHistory(Number(p.id)));
 route('POST', '/api/inbox/:id/suggest', async ({ p, body }) => suggestReply(Number(p.id), String(body.hint || '').slice(0, 1000)));
-route('POST', '/api/inbox/:id/reply', async ({ p, body }) => replyItem(Number(p.id), { text: body.text }));
+route('POST', '/api/inbox/:id/reply', async ({ p, body }) => {
+  if (typeof body?.text !== 'string' || !body.text.trim()) throw new Error('Подтверди текст ответа перед отправкой');
+  return replyItem(Number(p.id), { text: body.text });
+});
 route('POST', '/api/inbox/:id/reconcile', ({ p, body }) => resolveUncertainReply(Number(p.id), body.delivered));
 route('POST', '/api/inbox/:id/ignore', ({ p }) => ignoreItem(Number(p.id)));
 route('POST', '/api/inbox/:id/reclassify', async ({ p }) => { await classify(Number(p.id)); return { ok: true }; });

@@ -49,7 +49,7 @@ function state(req) {
     voice: { ...voiceState, language: config.whisper.language || 'ru' },
     mail: { ...mailState, enabled: config.mail.enabled },
     threads: { enabled: Boolean(config.threads.token) },
-    gpt: gptState(),
+    gpt: { ...gptState(), webChat: config.pultChatEngine === 'gpt', botChat: config.botChatEngine === 'gpt' },
     adhd: adhdState(),
     mcp: mcpSummary(),
     workspace: config.workspaceDir,

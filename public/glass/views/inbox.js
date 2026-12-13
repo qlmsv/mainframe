@@ -81,7 +81,8 @@ const gistOf = (i) => i.decision && !i.decision.auto && i.decision.summary ? cle
 export function inbRow(c) {
   const i = c.open, [k, lab] = INB_ST[i.status] || ['', ''], [cn, ic] = CH[i.source] || [i.source, 'chat'];
   const wait = c.waiting.length > 0, sel = paneOn() && c.items.some((x) => String(x.id) === String(S.ui.inb.sel)), gist = gistOf(i);
-  const canSend = wait && i.draft && ['new', 'routed', 'error'].includes(i.status);
+  const canSend = wait && i.draft && !i.draftCut && ['new', 'routed', 'error'].includes(i.status);
+  const canReview = wait && i.draftCut && ['new', 'routed', 'error'].includes(i.status);
   const skip = c.waiting.filter((x) => !['send_uncertain', 'sending'].includes(x.status)).map((x) => x.id);
   return `<div class="inb-row ${wait ? 'wait' : 'quiet'} ${c.unread ? 'fresh' : ''} ${sel ? 'sel' : ''}">
     <button class="inb-open" type="button" data-inb="${esc(i.id)}" ${sel ? 'aria-current="true"' : ''}>
@@ -90,7 +91,7 @@ export function inbRow(c) {
         ${gist ? `<span class="gist clamp1">${txt(gist)}</span>` : ''}
         <span class="r2"><span class="chip gl">${I(ic, 11)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}${c.waiting.length > 1 ? `<span class="chip gl num">${c.waiting.length} ${plural(c.waiting.length, 'сообщение', 'сообщения', 'сообщений')}</span>` : ''}</span></span>
     </button>
-    ${wait && (canSend || skip.length) ? `<span class="inb-acts">${canSend ? `<button class="pill-sm" type="button" data-inbsend="${esc(i.id)}">${I('send', 13)}Отправить черновик</button>` : ''}${skip.length ? `<button class="pill-sm" type="button" data-inbskip="${esc(skip.join(','))}">${I('x', 13)}Пропустить</button>` : ''}</span>` : ''}
+    ${wait && (canSend || canReview || skip.length) ? `<span class="inb-acts">${canSend ? `<button class="pill-sm" type="button" data-inbsend="${esc(i.id)}">${I('send', 13)}Отправить черновик</button>` : canReview ? `<button class="pill-sm" type="button" data-inb="${esc(i.id)}">${I('chat', 13)}Открыть черновик</button>` : ''}${skip.length ? `<button class="pill-sm" type="button" data-inbskip="${esc(skip.join(','))}">${I('x', 13)}Пропустить</button>` : ''}</span>` : ''}
   </div>`;
 }
 export const fresh15 = (x) => Boolean(x?.at && Date.now() - x.at < 15 * 60000);
@@ -207,6 +208,7 @@ export function msgView(i, closeAttr) {
   const h = S.past[`inb${i.id}`];
   const hist = i.source === 'mail' ? '' : !h ? skRows(3, 40) : h.err ? `<p class="muted" style="font-size:12px">${esc(h.err)}</p>` : h.items.length ? `<div class="chat">${h.items.map((x) => `<div class="bub ${x.out ? 'me' : 'ai'}"><div>${esc(scrub(clean(x.text, true)))}</div><small class="muted">${when(x.date)}</small></div>`).join('')}</div>` : '<p class="muted" style="font-size:12px">Других сообщений нет</p>';
   const draft = S.past[`draft${i.id}`];
+  const draftBlocked = WAIT_ST.includes(i.status) && i.draftCut && !draft?.text;
   return `<div class="dr-hero">
       <div class="r1"><span class="r1l"><span class="chip">${I(ic, 12)}${esc(cn)}</span>${lab ? stChip(k, lab) : ''}</span><button class="ibtn sm" type="button" ${closeAttr} aria-label="Закрыть">${I('x', 16)}</button></div>
       <h2 id="dr-t">${txt(i.source === 'group' && m.title ? m.title : i.name) || 'Без имени'}</h2>
@@ -219,15 +221,21 @@ export function msgView(i, closeAttr) {
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
       ${i.status === "send_uncertain" ? `<section class="dr-s"><h3>Доставка не подтверждена</h3><p>Проверь, появился ли ответ в исходной переписке. Повторная отправка заблокирована.</p><div class="r2 wrap"><button type="button" class="btn" data-reconcile="yes" data-id="${esc(i.id)}">Ответ уже ушёл</button><button type="button" class="btn" data-reconcile="no" data-id="${esc(i.id)}">Проверил: не ушёл</button></div></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
-        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" data-keep="rpm-${esc(i.id)}" placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
-        <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit">${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
+        <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" ${draftBlocked ? 'disabled' : `data-keep="rpm-${esc(i.id)}"`} placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
+        <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit" ${draftBlocked ? 'disabled' : ''}>${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
+        ${draftBlocked ? `<p class="muted" role="status">Полный черновик ещё не загружен. <button class="btn sm" type="button" data-inb="${esc(i.id)}">Загрузить снова</button></p>` : ''}
         <small class="muted" style="display:block;margin-top:8px">Ответ уходит сразу от твоего имени${i.source === 'whatsapp' ? ' в WhatsApp' : i.source === 'zalo' ? ' в Zalo' : i.source === 'threads' ? ' публичным ответом под комментарием в Threads' : ''}.</small></section>`}
     </div>`;
 }
 // The list carries the first 400 characters: a long message is fetched whole when its drawer opens.
 export async function loadMsgFull(id) {
-  const i = inbAll().find((x) => String(x.id) === String(id)); if (!i || !i.cut) return;
-  try { const full = await api(`/api/inbox/${id}`); Object.assign(i, full, { cut:false }); refreshMsg(); }
+  const i = inbAll().find((x) => String(x.id) === String(id)); if (!i || !(i.cut || i.draftCut)) return;
+  try {
+    const full = await api(`/api/inbox/${encodeURIComponent(id)}`);
+    const current = inbAll().find((x) => String(x.id) === String(id));
+    if (!current) return;
+    Object.assign(current, full, { cut:false, draftCut:false }); refreshMsg();
+  }
   catch { /* the short text stays */ }
 }
 export async function loadMsgHistory(id) {

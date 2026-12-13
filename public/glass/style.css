@@ -423,8 +423,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline:0;box-sh
   .ibtn{width:44px;height:44px}
   .ibtn.sm{width:44px;height:44px}
   .bell{display:none}
-  .user{width:44px;padding:0;justify-content:center}
-  .user .nm,.user > .i{display:none}
+  #user{display:none}
   .ph{flex-direction:column;align-items:stretch;gap:12px;margin-bottom:14px}
   .ph h1{font-size:28px}
   .acts{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px}
@@ -668,8 +667,6 @@ a.btn{text-decoration:none}
 
 /* ================= Stage 2: places, sub-tabs, team rows, calendar, video, SMM, trading ================= */
 /* Top pills: the long finance name shortens on narrower desktops. */
-.tab-more{display:grid;place-items:center;width:36px;padding:0}
-.tab-more[aria-expanded="true"]{background:rgba(var(--fg),.14);color:var(--ink)}
 @media (max-width:1140px){ .tabs{display:flex} .user .nm{display:none} .user{width:44px;padding:0;justify-content:center} }
 @media (max-width:1100px){ .search{width:150px} }
 
@@ -904,9 +901,8 @@ article[data-proj]:focus-visible{outline:2px solid var(--ink);outline-offset:2px
 .filters .fp[aria-pressed="true"] .num{background:rgba(var(--fg),.2);color:var(--ink)}
 
 /* ================= Входящие ================= */
-.inb-btn{display:none;position:relative}
 /* Входящие live in the phone bar now (audit 4.12.2026), so the top-bar button stays hidden everywhere. */
-.tab,.inb-btn,.tb{position:relative}
+.tab,.tb{position:relative}
 .tb .cnt-b{top:2px;right:calc(50% - 26px)}
 .cnt-b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff8a7a;color:var(--on-inv);font-size:12px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px rgba(40,32,28,.9);pointer-events:none}
 .inb-bar{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
@@ -2156,7 +2152,6 @@ button.fac-st:hover{background:var(--glass-2)}
   :is([data-theme="glass"],[data-theme="finance"]) .win{left:104px}
   :is([data-theme="glass"],[data-theme="finance"]) .tabs{display:none}
   .rail .r-logo{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;margin-bottom:10px}
-  .rail .r-sp{flex:1}
   .rail .rbtn{width:44px;height:44px;flex:none;border-radius:999px;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:0 13px;white-space:nowrap;transition:background .2s,color .2s,width .4s var(--ease)}
   .rail .rbtn::after{display:none}
   .rail .rl{font-size:14px;font-weight:600;opacity:0;transition:opacity .2s}
