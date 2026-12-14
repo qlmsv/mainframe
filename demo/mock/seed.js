@@ -388,15 +388,6 @@ export function seed(now = Date.now()) {
     places: { marketing: place('marketing', 'Маркетинг', 'Злата', [{ id: 3, name: 'Марк', dept: 'CRM-маркетолог: доводит заявку до созвона' }, { id: 4, name: 'Майя', dept: 'Контент-мейкер: посты и рилсы' }, { id: 5, name: 'Яромир', dept: 'Таргетолог: реклама' }, { id: 6, name: 'Ося', dept: 'Разведчик: посты конкурентов' }, { id: 7, name: 'Агата', dept: 'Автор текстов' }]),
       crm: place('crm', 'Продажи', 'Рома', [{ id: 9, name: 'Ульяна', dept: 'Секретарь: входящие и календарь' }]), finance: place('finance', 'Деньги', 'Фил', [{ id: 11, name: 'Кира', dept: 'Трейдер: крипто-бот на демо-счёте' }]) } };
 
-  /* ---------------- School (coffee club) ---------------- */
-  const school = { name: 'Клуб «Кофе дома»', url: 'https://example.com/demo/club', price: '490 ₽ в месяц', payUrl: '', connected: true,
-    totals: { subscribers: 64, paying: 58, newMonth: 9, cancelled: 3, users: 212, posts: 37, questionsWeek: 6 }, revenue: { RUB: 28420 },
-    subscribers: ['Мария К.', 'Илья П.', 'Ольга С.', 'Артур Н.', 'Зоя Л.', 'Кирилл Д.'].map((who, i) => ({ who, source: i === 5 ? 'owner' : 'tribute', until: now + (5 + i * 4) * DAY, status: i === 2 ? 'cancelled' : 'active' })),
-    payments: ['Мария К.', 'Илья П.', 'Ольга С.', 'Артур Н.'].map((who, i) => ({ who, at: dago(i * 2 + 1), event: ['new_subscription', 'renewed_subscription', 'cancelled_subscription', 'new_subscription'][i], amount: 490, currency: 'RUB' })),
-    rubrics: [{ slug: 'brew', title: 'Заваривание', emoji: '☕', n: 12 }, { slug: 'beans', title: 'Зерно', emoji: '🌱', n: 9 }, { slug: 'gear', title: 'Техника', emoji: '⚙️', n: 8 }, { slug: 'recipes', title: 'Рецепты', emoji: '📖', n: 8 }],
-    posts: [{ id: 1, title: 'Воронка V60: пошаговый рецепт', rubric: 'brew', free: true, at: dago(2), views: 410 }, { id: 2, title: 'Как читать этикетку зерна', rubric: 'beans', free: false, at: dago(5), views: 280 }],
-    questions: [{ who: 'Илья П.', at: ago(5), text: 'Какой помол для гейзерной кофеварки?' }, { who: 'Зоя Л.', at: dago(2), text: 'Можно ли хранить зерно в морозилке?' }] };
-
   /* ---------------- Trading (demo account only) ---------------- */
   const SYM = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'TONUSDT'], PR = [96000, 3600, 210, 2.3, 5.4];
   const closed = [...Array(12)].map((_, i) => { const s = i % 4, entry = PR[s] * (0.97 + r() * 0.04), exit = entry * (1 + (r() - 0.4) * 0.05), qty = 100 / entry;
@@ -456,7 +447,7 @@ export function seed(now = Date.now()) {
 
   for (const a of home.asked) timelines[a.project_id].push({ id:a.id, project_id:a.project_id, prompt:'Подготовь решение', origin:'ui', status:'done', result:`${a.text}\n[[кнопки: ${a.choices.join(' | ')}]]`, started_at:a.at - 30000, finished_at:a.at, events:[] });
   return { v: 1, born: now, projects, team, state, home, crm, crmPosts, finance, tasks, inboxAll, history, chats, contacts, memory, mkt, social,
-    sn_instagram, sn_threads, sn_telegram, sn_youtube, sn_ads, pipeline, meet, school, trading, notif, worklog, log, todos, sessions, timelines,
+    sn_instagram, sn_threads, sn_telegram, sn_youtube, sn_ads, pipeline, meet, trading, notif, worklog, log, todos, sessions, timelines,
     wa: { state: 'open', qr: null, me: 'WhatsApp кофейни', error: null, at: ago(1), linked: true }, zalo: { state: 'close', qr: null, me: '', error: null, at: ago(1), linked: false, via: 'server' },
     web: { instagram: { at: ago(1), chats: 14 }, whatsapp: { at: ago(1), chats: 9, linked: true } }, outbox: [], seq: 5000 };
 }

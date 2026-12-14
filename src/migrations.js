@@ -403,7 +403,12 @@ CREATE TABLE IF NOT EXISTS birthday_greetings (
   note TEXT DEFAULT '', created_at INTEGER NOT NULL, sent_at INTEGER, UNIQUE(user_id, year));`);
 }
 
-const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline, migrateTodos, migrateBirthdays];
+const MIGRATIONS = [migrateCore, migrateWorkflows, migrateRecall, migrateLateColumns, migrateInboxRead, migrateGpt, migrateMeetings, migrateDeptMeetings, migrateMeetingChat, migrateExpenseTwins, migrateIdeaBank, migratePipeline, migrateTodos, migrateBirthdays, migrateTaskSchedule];
+
+function migrateTaskSchedule(db) {
+  // Historical last_run_at may refer to a different schedule or a manual run.
+  addColumns(db, 'tasks', { scheduled_at: 'INTEGER' });
+}
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
 export function migrate(db) {

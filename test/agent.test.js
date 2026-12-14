@@ -123,3 +123,28 @@ test('direct Telegram bot questions use GPT even when Claude has no access', asy
     kvSet('claude_breaker', { open: false, fails: 0 });
   }
 });
+
+test('one-off cleanup only consumes the current automatic schedule', async () => {
+  const { createTask, fireTask, updateTask, dropFiredOneOffs, stopTasks } = await import('../src/scheduler.js');
+  const { run } = await import('../src/db.js');
+  const row = (id) => get('SELECT * FROM tasks WHERE id = ?', id);
+  try {
+    const id = createTask({ name:'future', cron:'0 9 31 12 *', prompt:'test' });
+    const manual = fireTask(id, true);
+    await waitFor(() => status(manual)?.status === 'done');
+    run('UPDATE tasks SET last_run_at = ? WHERE id = ?', Date.now() - 7200000, id);
+    dropFiredOneOffs();
+    assert.equal(row(id).scheduled_at, null);
+    const old = fireTask(id);
+    updateTask(id, { cron:'0 9 30 12 *' });
+    await waitFor(() => status(old)?.status === 'done');
+    dropFiredOneOffs();
+    assert.equal(row(id).scheduled_at, null);
+    const current = fireTask(id);
+    await waitFor(() => status(current)?.status === 'done');
+    assert.ok(row(id).scheduled_at);
+    run('UPDATE tasks SET scheduled_at = ? WHERE id = ?', Date.now() - 7200000, id);
+    dropFiredOneOffs();
+    assert.equal(row(id), undefined);
+  } finally { stopTasks(); }
+});

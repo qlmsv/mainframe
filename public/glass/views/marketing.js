@@ -97,7 +97,7 @@ const stat = (n, lab) => `<span class="it-n"><b class="num">${n}</b><small>${lab
 const ST_POST = { 'черновик':['free', 'черновик'], [MKT_WAIT]:['wait', 'ждёт тебя'], 'одобрен':['ok', 'одобрен'], 'вышел':['ok', 'вышел'], 'отказ':['bad', 'отклонён'] };
 const chip = ([k, lab]) => `<span class="st ${k}">${esc(lab)}</span>`;
 const sbtn = (attrs, label, pri = false) => `<button ${/\btype=/.test(attrs) ? '' : 'type="button" '}class="btn sm${pri ? ' pri' : ''}" ${attrs}>${label}</button>`;
-const link = (url, label) => (/^https?:\/\//i.test(String(url || '')) ? `<a class="lnk" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label);
+const link = (url, label) => (/^https?:\/\//i.test(String(url || '')) ? `<a class="lnk mk-material" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label);
 
 /* ---------- Цели, план ---------- */
 function goalTiles(v, f, pl, m, extra = '') {

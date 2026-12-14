@@ -30,7 +30,7 @@ try {
     await page.route('**/*', (route) => route.request().url().startsWith(base) ? route.continue() : route.abort());
     await page.goto(`${base}/app#home`);
     await page.waitForFunction(async () => { const { S } = await import('/glass/state.js'); return S.data.mkt && S.data.home && S.data.projects && !S.busy.mkt; });
-    await page.waitForSelector('#page [data-nav="marketing/telegram?post=702"]');
+    await page.waitForSelector('#page [data-nav="marketing/telegram?post=702"]', {state:'attached'});
     await page.waitForFunction(() => !document.querySelector('#page .sk'));
     const navigate = async (route) => { await page.evaluate(async (r) => { const { go } = await import('/glass/notify.js'); go(r); }, route); await page.waitForFunction(async (r) => { const { S } = await import('/glass/state.js'); return S.address === r && !Object.values(S.busy).some(Boolean); }, route); };
     assert.equal(await page.locator('#tabbar [data-nav="chat"]').count(), 1); checks++;
@@ -38,6 +38,28 @@ try {
     const homeFirst = await page.locator('#page').innerText();
     assert(homeFirst.indexOf('Ждут твоего решения') < homeFirst.indexOf('Заявки с рекламы')); checks++;
     await page.screenshot({ path:path.join(shots, `${mode}-home.png`), animations:'disabled' });
+    const toggle = page.locator('[data-decisions]');
+    const count = () => page.locator('#decision-list > li:visible').count();
+    assert.equal(await count(), mode === 'mobile' ? 3 : 6); checks++;
+    assert.equal(await page.locator('#top .demo-badge').count(), 1); checks++;
+    assert.deepEqual(await page.locator('.dw-go').allTextContents(), ['К вопросу','К счёту','К задаче','К посту','К посту','К посту']); checks++;
+    if (mode === 'mobile') {
+      const first = await page.locator('.td-l .td').first().boundingBox();
+      const bar = await page.locator('#tabbar').boundingBox();
+      assert(first.y + first.height <= bar.y, 'first task visible above tabbar'); checks++;
+      await toggle.click();
+      assert.equal(await count(), 6); checks++;
+      await toggle.click();
+      assert.equal(await count(), 3); checks++;
+      await toggle.click();
+    }
+    await page.locator(mode === 'mobile' ? '[data-menu="bar"]' : '#user').click();
+    const reset = page.locator('[data-demo-reset]');
+    await reset.waitFor();
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await reset.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await count(), 6); checks++;
     // Click the real decision entry: Telegram post must not open Threads.
     await page.locator('#page [data-nav="marketing/telegram?post=702"]').first().click();
     await page.waitForSelector('.object-focus');
@@ -141,11 +163,52 @@ try {
     assert.equal(await page.locator('#c2msg').inputValue(), '');
     assert.equal(await page.locator('[data-c2-unquote]').count(), 0);
     assert.equal(await page.locator('[data-c2-unfile]').count(), 0); checks++;
-    // Missing school data must never become zero subscribers or zero revenue.
-    await navigate('school');
-    await page.evaluate(async () => { const { S } = await import('/glass/state.js'); S.data.school = { connected:false }; const { render } = await import('/glass/render.js'); render({ calm:true }); });
-    assert.match(await page.locator('#page').innerText(), /Показатели неизвестны/);
-    assert.equal(await page.locator('#page .tile').count(), 0); checks++;
+    if (mode === 'mobile') {
+      for (const route of ['marketing/rivals', 'marketing/ideas']) {
+        await navigate(route);
+        await page.waitForSelector('.mk-material');
+        assert(await page.locator('.mk-material:visible').evaluateAll((links) => links.length && links.every((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44))); checks++;
+      }
+    }
+    // Check that the server-side undo window remains available after a refreshed list.
+    await navigate('inbox');
+    await page.evaluate(() => {
+      const original = window.fetch;
+      let pending = [];
+      window.fetch = async (path, init) => {
+        const match = String(path).match(/^\/api\/inbox\/(\d+)\/reply$/);
+        if (match) {
+          const dueAt = Date.now() + 15000;
+          pending = [{ id:991, item_id:Number(match[1]), name:'Тест', due_at:dueAt }];
+          return Response.json({queued:{id:991,dueAt}});
+        }
+        if (path === '/api/outbox/replies') return Response.json(pending);
+        if (path === '/api/outbox/replies/991/cancel') { pending = []; return Response.json({ok:true}); }
+        return original(path, init);
+      };
+    });
+    if (await page.locator(".drawer [data-close]").count()) await page.locator(".drawer [data-close]").first().click();
+    await page.locator('[data-inbsend]').first().click();
+    await page.locator('[data-cfm="1"]').click();
+    const undo = page.locator('#pendingReplies [data-cancel-reply="991"]');
+    await undo.waitFor();
+    await navigate('home');
+    await undo.click();
+    await undo.waitFor({state:'detached'});
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('отменена'));
+    checks += 2;
+    await navigate('finance');
+    await page.waitForSelector('.tile .t-c');
+    assert(await page.locator('.tile .t-c').evaluateAll((items) => items.every((el) => el.scrollHeight <= el.clientHeight + 1))); checks++;
+    await page.screenshot({ path:path.join(shots, mode + '-money-final.png'), animations:'disabled' });
+    for (const width of mode === 'mobile' ? [390,320] : [1440]) {
+      await page.setViewportSize({width, height:viewport.height});
+      await page.waitForSelector('.finance-totals .t-v .money');
+      assert(await page.locator('.finance-totals .t-v').evaluateAll((items) => items.length === 4 && items.every((el) => el.scrollWidth <= el.clientWidth + 1)), 'finance values fit at ' + width);
+      checks++;
+      if (width === 320) await page.screenshot({path:path.join(shots,'small-money-final.png'), animations:'disabled'});
+    }
+    await page.setViewportSize(viewport);
     assert.deepEqual(errors, [], `${mode} browser errors`);
     console.log(`${mode}: routes, home, bell, CRM, inbox and draft failure/concurrency checks passed`);
     const direct = await context.newPage(); await direct.goto(`${base}/app#marketing/threads?post=702`); await direct.waitForSelector('.object-focus'); assert.equal(await direct.evaluate(() => location.hash), '#marketing/telegram?post=702'); checks++; await direct.close();

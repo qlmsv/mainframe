@@ -3,7 +3,7 @@ import { postTarget } from './context.js';
 import { load, markBusy, pend } from './api.js';
 import { D, asked, clients, optionalAvailable, ownerName, routeAvailable } from './data.js';
 import { closeDrawer, openDrawer } from './drawers/drawers.js';
-import { $, initials, plural } from './format.js';
+import { $, esc, initials, plural } from './format.js';
 import { notifNew, openNotif } from './notify.js';
 import { errBox, ph, placeOf } from './parts.js';
 import { LS, OPTIONAL_FEATURES, S, TEAMK } from './state.js';
@@ -20,7 +20,6 @@ import { SN_ROUTE } from './views/social-net.js';
 import { renderSystem } from './views/system.js';
 import { renderAI, renderMemory } from './views/team.js';
 import { chatOpened, openDecision, openThread, patchChat, prepareChatRoute, renderChat, showThread } from './views/chat.js';
-import { renderSchool } from './views/school.js';
 import { renderTrading } from './views/trading.js';
 
 /* ================= Render ================= */
@@ -31,17 +30,16 @@ export const PLACES = {
   marketing:{ t:'Маркетинг', ic:'megaphone', subs: MKT.map(([r, t]) => [r, t]) },
   crm:{ t:'Продажи', ic:'deals' },
   finance:{ t:'Деньги', ic:'finance', subs:[['finance', 'Доходы и расходы'], ['finance/trading', 'Трейдинг']] },
-  school:{ t:'Школа', ic:'cap' },
   team:{ t:'Команда', ic:'ai' },
   memory:{ t:'Память', ic:'brain' },
   system:{ t:'Система', ic:'settings' },
   chat:{ t:'Чаты', ic:'chat' },
 };
-export const MAIN = ['home', 'inbox', 'chat', 'marketing', 'crm', 'team', 'finance', 'school'];
+export const MAIN = ['home', 'inbox', 'chat', 'marketing', 'crm', 'team', 'finance'];
 // The phone bar keeps five buttons (four places and «Ещё»); the rest of the places open from «Ещё».
 export const MAIN_PHONE = ['home', 'inbox', 'crm', 'chat'];
 export const MENU = [['memory', 'Память', 'brain'], ['system', 'Система', 'settings']];
-export const MORE_PHONE = [['team', 'Команда', 'ai'], ['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ['school', 'Школа', 'cap'], ...MENU];
+export const MORE_PHONE = [['team', 'Команда', 'ai'], ['marketing', 'Маркетинг', 'megaphone'], ['finance', 'Деньги', 'finance'], ...MENU];
 export const goOf = (k) => PLACES[k]?.go || k;
 // One renderer per place and sub-tab, with exactly the data it shows.
 export const ROUTES = {
@@ -51,7 +49,6 @@ export const ROUTES = {
   crm:{ t:'Продажи', r:renderDeals, needs:['crm', 'inboxAll'] },
   finance:{ t:'Доходы и расходы', r:renderFinance, needs:['finance', 'meet', ...TEAMK] },
   'finance/trading':{ t:'Трейдинг', r:renderTrading, needs:['trading', ...TEAMK] },
-  school:{ t:'Школа', r:renderSchool, needs:['school'] },
   memory:{ t:'Память', r:renderMemory, needs:['memory'] },
   system:{ t:'Система', r:renderSystem, needs:['state', 'log', 'sessions', 'outbox', 'birthdays'], after:() => pushStatus() },
   team:{ t:'Сотрудники', r:renderAI, needs:[...TEAMK, 'worklog', 'state', 'tasks'] },
@@ -98,7 +95,16 @@ export const hintSeen = new Set((LS.get('mf_hints') || '').split(',').filter(Boo
 export let hintFirst = null;
 export const hintsOn = () => S.ui.hintsBy?.[S.route] ?? hintFirst === S.route;
 export const hint = (t) => `<div class="sub hint"><button class="hint-q" type="button" data-hint aria-expanded="${hintsOn()}" aria-label="${hintsOn() ? 'Спрятать пояснение' : 'Как это работает'}">?</button><span class="hint-t">${t}</span></div>`;
+export function renderPendingReplies() {
+  const panel = $('#pendingReplies');
+  if (!panel) return;
+  const rows = S.data.pendingReplies || [];
+  const html = rows.map((r) => `<div class="undo on"><span>В очереди · ${esc(r.name || 'Ответ №' + r.item_id)}</span><button type="button" data-cancel-reply="${Number(r.id)}">Отменить</button></div>`).join('');
+  if (panel.innerHTML !== html) panel.innerHTML = html;
+  markBusy(panel);
+}
 export function render({ calm = false } = {}) {
+  renderPendingReplies();
   if (!hintSeen.has(S.route)) { hintSeen.add(S.route); LS.set('mf_hints', [...hintSeen].join(',')); hintFirst = S.route; }
   document.body.classList.toggle('r-chat', S.route === 'chat');
   if (calm && ROUTES[S.route].patch?.()) { topbar(); return; }
@@ -111,6 +117,14 @@ export function render({ calm = false } = {}) {
   try { page.innerHTML = ROUTES[S.route].r(); }
   catch { page.innerHTML = `${ph(PLACES[placeOf(S.route)].t, '')}${errBox(ROUTES[S.route].needs, 'Не получилось показать раздел')}`; }
   restoreInputs(page, kept);
+  // Reveal the current subsection without moving the vertical reading position.
+  if (!calm) for (const tab of page.querySelectorAll('.subs [aria-current="page"]')) {
+    const nav = tab.parentElement;
+    if (nav.scrollWidth > nav.clientWidth) {
+      const offset = tab.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+      nav.scrollLeft += offset - (nav.clientWidth - tab.offsetWidth) / 2;
+    }
+  }
   markBusy(page);
   if (calm) sc.scrollTop = top;
   topbar();

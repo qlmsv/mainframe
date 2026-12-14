@@ -8,7 +8,7 @@ import { clean, esc, plural, scrub, toTs, when } from '../format.js';
 import { I } from '../icons.js';
 import { need } from '../parts.js';
 import { S } from '../state.js';
-import { adLeads, decisions } from './home.js';
+import { adLeads, decisions, decisionLabel, decisionList } from './home.js';
 import { meetBtn, meetPanel } from './meeting.js';
 import { socialRow } from './social.js';
 import { todosWidget } from './todos.js';
@@ -81,10 +81,10 @@ function decide() {
   const body = need(['home'], () => {
     const rows = decisions();
     if (!rows.length) return `<div class="dw-empty">${I('check', 15)}<b>Решений не ждут</b><span>Вопрос сотрудника появится здесь</span></div>`;
-    return `<ul class="dw-l">${rows.slice(0, 6).map((r) => {
+    return decisionList(rows, 'dw-l', (r) => {
       const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${esc(r.nav)}"`;
-      return `<li><button type="button" class="dw-row" ${attr}><span class="dw-ri">${I(r.k === 'ask' ? 'help' : r.k === 'posts' ? 'doc' : 'megaphone', 14)}</span><span class="dw-rm"><b>${t(r.t, 120)}</b><small>${esc(r.s)}</small></span><span class="dw-go">Открыть</span></button></li>`;
-    }).join('')}</ul>${rows.length > 6 ? `<p class="dw-more">И ещё ${rows.length - 6}</p>` : ''}`;
+      return `<li><button type="button" class="dw-row" ${attr}><span class="dw-ri">${I(r.k === 'ask' ? 'help' : r.k === 'posts' ? 'doc' : 'megaphone', 14)}</span><span class="dw-rm"><b>${t(r.t, 120)}</b><small>${esc(r.s)}</small></span><span class="dw-go">${decisionLabel(r)}</span></button></li>`;
+    });
   });
   const n = D.home ? decisions().length : 0;
   return `<section class="dw dw-dec" aria-labelledby="dw-dec"><div class="dw-h"><h2 id="dw-dec">Ждут твоего решения</h2>${n ? `<span class="dw-n">${n}</span>` : ''}</div>${body}</section>`;

@@ -7,7 +7,7 @@ import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
 import { loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
 import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
-import { routeSnapshots, hintsOn, render, setRoute } from './render.js';
+import { renderPendingReplies, routeSnapshots, hintsOn, render, setRoute } from './render.js';
 import { EP, S } from './state.js';
 import { closeMenu, openMenu, search, setEye, setTheme, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
@@ -16,6 +16,19 @@ import { PWA, dashboardUrl, installApp, pushOff, pushOn, pushPref, pushStatus } 
 import { openDecision } from './views/chat.js';
 import { mktStaff } from './views/marketing.js';
 
+async function sendReply(id, text, done) {
+  return act(() => api(`/api/inbox/${encodeURIComponent(id)}/reply`, { method:'POST', body:{ text } }), '', ['pendingReplies','inboxAll'], (result) => {
+    if (result.queued) {
+      const { id:sendId, dueAt } = result.queued;
+      const pending = S.data.pendingReplies ||= [];
+      if (!pending.some((r) => r.id === sendId)) pending.push({id:sendId, due_at:dueAt, item_id:id, name:D.inboxAll?.find((i) => String(i.id) === String(id))?.name});
+      renderPendingReplies();
+      setTimeout(() => load(['pendingReplies','inboxAll']).then(() => render({calm:true})), Math.max(0, dueAt - Date.now()) + 500);
+    } else toast('Ответ отправлен');
+    done?.();
+  });
+}
+
 /* ================= Events ================= */
 document.addEventListener('click', async (e) => {
   const t = e.target;
@@ -23,6 +36,25 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   const ths = t.closest('[data-theme-set]'); if (ths) { setTheme(ths.dataset.themeSet); return; }
+  const toggle = t.closest('[data-decisions]');
+  if (toggle) {
+    S.ui.allDecisions = !S.ui.allDecisions;
+    const list = $('#decision-list');
+    list.classList.toggle('expanded', S.ui.allDecisions);
+    toggle.setAttribute('aria-expanded', String(S.ui.allDecisions));
+    toggle.textContent = S.ui.allDecisions ? 'Свернуть' : 'Все ' + list.children.length;
+    if (!S.ui.allDecisions) toggle.scrollIntoView({block:'nearest'});
+    return;
+  }
+  const cancel = t.closest('[data-cancel-reply]');
+  if (cancel) {
+    const id = Number(cancel.dataset.cancelReply);
+    return once(`[data-cancel-reply="${id}"]`, async () => {
+      await act(() => api(`/api/outbox/replies/${id}/cancel`, { method:'POST', body:{} }), 'Отправка отменена');
+      await load(['pendingReplies','inboxAll']);
+      render({calm:true}); renderDrawer();
+    });
+  }
   if (t.closest('[data-undo]')) return undoLater();
   // Мои задачи: галочка (и обратно) и удаление, список сразу перерисовывается без задачи.
   const tdn = t.closest('[data-todo-done]'); if (tdn) { const id = tdn.dataset.todoDone, done = tdn.dataset.to === '1'; return once(`[data-todo-done="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}`, { method:'PATCH', body:{ done } }), '', ['todos'])); }
@@ -114,7 +146,7 @@ document.addEventListener('click', async (e) => {
       // A long native Telegram confirmation may not display; review it in the editor instead.
       if (prompt.length > 240) return openMsg(id);
       if (await ask(prompt)) {
-        await act(() => api(`${url}/reply`, { method:'POST', body:{ text: draft } }), 'Ответ отправлен', ['inboxAll']);
+        await sendReply(id, draft);
       }
     });
   }
@@ -278,7 +310,7 @@ document.addEventListener('submit', async (e) => {
       await act(() => api(`/api/projects/${id}/message`, { method:'POST', body:{ prompt } }), 'Отправил', [], () => { clear(); loadTimeline(Number(id)); });
     } else if (kind === 'reply') {
       const text = str(fd.text); if (!text) return;
-      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else if (String(S.ui.inb.sel) !== String(id)) S.gone.add(`i${id}`); render({ calm:true }); });
+      await sendReply(id, text, () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); render({ calm:true }); });
     } else if (kind === 'why') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage:'lost', note:`Причина отказа: ${text}` } }), 'Причина сохранена', ['crm'], () => { clear(); if (S.drawer?.type === 'why') backOrClose(); });

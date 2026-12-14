@@ -82,9 +82,9 @@ const gistOf = (i) => i.decision && !i.decision.auto && i.decision.summary ? cle
 export function inbRow(c) {
   const i = c.open, [k, lab] = INB_ST[i.status] || ['', ''], [cn, ic] = CH[i.source] || [i.source, 'chat'];
   const wait = c.waiting.length > 0, sel = paneOn() && c.items.some((x) => String(x.id) === String(S.ui.inb.sel)), gist = gistOf(i);
-  const canSend = wait && i.draft && !i.draftCut && ['new', 'routed', 'error'].includes(i.status);
-  const canReview = wait && i.draftCut && ['new', 'routed', 'error'].includes(i.status);
-  const skip = c.waiting.filter((x) => !['send_uncertain', 'sending'].includes(x.status)).map((x) => x.id);
+  const canSend = !queued(i) && wait && i.draft && !i.draftCut && ['new', 'routed', 'error'].includes(i.status);
+  const canReview = !queued(i) && wait && i.draftCut && ['new', 'routed', 'error'].includes(i.status);
+  const skip = c.waiting.filter((x) => !queued(x) && !['send_uncertain', 'sending'].includes(x.status)).map((x) => x.id);
   return `<div class="inb-row ${wait ? 'wait' : 'quiet'} ${c.unread ? 'fresh' : ''} ${sel ? 'sel' : ''}">
     <button class="inb-open" type="button" data-inb="${esc(i.id)}" ${sel ? 'aria-current="true"' : ''}>
       <span class="ava g-${hashG(i.name || i.chat_id)}" style="--s:36px" aria-hidden="true">${esc(initials(i.name || i.chat_id))}</span>
@@ -122,13 +122,13 @@ export function renderInbox() {
   const sel = paneOn() ? inbAll().find((i) => String(i.id) === String(u.sel)) : null;
   const pane = paneOn() ? `<section class="inb-pane ${sel ? 'g-blue' : 'empty-pane'}" aria-label="Переписка">${sel ? msgView(sel, 'data-inbclose') : emptyBox('chat', 'Выбери чат', 'Переписка откроется здесь')}</section>` : '';
   return `${ph('Входящие', D.inboxAll ? `${waiting.length ? `${waiting.length} ${plural(waiting.length, 'ждёт', 'ждут', 'ждут')} ответа` : 'Ответа никто не ждёт'}${unread ? ` · ${unread} ${plural(unread, 'непрочитанный', 'непрочитанных', 'непрочитанных')}` : ''}` : 'Почта, мессенджеры и комментарии в одной ленте')}
-  <div class="inb-bar"><div class="filters" role="group" aria-label="Канал">${chip('all', 'Все', convs(base).length)}${channels.map((ch) => chip(ch, CH[ch][0], byCh(ch).length)).join('')}</div>
+  <div class="inb-bar"><div class="filters" role="group" aria-label="Канал">${chip('all', 'Все каналы', convs(base).length)}${channels.map((ch) => chip(ch, CH[ch][0], byCh(ch).length)).join('')}</div>
     ${unread ? `<button class="pill-sm" type="button" data-inbread aria-label="Прочитать все">${I('check', 13)}<span class="lbl">Прочитать все</span></button>` : ''}
     <details class="inb-more"><summary class="ibtn sm" aria-label="Ещё">${I('dots', 16)}</summary><div class="menu">
       <button type="button" data-ign>${I('eyeoff', 15)}<span>Игнорируемые чаты${D.chats?.ignored?.length ? ` · ${D.chats.ignored.length}` : ''}</span></button>
       <button type="button" data-inbpromo aria-pressed="${u.promo}">${I('inbox', 15)}<span>${u.promo ? 'Скрыть рассылки' : `Показать рассылки · ${promo}`}</span></button>${waBtn}${zlBtn}
     </div></details></div>
-  <div class="filters" role="group" aria-label="Очередь">${[['all','Все'], ['needs','Нужен ответ'], ['working','В работе у ИИ'], ['done','Завершённые']].map(([id,t]) => `<button class="fp" type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${t}<span class="num">${id === 'all' ? conversations.length : conversations.filter((c) => queueState(c.items) === id).length}</span></button>`).join('')}</div>
+  <div class="filters" role="group" aria-label="Очередь">${[['all','Все статусы'], ['needs','Нужен ответ'], ['working','В работе у ИИ'], ['done','Завершённые']].map(([id,t]) => `<button class="fp" type="button" data-inbst="${id}" aria-pressed="${u.st === id}">${t}<span class="num">${id === 'all' ? conversations.length : conversations.filter((c) => queueState(c.items) === id).length}</span></button>`).join('')}</div>
   <div class="inb-wrap ${paneOn() ? 'two' : ''}"><section class="panel inb-panel">${feed}</section>${pane}</div>`;
 }
 // Chats the owner ignores: nothing from them comes in. Recent chats with a switch each.
@@ -224,7 +224,7 @@ export function msgView(i, closeAttr) {
       ${i.source === 'threads' && m.post_text ? `<section class="dr-s"><h3>Под постом</h3><p class="muted clamp2">${txt(m.post_text)}</p>${/^https:\/\//.test(m.url || '') ? `<a class="linkbtn" href="${esc(m.url)}" target="_blank" rel="noopener">Открыть в Threads</a>` : ''}</section>` : ''}
       <section class="dr-s"><h3>Сообщение</h3><div class="ask-text">${linkify(inbText(i)) || 'Без текста'}</div></section>
       ${i.source === 'mail' ? '' : `<section class="dr-s"><h3>Переписка</h3>${hist}</section>`}
-      ${i.status === "send_uncertain" ? `<section class="dr-s"><h3>Доставка не подтверждена</h3><p>Проверь, появился ли ответ в исходной переписке. Повторная отправка заблокирована.</p><div class="r2 wrap"><button type="button" class="btn" data-reconcile="yes" data-id="${esc(i.id)}">Ответ уже ушёл</button><button type="button" class="btn" data-reconcile="no" data-id="${esc(i.id)}">Проверил: не ушёл</button></div></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
+      ${queued(i) ? `<section class="dr-s"><h3>Ответ в очереди</h3><button type="button" class="btn" data-cancel-reply="${Number(queued(i).id)}">Отменить отправку</button></section>` : i.status === "send_uncertain" ? `<section class="dr-s"><h3>Доставка не подтверждена</h3><p>Проверь, появился ли ответ в исходной переписке. Повторная отправка заблокирована.</p><div class="r2 wrap"><button type="button" class="btn" data-reconcile="yes" data-id="${esc(i.id)}">Ответ уже ушёл</button><button type="button" class="btn" data-reconcile="no" data-id="${esc(i.id)}">Проверил: не ушёл</button></div></section>` : `<section class="dr-s"><h3>Ответить от твоего имени</h3>
         <form class="form" data-form="reply" data-id="${esc(i.id)}"><label class="vh" for="rpm${esc(i.id)}">Ответ</label><textarea class="inp" enterkeyhint="send" id="rpm${esc(i.id)}" name="text" ${draftBlocked ? 'disabled' : `data-keep="rpm-${esc(i.id)}"`} placeholder="${i.source === 'mail' ? 'Ответ письмом, в той же цепочке' : 'Твой ответ'}" style="min-height:84px">${draft?.text ? esc(draft.text) : WAIT_ST.includes(i.status) && i.draft ? esc(i.draft) : ''}</textarea>
         <div class="r2" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" type="submit" ${draftBlocked ? 'disabled' : ''}>${I('send', 15)}Отправить</button><button class="btn" type="button" data-suggest="${esc(i.id)}" ${draft?.busy ? 'disabled' : ''}>${I('ai', 15)}${draft?.busy ? 'Пишу черновик…' : 'Черновик от ИИ'}</button>${['ignored', 'replied'].includes(i.status) ? '' : `<button class="btn" type="button" data-ignore="${esc(i.id)}">${I('x', 15)}Пропустить</button>`}${i.source === 'mail' ? '' : `<button class="btn" type="button" data-ignchat="${esc(i.chat_id)}">${I('eyeoff', 15)}Игнорировать чат</button>`}</div></form>
         ${draftBlocked ? `<p class="muted" role="status">Полный черновик ещё не загружен. <button class="btn sm" type="button" data-inb="${esc(i.id)}">Загрузить снова</button></p>` : ''}
@@ -249,3 +249,5 @@ export async function loadMsgHistory(id) {
   catch (e) { if (e instanceof AuthError) return; S.past[`inb${id}`] = { err: e.message }; }
   refreshMsg();
 }
+
+function queued(item) { return D.pendingReplies?.find((r) => String(r.item_id) === String(item.id)); }

@@ -48,20 +48,29 @@ try { if (localStorage.getItem('mf_money') == null) localStorage.setItem('mf_mon
 // No service worker in the demo: nothing to install, no push.
 try { if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error('demo')); } catch { /* read-only in some browsers */ }
 
-/* ---------------- Corner badge ---------------- */
+// Keep the demo label in the header and the reset action in the profile / More menu.
+document.addEventListener('menu-ready', ({ target }) => {
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.textContent = 'Сбросить демо';
+  reset.dataset.demoReset = '';
+  reset.addEventListener('click', () => {
+    if (!window.confirm('Вернуть демо к исходным данным? Изменения в этом браузере будут потеряны.')) return;
+    resetDemo();
+    location.reload();
+  });
+  target.appendChild(reset);
+});
 function badge() {
-  const css = document.createElement('style');
-  css.textContent = `.demo-badge{position:fixed;z-index:9999;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:6px;padding:6px 8px 6px 11px;border-radius:999px;
-background:rgba(30,22,18,.78);color:#f5ece4;font:500 12px/1.2 Inter,system-ui,sans-serif;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 18px rgba(0,0,0,.25)}
-.demo-badge a{color:inherit;text-decoration:none}.demo-badge a:hover{text-decoration:underline}.demo-badge .db-more{color:#ffd29a}
-.demo-badge button{all:unset;cursor:pointer;padding:3px 7px;border-radius:999px;background:rgba(255,255,255,.12);font-size:11px}.demo-badge button:hover{background:rgba(255,255,255,.22)}
-.demo-badge button:focus-visible,.demo-badge a:focus-visible{outline:2px solid #ffd29a;outline-offset:2px}
-@media (max-width:760px){.demo-badge{left:10px;bottom:calc(92px + env(safe-area-inset-bottom));padding:4px 6px 4px 9px;font-size:11px}.demo-badge .db-more{display:none}}`;
-  document.head.appendChild(css);
-  const b = document.createElement('div');
-  b.className = 'demo-badge'; b.setAttribute('role', 'note');
-  b.innerHTML = '<a href="https://everydayagent.app" target="_blank" rel="noopener" title="everydayagent.app">Демо. Данные вымышленные<span class="db-more"> · everydayagent.app</span></a><button type="button" title="Вернуть демо к началу">Сбросить</button>';
-  b.querySelector('button').addEventListener('click', () => { resetDemo(); location.reload(); });
-  document.body.appendChild(b);
+  const link = document.createElement('a');
+  link.className = 'demo-badge';
+  link.href = 'https://everydayagent.app';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.title = 'Демо. Данные вымышленные';
+  link.setAttribute('aria-label', 'Демо. Данные вымышленные. Открыть everydayagent.app');
+  link.textContent = 'Демо';
+  link.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;font-size:12px;font-weight:600;color:var(--ink-2)';
+  document.querySelector('#top')?.prepend(link);
 }
-if (document.body) badge(); else addEventListener('DOMContentLoaded', badge);
+if (document.readyState === 'loading') addEventListener('DOMContentLoaded', badge); else badge();

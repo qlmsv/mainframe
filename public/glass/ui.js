@@ -69,6 +69,7 @@ export function openMenu(from) {
   const m = $('#menu'); S.menu = from;
   // The phone «Ещё» also holds the places that did not fit the bar.
   m.innerHTML = (from === 'bar' ? MORE_PHONE : MENU).filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button type="button" data-nav="${goOf(k)}">${I(ic, 17)}<span>${t}</span></button>`).join('') + themeRow();
+  m.dispatchEvent(new Event('menu-ready', { bubbles:true }));
   m.hidden = false; m.className = `menu from-${from}`;
   document.body.classList.add('menu-open');
   m.style.left = m.style.top = '';

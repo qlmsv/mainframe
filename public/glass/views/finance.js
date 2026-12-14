@@ -72,7 +72,7 @@ export function renderFinance() {
     return `<div class="scrollbox">${rows}</div>${filtered.length > S.ui.ops ? `<button class="btn sm gap" type="button" data-act="more-ops">Показать ещё</button>` : ''}`;
   });
   return `${phPlace(`${MONTHS_FULL[new Date().getMonth()]} ${new Date().getFullYear()}${rd ? ` · ${rd}` : ''}`, meetBtn('finance'))}${meetPanel('finance')}
-  <section class="tiles" data-n="4" style="--n:4">${tiles}</section>
+  <section class="tiles finance-totals" data-n="4" style="--n:4">${tiles}</section>
   <div class="fin-b">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('bank', 12)}</span><div><h2>Счета и кошельки</h2><div class="sub">Последние остатки</div></div></div>${accs}</section>
     <section class="panel"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Списания по категориям</h2></div></div>${cats}</section>

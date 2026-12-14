@@ -103,3 +103,29 @@ test('timeline paginates complete run and GPT history without losses at identica
   assert.equal(seen.length, new Set(seen).size);
   assert.deepEqual(new Set(seen), new Set(expected));
 });
+
+test('web inbox sends can be cancelled until delivery and sent immediately with undo off', async (t) => {
+  const { run, now } = await import('../src/db.js');
+  const { config } = await import('../src/config.js');
+  const { registerChatSender } = await import('../src/dispatcher.js');
+  const id = Number(run("INSERT INTO inbox (source,chat_id,status,created_at,updated_at) VALUES ('fixture','42','routed',?,?)", now(), now()).lastInsertRowid);
+  let sends = 0;
+  registerChatSender('fixture', async () => { sends++; });
+  const server = await startWeb();
+  const delay = config.sendUndoSec;
+  t.after(() => { config.sendUndoSec = delay; return new Promise((done) => server.close(done)); });
+  config.sendUndoSec = 15;
+  const call = (path, body) => fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+    method:body ? 'POST':'GET', headers:{'x-mf-client':'1','content-type':'application/json'},body:JSON.stringify(body)
+  });
+  const reply = () => call('inbox/' + id + '/reply', {text:'ok'});
+  const { queued } = await (await reply()).json();
+  assert.equal((await (await call('outbox/replies')).json())[0].item_id, id);
+  const cancel = () => call('outbox/replies/' + queued.id + '/cancel', {});
+  assert.equal((await cancel()).status, 200);
+  assert.equal((await cancel()).ok, false);
+  assert.equal(sends, 0);
+  config.sendUndoSec = 0;
+  assert.equal((await reply()).status, 200);
+  assert.equal(sends, 1);
+});

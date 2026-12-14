@@ -38,7 +38,7 @@ import { backOrClose } from './drawers/drawers.js';
 import { nekitFab } from './fab.js';
 import { stream } from './live.js';
 import { notifs } from './notify.js';
-import { setRoute, topbar } from './render.js';
+import { setRoute, topbar, renderPendingReplies } from './render.js';
 import { LS, S } from './state.js';
 import { buildNav, setEye, toast } from './ui.js';
 import { inboxBadge } from './views/inbox.js';
@@ -83,6 +83,7 @@ setRoute(location.hash.slice(1) || 'home');
 stream();
 // The Входящие counter works on every page: the feed loads once at start, then with live events.
 // On the first visit everything counts as already seen, so the counter starts at zero.
+load(['pendingReplies']).then(renderPendingReplies);
 load(['inboxAll']).then(() => inboxBadge());
 load(['notif']).then(() => { if (!LS.get('mf_notif_seen')) { const top = notifs()[0]; LS.set('mf_notif_seen', String(top?.at || Date.now())); } topbar(); });
 // The service worker makes the pult installable and carries push notifications (not inside Telegram).

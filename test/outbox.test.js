@@ -94,3 +94,22 @@ test('startup preserves definitive evidence of a sent reply and blocks uncertain
   assert.equal(get('SELECT status FROM inbox WHERE id = ?', sentId).status, 'replied');
   assert.equal(get('SELECT status FROM inbox WHERE id = ?', unknownId).status, 'send_uncertain');
 });
+
+test('identical replies are independent across cards and deduplicated within a card', async () => {
+  const { config } = await import('../src/config.js');
+  const delay = config.sendUndoSec;
+  const sent = [];
+  registerChatSender('test', async (i) => { sent.push(i.id); });
+  try {
+    config.sendUndoSec = 0;
+    const a = card('same'), b = card('same'), c = card('same'), d = card('same');
+    await replyItem(a);
+    await assert.rejects(replyItem(a), SendNotAttempted);
+    await replyItem(b);
+    const q = queueInboxReply(c);
+    assert.throws(() => queueInboxReply(c), SendNotAttempted);
+    assert.notEqual(queueInboxReply(d).id, q.id);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(sent, [a,b,c,d]);
+  } finally { config.sendUndoSec = delay; }
+});

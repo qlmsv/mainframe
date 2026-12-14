@@ -59,7 +59,11 @@ test('skipping a message marks it read', async () => {
   assert.ok(now() >= row(id).read_at);
 });
 
-test('an oversized draft is never exposed as sendable list text, and the full draft can be reviewed and sent', async () => {
+test('an oversized draft is never exposed as sendable list text, and the full draft can be reviewed and sent', async (t) => {
+  const { config } = await import('../src/config.js');
+  const delay = config.sendUndoSec;
+  config.sendUndoSec = 0;
+  t.after(() => { config.sendUndoSec = delay; });
   const { findRoute } = await import('../src/router.js');
   await import('../src/routes/inbox.js');
   const id = add('whatsapp', 'long-draft-test', 'Короткий вопрос');
