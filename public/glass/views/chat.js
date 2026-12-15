@@ -364,11 +364,23 @@ document.addEventListener('submit', async (e) => {
   const f = e.target.closest?.('[data-c2form]'); if (!f) return;
   e.preventDefault();
   if (C.sending) return;
-  const ta = $('#c2msg'); C.sending = true;
+  const ta = $('#c2msg'); if (!ta) return;
+  C.sending = true;
   const v = ta.value; ta.value = ''; grow(ta);
-  const ok = await send(v);
-  if (!ok && v && !ta.value) ta.value = v;
-  C.sending = false;
+  try {
+    const ok = await send(v);
+    if (!ok && v && !ta.value) { ta.value = v; grow(ta); }
+  } finally { C.sending = false; }
+});
+// Телефон: тап по кнопке отправки не уводит фокус из поля (клавиатура не прыгает и тап не теряется),
+// тап в любое место пилюли, не только в саму строку, ставит курсор в поле.
+document.addEventListener('mousedown', (e) => {
+  if (e.target.closest?.('.c2-go')) e.preventDefault();
+});
+document.addEventListener('click', (e) => {
+  const box = e.target.closest?.('.c2-box'); if (!box || e.target.closest('button,label,textarea')) return;
+  const ta = box.querySelector('textarea'); if (!ta) return;
+  ta.focus(); const n = ta.value.length; ta.setSelectionRange(n, n);
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.id !== 'c2msg' || e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;

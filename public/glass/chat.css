@@ -145,14 +145,22 @@
 .c2-chip.q{flex:1 1 100%}
 .c2-chip .clamp1{flex:1;min-width:0}
 .c2-chip button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:7px;background:none;color:var(--ink-3);cursor:pointer}
-.c2-box{max-width:800px;margin:0 auto;display:flex;align-items:flex-end;gap:4px;padding:5px;border-radius:22px;border:1px solid var(--line-2);background:rgba(var(--fg),.05);transition:border-color .15s}
-.c2-box:focus-within{border-color:rgba(var(--fg),.35)}
-.c2-box textarea{flex:1;min-width:0;min-height:38px;max-height:200px;padding:9px 6px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.35;resize:none}
+/* Поле ввода: фокус показывает вся пилюля (рамка и мягкое свечение), у самого textarea никакой рамки.
+   Тап в любое место пилюли ставит курсор в поле. */
+.c2-box{max-width:800px;margin:0 auto;display:flex;align-items:flex-end;gap:4px;padding:5px;border-radius:22px;border:1px solid var(--line-2);background:rgba(var(--fg),.05);cursor:text;-webkit-tap-highlight-color:transparent;transition:border-color .15s,box-shadow .15s,background .15s}
+.c2-box:focus-within{border-color:rgba(var(--fg),.3);background:rgba(var(--fg),.07);box-shadow:0 0 0 3px rgba(var(--fg),.07)}
+.c2-box textarea{flex:1;min-width:0;min-height:38px;max-height:200px;padding:9px 6px;border:0;border-radius:0;outline:0;box-shadow:none;-webkit-appearance:none;appearance:none;background:none;color:var(--ink);font:inherit;font-size:15px;line-height:1.35;resize:none;-webkit-tap-highlight-color:transparent}
+.c2-box textarea:focus,.c2-box textarea:focus-visible{outline:0;box-shadow:none}
 .c2-box textarea::placeholder{color:var(--ink-3)}
 .c2-attach{flex:none;cursor:pointer;width:38px!important;height:38px!important;border-radius:50%;color:var(--ink-3)}
 .c2-attach:hover{color:var(--ink)}
-.c2-go{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:0;background:var(--inv);color:var(--on-inv);cursor:pointer;transition:transform .15s}
-.c2-go:active{transform:scale(.93)}
+.c2-attach,.c2-go{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.c2-go{flex:none;display:grid;place-items:center;width:38px;height:38px;padding:0;border-radius:50%;border:0;background:var(--inv);color:var(--on-inv);cursor:pointer;transition:transform .15s,opacity .15s}
+.c2-go svg{pointer-events:none}
+.c2-go:active{transform:scale(.9)}
+.c2-go:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.c2-box:has(textarea:placeholder-shown) .c2-go{opacity:.45}
+.c2-send:has(.c2-chip) .c2-go{opacity:1}
 :is([data-theme="planner"],[data-theme="finance"]) .c2-box{background:#fff}
 [data-theme="glass"] :is(.c2-list,.c2-th){box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 [data-theme="planner"] :is(.c2-list,.c2-th){border-color:transparent;box-shadow:0 1px 2px rgba(60,45,30,.05),0 4px 14px rgba(60,45,30,.035)}
@@ -176,7 +184,10 @@
   .c2-bar .ibtn.sm{width:40px;height:40px}
   .c2-acts button{min-width:36px;height:34px}
   .c2-send{padding:4px 6px 6px}
-  .c2-box textarea{font-size:16px}
+  .c2-box{padding:4px;border-radius:24px}
+  .c2-box textarea{font-size:16px;min-height:44px;padding:11px 6px}
+  .c2-attach{width:44px!important;height:44px!important}
+  .c2-go{width:44px;height:44px}
   .c2-row{padding:8px 6px}
   .c2-search .inp{min-height:42px}
 }
