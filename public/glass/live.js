@@ -18,7 +18,7 @@ export function onEvent(e) {
     // Only what the open section (and an open drawer) shows is refetched.
     const DR = { mess:[...TEAMK, 'state'], notif:['notif', 'home'], wa:['wa'], zl:['zalo'], deal:['crm'], proj:['projects', 'state'], note:['memory'], post:['content'], item:['agenda', 'tasks'], meet:['meet'] };
     const dr = DR[S.drawer?.type] || [];
-    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'pendingReplies' || k === 'inboxAll' || k === 'notif'); evKeys.clear();
+    const keys = [...evKeys].filter((k) => ROUTES[S.route].needs.includes(k) || dr.includes(k) || k === 'inboxAll' || k === 'notif'); evKeys.clear();
     const tlId = evRun && S.drawer?.type === 'proj' ? S.drawer.id : null, evRunChat = evRun;
     evRun = false;
     if (keys.length) { await load(keys); render({ calm:true }); if (S.drawer && S.drawer.type !== 'proj') renderDrawer(); }

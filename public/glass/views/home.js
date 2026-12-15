@@ -1,9 +1,8 @@
 // Pult: Главная. Kai 7.12.2026: только цифры и то, что ждёт его. Соцсети и реклама виджетами
 // (views/social.js), заявки и созвоны с рекламы, дела на решение и его задачи. Остальное
 // живёт на своих страницах.
-import { postTarget } from '../context.js';
 import { asked, D, optionalAvailable } from '../data.js';
-import { clean, esc, scrub, toTs } from '../format.js';
+import { clean, esc, plural, scrub, toTs } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, need, ph, tile } from '../parts.js';
 import { S } from '../state.js';
@@ -46,31 +45,19 @@ function adsHtml() {
 export function decisions() {
   const rows = asked().map((a) => ({ k:'ask', id:a.id, at:toTs(a.at) || 0, t:a.question || a.title || 'Нужно твоё решение', s:a.project || 'Помощник' }));
   const mkt = D.mkt;
-  for (const t of (mkt?.tasks || []).filter((x) => x.status === MKT_WAIT)) rows.push({ k:'mkt', nav:`marketing?task=${t.id}`, id:t.id, at:t.updated_at || 0, t:t.title, s:`Маркетинг${t.owner ? ` · ${t.owner}` : ''}` });
-  for (const p of mkt?.content?.waiting || []) rows.push({ k:'posts', id:p.id, nav:postTarget(p), at:toTs(p.updated_at) || 0, t:p.topic || p.text || `Публикация #${p.id}`, s:`Маркетинг · ${p.network}` });
-  // The feed has no shared priority field. Only explicit urgency outranks recency.
-  const urgent = (r) => /^(?:срочно|важно|urgent)(?:[!:.\s]|$)/iu.test(String(r.t || "").trim());
-  return rows.sort((a, b) => Number(urgent(b)) - Number(urgent(a)) || b.at - a.at);
-}
-export function decisionLabel(r) {
-  if (r.k === 'posts') return 'К посту';
-  if (r.k === 'mkt') return 'К задаче';
-  return /(?:^|\s)(?:оплатить\s+)?сч[её]т(?:[.,?!:]|\s|$)/iu.test(r.t) ? 'К счёту' : 'К вопросу';
-}
-
-export function decisionList(rows, className, row) {
-  const expanded = Boolean(S.ui.allDecisions);
-  const toggle = rows.length > 3 ? `<button type="button" class="decision-toggle" data-decisions aria-controls="decision-list" aria-expanded="${expanded}">${expanded ? 'Свернуть' : 'Все ' + rows.length}</button>` : '';
-  return `<ul id="decision-list" class="${className} ${expanded ? 'expanded' : ''}">${rows.map(row).join('')}</ul>${toggle}`;
+  for (const t of (mkt?.tasks || []).filter((x) => x.status === MKT_WAIT)) rows.push({ k:'mkt', id:t.id, at:t.updated_at || 0, t:t.title, s:`Маркетинг${t.owner ? ` · ${t.owner}` : ''}` });
+  const posts = (mkt?.content?.waiting || []).length;
+  if (posts) rows.push({ k:'posts', id:'posts', at:Math.max(...mkt.content.waiting.map((p) => toTs(p.updated_at) || 0)), t:`${posts} ${plural(posts, 'пост ждёт', 'поста ждут', 'постов ждут')} одобрения`, s:'Маркетинг · контент' });
+  return rows.sort((a, b) => b.at - a.at);
 }
 function decisionsHtml() {
   const row = (r) => {
-    const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${esc(r.nav)}"`;
-    return `<li class="it"><button type="button" class="it-btn" ${attr}><div class="it-m"><div class="it-t">${txt(r.t, 140)}</div><div class="it-s">${esc(r.s)}</div></div><span class="it-r">${decisionLabel(r)}</span></button></li>`;
+    const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${r.k === 'posts' ? 'marketing/content' : 'marketing'}"`;
+    return `<li class="it"><button type="button" class="it-btn" ${attr}><div class="it-m"><div class="it-t">${txt(r.t, 140)}</div><div class="it-s">${esc(r.s)}</div></div><span class="it-r">${I('chevR', 14)}</span></button></li>`;
   };
   const body = need(['home'], () => {
     const rows = decisions();
-    return rows.length ? decisionList(rows, 'list', row) : emptyBox('check', 'Решений не ждут', 'Когда сотрудникам понадобится твоё слово, вопрос появится здесь');
+    return rows.length ? `<ul class="list">${rows.slice(0, 8).map(row).join('')}</ul>${rows.length > 8 ? `<p class="muted gap">И ещё ${rows.length - 8}</p>` : ''}` : emptyBox('check', 'Решений не ждут', 'Когда сотрудникам понадобится твоё слово, вопрос появится здесь');
   });
   const n = D.home ? decisions().length : null;
   return `<section class="panel" aria-labelledby="home-dec"><div class="p-h"><span class="p-ic">${I('help', 12)}</span><div><h2 id="home-dec">Ждут твоего решения${n ? ` <span class="muted num">${n}</span>` : ''}</h2></div></div>${body}</section>`;
@@ -81,8 +68,8 @@ export function renderHome() {
   // Идущее собрание видно сразу, итог прошлого живёт в Telegram и на странице отдела.
   const live = D.meet?.current ? meetPanel() : '';
   return `${ph('Главная', esc(date.charAt(0).toUpperCase() + date.slice(1)), meetBtn())}${live}
-  <div class="home-2">${decisionsHtml()}${todosWidget()}</div>
-  ${pipelinePanel()}
   ${socialRow('tile')}
-  ${adsHtml()}`;
+  ${adsHtml()}
+  ${pipelinePanel()}
+  <div class="home-2">${decisionsHtml()}${todosWidget()}</div>`;
 }

@@ -484,14 +484,9 @@ function replyDetails(id, text, ownSendId = null) {
   if (!item) throw new SendNotAttempted('Нет такого сообщения');
   if (item.status === 'send_uncertain') throw new SendUncertain();
   if (item.status === 'replied') throw new SendNotAttempted('На это сообщение уже ответили');
-  // Pre-upgrade rows may lack a card id. Keep the hold until the owner reconciles delivery.
-  const legacy = get(`SELECT id, status FROM outbox WHERE kind='inbox_reply' AND key=?
-    AND status IN ('pending','sending','uncertain')
-    AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.id') IS NULL ELSE 1 END
-    AND id != ? LIMIT 1`, sendKey(item.source, item.chat_id, text?.trim() || item.draft || ''), ownSendId ?? -1);
-  const row = legacy || inboxSends(id).find((r) => r.id !== ownSendId);
+  const row = inboxSends(id).find((r) => r.id !== ownSendId);
   if (row?.status === 'uncertain') {
-    update(id, { status: 'send_uncertain', draft: text?.trim() || item.draft });
+    update(id, { status: 'send_uncertain' });
     throw new SendUncertain();
   }
   if (row || item.status === 'sending') throw new SendNotAttempted('Ответ уже в очереди или отправляется');
@@ -512,7 +507,7 @@ function replyDetails(id, text, ownSendId = null) {
 
 export function queueInboxReply(id, { text } = {}) {
   const { item, body } = replyDetails(id, text);
-  return queueSend({ kind: 'inbox_reply', runId: `inbox:${item.id}`, channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } });
+  return queueSend({ kind: 'inbox_reply', channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } });
 }
 
 export async function replyItem(id, { text, outboxId = null } = {}) {
@@ -538,7 +533,7 @@ export async function replyItem(id, { text, outboxId = null } = {}) {
   };
   try {
     if (outboxId === null) {
-      await sendOnce({ kind: 'inbox_reply', runId: `inbox:${item.id}`, channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } }, deliver);
+      await sendOnce({ kind: 'inbox_reply', channel: item.source, target: item.chat_id, text: body, payload: { id: item.id, text: body } }, deliver);
     } else {
       await deliver();
     }

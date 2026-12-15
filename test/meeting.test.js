@@ -86,8 +86,6 @@ test('meeting chat: the chair opens, people talk in turns and hear each other, t
 
 test('meeting chat: Kai writes in, the one he names answers next; «подвести итог» closes; no tool = the closing line is the summary', async () => {
   const stop = mt.startMeetings();
-  let release;
-  hold = new Promise((resolve) => { release = resolve; });
   try {
     let go; holdAll = new Promise((r) => { go = r; });
     const m = mt.startMeeting();
@@ -99,13 +97,12 @@ test('meeting chat: Kai writes in, the one he names answers next; «подвес
     assert.equal(reply.author, 'Фёдор');
     assert.ok(msgs.indexOf(reply) > k);
     const w = mt.wrapUp(m.id);
-    release();
     assert.ok(w.status !== 'идёт' || w.turn?.kind === 'close' || (w.queue.length === 1 && w.queue[0].kind === 'close'), 'only the closing line is left');
     const done = await settle(m.id, (x) => x.status !== 'идёт');
     assert.equal(done.status, 'готово');
     assert.match(done.summary, /Решили усилить Threads/);
     assert.throws(() => mt.say(m.id, 'ещё'), /закончилось/);
-  } finally { hold = null; release(); stop(); }
+  } finally { stop(); }
 });
 
 test('department meeting: its head chairs, the rest of the department talks', async () => {

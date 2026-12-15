@@ -7,7 +7,6 @@ test('limit and access errors are told apart', () => {
   assert.equal(failureKind("You've hit your 5-hour limit · resets 9:50pm"), 'limit');
   assert.equal(failureKind('Your payment is past due'), 'access');
   assert.equal(failureKind('Please run /login'), 'access');
-  assert.equal(failureKind('Your organization has disabled Claude subscription access for Claude Code'), 'access');
   assert.equal(failureKind('обычная ошибка сети'), null);
 });
 test('reset time is read from the message', () => {

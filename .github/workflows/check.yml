@@ -25,3 +25,18 @@ jobs:
       # onnxruntime's postinstall downloads native binaries the tests never need.
       - run: npm ci --ignore-scripts
       - run: npm run check
+  school:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: school
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: school/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check

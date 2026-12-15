@@ -8,7 +8,7 @@ import { clean, esc, plural, scrub, toTs, when } from '../format.js';
 import { I } from '../icons.js';
 import { need } from '../parts.js';
 import { S } from '../state.js';
-import { adLeads, decisions, decisionLabel, decisionList } from './home.js';
+import { adLeads, decisions } from './home.js';
 import { meetBtn, meetPanel } from './meeting.js';
 import { socialRow } from './social.js';
 import { todosWidget } from './todos.js';
@@ -47,9 +47,9 @@ function kpi(o) {
 function kpis() {
   const dec = D.home ? decisions() : null;
   const crmOn = optionalAvailable('crm'), l = D.crm && crmOn ? adLeads(D.crm.clients) : null;
-  const posts = dec?.filter((r) => r.k === 'posts').length || 0, asks = dec?.filter((r) => r.k !== 'posts').length || 0;
+  const posts = dec?.find((r) => r.k === 'posts'), asks = dec?.filter((r) => r.k !== 'posts').length || 0;
   const tiles = [
-    kpi({ main:true, lab:'Ждут тебя', ic:'help', nav:'home', val: dec ? nf(dec.length) : sk(), sub: dec ? (dec.length ? [asks && `вопросов ${asks}`, posts && `${posts} ${plural(posts, 'пост', 'поста', 'постов')}`].filter(Boolean).join(' · ') : 'всё решено') : '' }),
+    kpi({ main:true, lab:'Ждут тебя', ic:'help', nav:'home', val: dec ? nf(dec.length) : sk(), sub: dec ? (dec.length ? [asks && `вопросов ${asks}`, posts && posts.t.split(' ')[0] + ' ' + plural(Number(posts.t.split(' ')[0]), 'пост', 'поста', 'постов')].filter(Boolean).join(' · ') : 'всё решено') : '' }),
     kpi({ lab:'Заявки с рекламы', ic:'inbox', nav:'crm', val: l ? nf(l.ads) : !crmOn || S.err.crm ? '—' : sk(), sub: l ? `созвонов ${l.calls} · всего ${l.all}` : !crmOn ? 'CRM не подключена' : '' }),
   ];
   return `${socialRow('dw')}<section class="dk dk-2" aria-label="Главные цифры">${tiles.join('')}</section>`;
@@ -81,10 +81,10 @@ function decide() {
   const body = need(['home'], () => {
     const rows = decisions();
     if (!rows.length) return `<div class="dw-empty">${I('check', 15)}<b>Решений не ждут</b><span>Вопрос сотрудника появится здесь</span></div>`;
-    return decisionList(rows, 'dw-l', (r) => {
-      const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${esc(r.nav)}"`;
-      return `<li><button type="button" class="dw-row" ${attr}><span class="dw-ri">${I(r.k === 'ask' ? 'help' : r.k === 'posts' ? 'doc' : 'megaphone', 14)}</span><span class="dw-rm"><b>${t(r.t, 120)}</b><small>${esc(r.s)}</small></span><span class="dw-go">${decisionLabel(r)}</span></button></li>`;
-    });
+    return `<ul class="dw-l">${rows.slice(0, 6).map((r) => {
+      const attr = r.k === 'ask' ? `data-askopen="${esc(r.id)}"` : `data-nav="${r.k === 'posts' ? 'marketing/threads' : 'marketing'}"`;
+      return `<li><button type="button" class="dw-row" ${attr}><span class="dw-ri">${I(r.k === 'ask' ? 'help' : r.k === 'posts' ? 'doc' : 'megaphone', 14)}</span><span class="dw-rm"><b>${t(r.t, 120)}</b><small>${esc(r.s)}</small></span><span class="dw-go">Открыть</span></button></li>`;
+    }).join('')}</ul>${rows.length > 6 ? `<p class="dw-more">И ещё ${rows.length - 6}</p>` : ''}`;
   });
   const n = D.home ? decisions().length : 0;
   return `<section class="dw dw-dec" aria-labelledby="dw-dec"><div class="dw-h"><h2 id="dw-dec">Ждут твоего решения</h2>${n ? `<span class="dw-n">${n}</span>` : ''}</div>${body}</section>`;
@@ -158,12 +158,14 @@ export function renderDash() {
   const live = D.meet?.current ? meetPanel() : '';
   // Планер начинается с недели, как дневник; Стекло и Финансы с цифр, как панель управления.
   if (document.documentElement.dataset.theme === 'planner') {
-    return `<div class="dash">${hello()}${live}<div class="dg dg-a">${todosWidget({ dash:true })}${decide()}</div>${week()}${kpis()}
+    return `<div class="dash">${hello()}${live}${week()}${kpis()}
+    <div class="dg dg-a">${todosWidget({ dash:true })}${decide()}</div>
     <div class="dg dg-c">${habits()}${ads()}</div>
     ${kanban()}
   </div>`;
   }
-  return `<div class="dash">${hello()}${live}<div class="dg dg-a">${decide()}${todosWidget({ dash:true })}</div>${kpis()}
+  return `<div class="dash">${hello()}${live}${kpis()}
+    <div class="dg dg-a">${decide()}${todosWidget({ dash:true })}</div>
     ${kanban()}
     <div class="dg dg-c">${week()}${habits()}${ads()}</div>
   </div>`;

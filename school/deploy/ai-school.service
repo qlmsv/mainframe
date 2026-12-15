@@ -1,0 +1,21 @@
+[Unit]
+Description=AI-школа Kai: Telegram-бот и Mini App
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=__DIR__
+EnvironmentFile=__DIR__/.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning __DIR__/src/index.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+NoNewPrivileges=yes
+StandardOutput=append:__DIR__/data/school.log
+StandardError=append:__DIR__/data/school.log
+
+[Install]
+WantedBy=multi-user.target

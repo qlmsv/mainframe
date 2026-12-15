@@ -30,22 +30,23 @@ export function renderNavigation() {
   const key = desktop.join(',');
   if (navigationKey === key) return;
   navigationKey = key;
-  const focus = document.activeElement?.closest('#tabs, #rail, #tabbar') && focusSel(document.activeElement);
-  $('#tabs').innerHTML = `${desktop.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}`;
+  const focus = focusSel(document.activeElement);
+  $('#tabs').innerHTML = `${desktop.map((k) => `<button class="tab" type="button" data-nav="${goOf(k)}">${PLACES[k].t}</button>`).join('')}<button class="tab tab-more" type="button" data-menu="tabs" aria-haspopup="true" aria-expanded="${S.menu === 'tabs'}" aria-controls="menu" aria-label="Ещё: память, система" title="Ещё">${I('dots', 18)}</button>`;
   // Боковая панель (темы Стекло и Финансы на компьютере): иконки разделов, по наведению раскрывается с подписями.
   const rail = $('#rail');
-  if (rail) rail.innerHTML = `<span class="r-logo" aria-hidden="true">${I('ai', 16)}</span>${desktop.map((k) => `<button class="rbtn" type="button" data-nav="${goOf(k)}" aria-label="${PLACES[k].t}">${I(PLACES[k].ic, 18)}<span class="rl">${PLACES[k].t}</span></button>`).join('')}`;
+  if (rail) rail.innerHTML = `<span class="r-logo" aria-hidden="true">${I('ai', 16)}</span>${desktop.map((k) => `<button class="rbtn" type="button" data-nav="${goOf(k)}" aria-label="${PLACES[k].t}">${I(PLACES[k].ic, 18)}<span class="rl">${PLACES[k].t}</span></button>`).join('')}<span class="r-sp"></span>${MENU.filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button class="rbtn" type="button" data-nav="${goOf(k)}" aria-label="${t}">${I(ic, 18)}<span class="rl">${t}</span></button>`).join('')}`;
   $('#tabbar').innerHTML = `${phone.map((k) => `<button class="tb" type="button" data-nav="${goOf(k)}">${I(PLACES[k].ic, 20)}<span>${PLACES[k].t}</span></button>`).join('')}<button class="tb" type="button" data-menu="bar" aria-haspopup="true" aria-expanded="${S.menu === 'bar'}" aria-controls="menu">${I('dots', 20)}<span>Ещё</span></button>`;
   markNav();
-  if (focus) [...document.querySelectorAll(`#tabs ${focus}, #rail ${focus}, #tabbar ${focus}`)].find((b) => b.getClientRects().length)?.focus({ preventScroll:true });
+  if (focus) document.querySelector(`#tabs ${focus}, #tabbar ${focus}`)?.focus({ preventScroll:true });
 }
 export function buildNav() {
   renderNavigation();
   $('#bell').innerHTML = I('bell', 17);
+  $('#inbBtn').innerHTML = I('inbox', 18);
   const u = $('#user');
   u.removeAttribute('data-nav'); u.dataset.menu = 'top';
   u.setAttribute('aria-haspopup', 'true'); u.setAttribute('aria-expanded', 'false'); u.setAttribute('aria-controls', 'menu');
-  u.setAttribute('aria-label', 'Меню: память, система и тема');
+  u.setAttribute('aria-label', 'Меню: память, система');
   const m = document.createElement('nav');
   m.id = 'menu'; m.className = 'menu'; m.setAttribute('aria-label', 'Ещё'); m.hidden = true;
   $('#win').appendChild(m);
@@ -69,10 +70,10 @@ export function openMenu(from) {
   const m = $('#menu'); S.menu = from;
   // The phone «Ещё» also holds the places that did not fit the bar.
   m.innerHTML = (from === 'bar' ? MORE_PHONE : MENU).filter(([k]) => routeAvailable(k)).map(([k, t, ic]) => `<button type="button" data-nav="${goOf(k)}">${I(ic, 17)}<span>${t}</span></button>`).join('') + themeRow();
-  m.dispatchEvent(new Event('menu-ready', { bubbles:true }));
   m.hidden = false; m.className = `menu from-${from}`;
   document.body.classList.add('menu-open');
   m.style.left = m.style.top = '';
+  if (from === 'tabs') { const b = $('#tabs [data-menu]').getBoundingClientRect(), w = $('#win').getBoundingClientRect(); m.style.left = `${Math.max(8, b.right - w.left - 250)}px`; m.style.top = `${b.bottom - w.top + 8}px`; }
   markNav();
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.menu === from)));
   m.querySelector('button')?.focus();
@@ -82,7 +83,7 @@ export function closeMenu(refocus = false) {
   const from = S.menu; S.menu = null; $('#menu').hidden = true;
   document.body.classList.remove('menu-open');
   document.querySelectorAll('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
-  if (refocus) [...document.querySelectorAll('[data-menu]')].find((b) => b.dataset.menu === from && b.getClientRects().length)?.focus();
+  if (refocus) $(`[data-menu="${from}"]`)?.focus();
 }
 // Search across deals, AI employees, tasks and course leads that are loaded.
 export function search(q) {

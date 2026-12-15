@@ -13,7 +13,7 @@ import { sessionEnv, resolveModel, isClaude } from './models.js';
 import { logged } from './oops.js';
 
 export const LIMIT_RE = /hit your [\w -]*limit|usage limit|limit reached|out of (?:extra )?usage/i;
-export const ACCESS_RE = /organization has disabled Claude subscription access|payment is past due|past due|can't use your Claude subscription|cannot use your Claude subscription|settings\/billing|subscription (?:has )?(?:expired|ended|is inactive|was cancel)|Failed to authenticate|OAuth session expired|login reached its time limit|Invalid API key|Please run \/login/i;
+export const ACCESS_RE = /payment is past due|past due|can't use your Claude subscription|cannot use your Claude subscription|settings\/billing|subscription (?:has )?(?:expired|ended|is inactive|was cancel)|Failed to authenticate|OAuth session expired|login reached its time limit|Invalid API key|Please run \/login/i;
 
 export function failureKind(text) {
   const t = String(text || '');

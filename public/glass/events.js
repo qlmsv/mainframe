@@ -4,30 +4,16 @@ import { D, asked, clients, empName, stageOf } from './data.js';
 import { backOrClose, closeDrawer, openDrawer, renderDrawer } from './drawers/drawers.js';
 import { EDIT, openDealEdit, openMemberEdit, openSchedEdit, openStageEdit, openStepEdit, setWhy } from './drawers/edit.js';
 import { ask, loadPast, openRecall, runRecall } from './drawers/items.js';
-import { loadEarlierTimeline, loadTimeline, openProject } from './drawers/project.js';
+import { loadAskPhotos, loadTimeline, openProject } from './drawers/project.js';
 import { $, clean } from './format.js';
 import { go, openNotif } from './notify.js';
-import { renderPendingReplies, routeSnapshots, hintsOn, render, setRoute } from './render.js';
+import { hintsOn, render, setRoute } from './render.js';
 import { EP, S } from './state.js';
 import { closeMenu, openMenu, search, setEye, setTheme, toast } from './ui.js';
 import { sendLater, undoLater } from './undo.js';
 import { openMsg, readAll, refreshMsg, waWatch, zlWatch } from './views/inbox.js';
 import { PWA, dashboardUrl, installApp, pushOff, pushOn, pushPref, pushStatus } from './views/install.js';
-import { openDecision } from './views/chat.js';
 import { mktStaff } from './views/marketing.js';
-
-async function sendReply(id, text, done) {
-  return act(() => api(`/api/inbox/${encodeURIComponent(id)}/reply`, { method:'POST', body:{ text } }), '', ['pendingReplies','inboxAll'], (result) => {
-    if (result.queued) {
-      const { id:sendId, dueAt } = result.queued;
-      const pending = S.data.pendingReplies ||= [];
-      if (!pending.some((r) => r.id === sendId)) pending.push({id:sendId, due_at:dueAt, item_id:id, name:D.inboxAll?.find((i) => String(i.id) === String(id))?.name});
-      renderPendingReplies();
-      setTimeout(() => load(['pendingReplies','inboxAll']).then(() => render({calm:true})), Math.max(0, dueAt - Date.now()) + 500);
-    } else toast('Ответ отправлен');
-    done?.();
-  });
-}
 
 /* ================= Events ================= */
 document.addEventListener('click', async (e) => {
@@ -36,25 +22,6 @@ document.addEventListener('click', async (e) => {
   const mb = t.closest('[data-menu]'); if (mb) { e.preventDefault(); const from = mb.dataset.menu, was = S.menu; closeMenu(); if (was !== from) openMenu(from); return; }
   if (S.menu && !t.closest('#menu')) closeMenu();
   const ths = t.closest('[data-theme-set]'); if (ths) { setTheme(ths.dataset.themeSet); return; }
-  const toggle = t.closest('[data-decisions]');
-  if (toggle) {
-    S.ui.allDecisions = !S.ui.allDecisions;
-    const list = $('#decision-list');
-    list.classList.toggle('expanded', S.ui.allDecisions);
-    toggle.setAttribute('aria-expanded', String(S.ui.allDecisions));
-    toggle.textContent = S.ui.allDecisions ? 'Свернуть' : 'Все ' + list.children.length;
-    if (!S.ui.allDecisions) toggle.scrollIntoView({block:'nearest'});
-    return;
-  }
-  const cancel = t.closest('[data-cancel-reply]');
-  if (cancel) {
-    const id = Number(cancel.dataset.cancelReply);
-    return once(`[data-cancel-reply="${id}"]`, async () => {
-      await act(() => api(`/api/outbox/replies/${id}/cancel`, { method:'POST', body:{} }), 'Отправка отменена');
-      await load(['pendingReplies','inboxAll']);
-      render({calm:true}); renderDrawer();
-    });
-  }
   if (t.closest('[data-undo]')) return undoLater();
   // Мои задачи: галочка (и обратно) и удаление, список сразу перерисовывается без задачи.
   const tdn = t.closest('[data-todo-done]'); if (tdn) { const id = tdn.dataset.todoDone, done = tdn.dataset.to === '1'; return once(`[data-todo-done="${CSS.escape(id)}"]`, () => act(() => api(`/api/todos/${id}`, { method:'PATCH', body:{ done } }), '', ['todos'])); }
@@ -118,9 +85,8 @@ document.addEventListener('click', async (e) => {
   }
   const nd = t.closest('[data-note-del]'); if (nd) { const name = nd.dataset.noteDel; if (await ask('Удалить эту заметку из памяти? ИИ перестанет её помнить.')) { const ok = await act(() => api(`/api/memory/${encodeURIComponent(name)}`, { method:'DELETE' }), 'Заметка удалена', ['memory']); if (ok) closeDrawer(); } return; }
   if (t.closest('[data-edit-del]') && EDIT?.del) { const d0 = EDIT.del, keys = EDIT.reload || []; if (await ask(d0.ask)) { const ok = await act(d0.run, d0.ok || 'Удалено', keys); if (ok) closeDrawer(); } return; }
-  const nfg = t.closest('[data-nfgo]'); if (nfg) { go(nfg.dataset.nfgo); return; }
+  const nfg = t.closest('[data-nfgo]'); if (nfg) { closeDrawer(); go(nfg.dataset.nfgo); return; }
   if (t.closest('[data-hint]')) { S.ui.hintsBy = { ...S.ui.hintsBy, [S.route]: !hintsOn() }; return render({ calm:true }); }
-  if (t.closest('[data-route-back]')) { if (routeSnapshots.size) history.back(); else go(S.route); return; }
   const nav = t.closest('[data-nav]'); if (nav) { e.preventDefault(); $('#sres').classList.remove('on'); return go(nav.dataset.nav); }
   const retry = t.closest('[data-retry]'); if (retry) { const keys = retry.dataset.retry.split(',').filter((k) => EP[k]); keys.forEach((k) => { delete S.err[k]; }); render({ calm:true }); await load(keys); return render({ calm:true }); }
   const tlr = t.closest('[data-tl]'); if (tlr) { delete S.tlErr[tlr.dataset.tl]; renderDrawer(); return loadTimeline(Number(tlr.dataset.tl)); }
@@ -131,24 +97,13 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-wa]')) { openDrawer({ type:'wa' }); await load(['wa']); renderDrawer(); if (['qr', 'connecting'].includes(D.wa?.state)) waWatch(); return; }
   if (t.closest('[data-wa-link]')) { const ok = await act(() => api('/api/whatsapp/link', { method:'POST', body:{} }), null, ['wa']); if (ok) { renderDrawer(); waWatch(); } return; }
   if (t.closest('[data-wa-unlink]')) { if (await ask('Отвязать WhatsApp? Новые сообщения перестанут приходить во «Входящие».')) await act(() => api('/api/whatsapp/unlink', { method:'POST', body:{} }), 'WhatsApp отвязан', ['wa'], () => renderDrawer()); return; }
-  const linkDeal = t.closest('[data-inb-deal]'); if (linkDeal) return openDrawer({ type:'deal', id:linkDeal.dataset.inbDeal, originMsg:linkDeal.dataset.msg, back:S.drawer?.type === 'msg' ? { ...S.drawer } : null });
-  if (t.closest('[data-crm-clear]')) { S.ui.crmFilter = null; history.replaceState(history.state, '', '#crm'); S.address = 'crm'; return render({ calm:true }); }
-  const fk = t.closest('[data-fin-kind]'); if (fk) { S.ui.finKind = fk.dataset.finKind; return render({ calm:true }); }
   const ib = t.closest('[data-inb]'); if (ib) return openMsg(ib.dataset.inb);
   if (t.closest('[data-inbclose]')) { S.ui.inb.sel = null; return render({ calm:true }); }
   if (t.closest('[data-inbread]')) { await act(readAll, 'Всё прочитано', ['inboxAll']); return; }
   const isd = t.closest('[data-inbsend]'); if (isd) {
-    const id = isd.dataset.inbsend, url = `/api/inbox/${encodeURIComponent(id)}`;
-    return once(`[data-inbsend="${CSS.escape(id)}"]`, async () => {
-      const i = await act(() => api(url));
-      if (typeof i?.draft !== 'string' || !i.draft.trim() || !['new', 'routed', 'error'].includes(i.status)) return;
-      const draft = i.draft.trim(), prompt = `Отправить ${clean(i.name) || 'собеседнику'}:\n\n${draft}`;
-      // A long native Telegram confirmation may not display; review it in the editor instead.
-      if (prompt.length > 240) return openMsg(id);
-      if (await ask(prompt)) {
-        await sendReply(id, draft);
-      }
-    });
+    const id = isd.dataset.inbsend, i = D.inboxAll?.find((x) => String(x.id) === id); if (!i?.draft) return;
+    if (await ask(`Отправить ${clean(i.name) || 'собеседнику'}: «${clean(i.draft)}»?`)) await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text: i.draft } }), 'Ответ отправлен', ['inboxAll']);
+    return;
   }
   const isk = t.closest('[data-inbskip]'); if (isk) {
     const ids = isk.dataset.inbskip.split(',').filter(Boolean);
@@ -168,7 +123,7 @@ document.addEventListener('click', async (e) => {
     const ta = $(`#rpm${CSS.escape(id)}`); if (ta) ta.value = S.past[`draft${id}`].text || ta.value;
     return refreshMsg();
   }
-  const ao = t.closest('[data-askopen]'); if (ao) return openDecision(ao.dataset.askopen);
+  const ao = t.closest('[data-askopen]'); if (ao) { const a = asked().find((x) => String(x.id) === ao.dataset.askopen); if (!a) return; openDrawer({ type:'ask', id:a.id }); return loadAskPhotos(a); }
   const ch = t.closest('[data-choice]'); if (ch) {
     const a = asked().find((x) => String(x.id) === ch.dataset.ask); if (!a) return;
     const choice = a.choices[Number(ch.dataset.choice)];
@@ -229,7 +184,6 @@ document.addEventListener('click', async (e) => {
     if (inflight.has(sel) || !(await ask('Опубликовать этот пост сейчас?'))) return;
     return once(sel, () => act(() => api(`/api/content/posts/${id}/publish`, { method:'POST' }), 'Отправил в публикацию', ['content']));
   }
-  const tlEarlier = t.closest('[data-tl-earlier]'); if (tlEarlier) return loadEarlierTimeline(Number(tlEarlier.dataset.tlEarlier));
   const pm = t.closest('[data-past]'); if (pm) return loadPast(Number(pm.dataset.past));
   const dv = t.closest('[data-dview]'); if (dv) { S.ui.dview = dv.dataset.dview; return render({ calm:true }); }
 });
@@ -310,7 +264,7 @@ document.addEventListener('submit', async (e) => {
       await act(() => api(`/api/projects/${id}/message`, { method:'POST', body:{ prompt } }), 'Отправил', [], () => { clear(); loadTimeline(Number(id)); });
     } else if (kind === 'reply') {
       const text = str(fd.text); if (!text) return;
-      await sendReply(id, text, () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); render({ calm:true }); });
+      await act(() => api(`/api/inbox/${id}/reply`, { method:'POST', body:{ text } }), 'Ответ отправлен', ['inboxAll'], () => { clear(); if (S.drawer?.type === 'msg') closeDrawer(); else if (String(S.ui.inb.sel) !== String(id)) S.gone.add(`i${id}`); render({ calm:true }); });
     } else if (kind === 'why') {
       const text = str(fd.text); if (!text) return;
       await act(() => api(`/api/crm/${id}`, { method:'POST', body:{ stage:'lost', note:`Причина отказа: ${text}` } }), 'Причина сохранена', ['crm'], () => { clear(); if (S.drawer?.type === 'why') backOrClose(); });

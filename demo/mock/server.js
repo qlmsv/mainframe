@@ -137,6 +137,7 @@ route('GET', '/api/chats', () => db.chats);
 route('GET', '/api/log', () => db.log);
 route('GET', '/api/agenda', () => ({ events: [], reminders: [] }));
 route('GET', '/api/mkt', () => mktView());
+route('GET', '/api/school', () => db.school);
 route('GET', '/api/meetings', () => db.meet);
 route('GET', '/api/social', () => db.social);
 for (const n of ['instagram', 'threads', 'telegram', 'youtube', 'ads']) route('GET', `/api/social/${n}`, () => db[`sn_${n}`]);
@@ -144,7 +145,6 @@ route('GET', '/api/todos', () => todosView());
 route('GET', '/api/birthdays', () => ({ on: false, mode: 'approve', time: '10:00', upcoming: [], exclude: [], known: 0, lastCollect: null }));
 route('GET', '/api/pipeline', () => db.pipeline);
 route('GET', '/api/sessions', () => db.sessions);
-route('GET', '/api/outbox/replies', () => []);
 route('GET', '/api/outbox/uncertain', () => db.outbox);
 route('GET', '/api/push/status', () => ({ key: '', on: false, prefs: { ask: true, done: true, urgent: true, inbox: true, lead: true, post: false },
   kinds: { ask: 'Вопросы сотрудников', done: 'Готовые задачи', urgent: 'Срочные сообщения', inbox: 'Входящие', lead: 'Новые заявки', post: 'Посты' }, devices: 0, list: [] }));

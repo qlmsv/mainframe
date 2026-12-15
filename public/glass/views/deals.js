@@ -1,5 +1,4 @@
 // Pult: Воронка: сделки.
-import { filterClients } from '../context.js';
 import { CLOSED, D, NEG, SRC_IC, clients, dealSum, openDeals, optionalAvailable, stageOf, stages } from '../data.js';
 import { clean, dayWord, esc, isoDay, money, plural, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
@@ -63,7 +62,7 @@ export function dealCard(c) {
 }
 // Whom to write today: new leads first, then overdue steps, today's steps, deals without a step, stuck ones.
 export function todayList() {
-  return filterClients(openDeals(), S.ui.crmFilter || {}).map((c) => {
+  return openDeals().map((c) => {
     const f = dealFlags(c);
     const w = c.stage === 'new' ? { p:0, t: f.born ? `новая заявка, пришла ${ago(f.born)}` : 'новая заявка', hot: !f.born || Date.now() - f.born > 2 * 36e5 }
       : f.late ? { p:1, t:`шаг просрочен на ${f.late} ${plural(f.late, 'день', 'дня', 'дней')}`, hot:true }
@@ -86,10 +85,10 @@ export function todayPanel() {
 }
 export function renderDeals() {
   if (!optionalAvailable('crm')) return ph('Продажи', '') + emptyBox('deals', 'CRM не подключена', 'Воронка появится после подключения модуля.');
-  const all = filterClients(clients(), S.ui.crmFilter || {}), open = filterClients(openDeals(), S.ui.crmFilter || {});
+  const all = clients(), open = openDeals();
   const none = Boolean(D.crm) && !all.length;
   const head = phPlace(D.crm ? (none ? 'Сделок пока нет' : `${all.length} ${plural(all.length, 'сделка', 'сделки', 'сделок')}, ${open.length} в работе`) : 'CRM', none ? '' : btn('Новая сделка', 'plus', 'data-act="new-deal"', true));
-  if (none && !S.ui.crmFilter) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
+  if (none) return `${head}<div class="banner big"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку, и здесь появится доска по этапам: ${stages().filter((x) => !NEG.includes(x.id)).map((x) => esc(x.name)).join(', ')}. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
   const body = need(['crm'], () => {
     const st = stages();
     const banner = all.length ? '' : `<div class="banner"><span class="xi">${I('deals', 18)}</span><span><b>Сделок пока нет</b><small>Добавь первую заявку. Помощник будет напоминать о следующем шаге.</small></span>${btn('Новая сделка', 'plus', 'data-act="new-deal"', true)}</div>`;
@@ -111,7 +110,5 @@ export function renderDeals() {
     }).join('')}</div>`;
   }, `<div class="board">${[...Array(5)].map(() => '<div class="sk" style="height:300px;border-radius:20px"></div>').join('')}</div>`);
   // Kai 7.12.2026: в Продажах только CRM, доска или список, без панелей вокруг.
-  const filter = S.ui.crmFilter;
-  const banner = filter ? `<section class="panel"><h2>Выборка из аналитики</h2><p>${filter.from ? `С ${esc(new Date(Number(filter.from)).toLocaleDateString('ru'))}` : ''}${filter.to ? ` до ${esc(new Date(Number(filter.to) - 1).toLocaleDateString('ru'))}` : ''} · ${filter.sources?.length ? filter.sources.map(esc).join(', ') : 'все источники'}${filter.stage ? ` · ${esc(stageOf(filter.stage).name)}` : ''}</p><button class="btn sm" type="button" data-crm-clear>Сбросить фильтр</button><p class="muted">Дата относится к созданию заявки. Этап «Оплата» отражает статус сделки; даты и реестра оплат в CRM нет.</p></section>` : '';
-  return `${head}${banner}${need(['crm'], todayPanel, '')}<div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div></div>${body}`;
+  return `${head}<div class="toolbar"><div class="seg" role="group" aria-label="Вид"><button type="button" data-dview="board" aria-pressed="${S.ui.dview === 'board'}">Доска</button><button type="button" data-dview="list" aria-pressed="${S.ui.dview === 'list'}">Список</button></div></div>${body}`;
 }

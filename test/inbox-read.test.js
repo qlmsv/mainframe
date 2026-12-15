@@ -58,33 +58,3 @@ test('skipping a message marks it read', async () => {
   assert.ok(row(id).read_at > 0);
   assert.ok(now() >= row(id).read_at);
 });
-
-test('an oversized draft is never exposed as sendable list text, and the full draft can be reviewed and sent', async (t) => {
-  const { config } = await import('../src/config.js');
-  const delay = config.sendUndoSec;
-  config.sendUndoSec = 0;
-  t.after(() => { config.sendUndoSec = delay; });
-  const { findRoute } = await import('../src/router.js');
-  await import('../src/routes/inbox.js');
-  const id = add('whatsapp', 'long-draft-test', 'Короткий вопрос');
-  const boundaryId = add('whatsapp', 'boundary-draft-test', 'Другой вопрос');
-  await settle();
-  const draft = 'Первый абзац.\n\n' + 'Длинный текст. '.repeat(40) + 'Последние слова.';
-  const boundary = 'x'.repeat(400);
-  run('UPDATE inbox SET draft = ? WHERE id = ?', draft, id);
-  run('UPDATE inbox SET draft = ? WHERE id = ?', boundary, boundaryId);
-  const list = findRoute('GET', '/api/inbox').handler({ url: new URL('http://localhost/api/inbox?filter=all&lite=1') });
-  const preview = list.find((item) => item.id === id);
-  assert.equal(preview.text, 'Короткий вопрос');
-  assert.equal(preview.cut, true);
-  assert.equal(preview.draftCut, true);
-  assert.equal(preview.draft, null);
-  assert.equal(list.find((item) => item.id === boundaryId).draft, boundary);
-  const detail = findRoute('GET', `/api/inbox/${id}`);
-  const full = detail.handler({ p: detail.p });
-  assert.equal(full.draft, draft);
-  const reply = findRoute('POST', `/api/inbox/${id}/reply`);
-  await assert.rejects(reply.handler({ p: reply.p, body: { text: preview.draft } }), /Подтверди текст/);
-  await reply.handler({ p: reply.p, body: { text: full.draft } });
-  assert.equal(sent.at(-1), draft);
-});

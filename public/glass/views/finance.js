@@ -1,7 +1,6 @@
 // Pult: Доходы и расходы.
-import { movementKind } from '../context.js';
 import { D, PAL } from '../data.js';
-import { NB, barChart, cap1, curRows, dShort, dayWord, esc, hm, isoDay, merchantName, money, sumRub, toRub, toTs, txt, when } from '../format.js';
+import { NB, barChart, cap1, countOps, curRows, dShort, dayWord, esc, hm, isoDay, merchantName, money, plural, sumRub, toRub, toTs, txt, when } from '../format.js';
 import { I } from '../icons.js';
 import { emptyBox, foldPanel, kc, kv, need, phPlace, tile } from '../parts.js';
 import { S } from '../state.js';
@@ -14,7 +13,7 @@ export const MONTHS = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн
 export function byMonth(items, n = 6) {
   const now = new Date(), keys = [...Array(n)].map((_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 15); return monthKey(d); });
   const inc = Object.fromEntries(keys.map((k) => [k, 0])), exp = { ...inc };
-  for (const x of items || []) { if (movementKind(x) === 'other') continue; const k = monthKey(x.at); if (!(k in inc)) continue; const v = toRub(x.amount, x.currency) || 0; if (x.direction === 'in') inc[k] += v; else exp[k] += v; }
+  for (const x of items || []) { const k = monthKey(x.at); if (!(k in inc)) continue; const v = toRub(x.amount, x.currency) || 0; if (x.direction === 'in') inc[k] += v; else exp[k] += v; }
   return { keys, labels: keys.map((k) => MONTHS[Number(k.slice(5)) - 1]), inc: keys.map((k) => inc[k]), exp: keys.map((k) => exp[k]) };
 }
 export function catsRub(f) {
@@ -28,15 +27,12 @@ export const pct = (p) => (p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`);
 export function renderFinance() {
   const f = D.finance;
   const rd = toTs(f?.rates?.date) ? `курс ЦБ на ${dShort(toTs(f.rates.date))}` : '';
-
-  const month = (f?.items || []).filter((x) => monthKey(x.at) === monthKey(Date.now()));
-  const totals = (kind) => { const groups = new Map(); for (const x of month.filter((x) => movementKind(x) === kind)) groups.set(x.currency, (groups.get(x.currency) || 0) + Number(x.amount || 0)); return groups.size ? [...groups].map(([c,n]) => money(n,c)).join(' + ') : 'Нет записей'; };
-  const fresh = S.loadedAt?.finance ? `Загружено ${when(S.loadedAt.finance)}` : 'Время загрузки неизвестно';
+  const capOps = (rows) => { const n = countOps(rows), c = (rows || []).length; return n ? `${n} ${plural(n, 'операция', 'операции', 'операций')}${c > 1 ? `, ${c} ${plural(c, 'валюта', 'валюты', 'валют')}` : ''}` : 'операций нет'; };
   const tiles = [
     tile({ lab:'Выручка за месяц', ic:'wallet', icr:true, val: kv(['finance'], () => money(sumRub(f.clientsMonth), 'RUB', { approx:true })), cap: kc(['finance'], () => `оплаты клиентов, всего пришло ${money(sumRub(f.incomeMonth), 'RUB', { approx:true })}`) }),
-    tile({ lab:'Расходы за месяц', ic:'card', icr:true, val: kv(['finance'], () => totals('out')), cap:'в загруженных операциях, без обменов и переводов' }),
-    tile({ lab:'Поступления за месяц', ic:'wallet', icr:true, val: kv(['finance'], () => totals('in')), cap:'в загруженных операциях, без обменов и переводов' }),
-    tile({ lab:'Другие движения', ic:'coins', icr:true, val: kv(['finance'], () => totals('other')), cap:'переводы и обмены, загруженные за месяц' }),
+    tile({ lab:'Расходы за месяц', ic:'card', icr:true, val: kv(['finance'], () => money(sumRub(f.month), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.month)) }),
+    tile({ lab:'Потрачено за 7 дней', ic:'calendar', icr:true, val: kv(['finance'], () => money(sumRub(f.week), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.week)) }),
+    tile({ lab:'Потрачено сегодня', ic:'clock', icr:true, val: kv(['finance'], () => money(sumRub(f.today), 'RUB', { approx:true })), cap: kc(['finance'], () => capOps(f.today)) }),
   ].join('');
   const chart = need(['finance'], () => { const m = byMonth(f.items, 6); return barChart({ labels:m.labels, vals:m.inc, vals2:m.exp, money:true, now:5, label:'Доходы и расходы по месяцам' }); }, '<div class="sk" style="height:220px"></div>');
   const accs = need(['finance'], () => {
@@ -60,8 +56,7 @@ export function renderFinance() {
     return `<table class="tbl"><thead><tr><th>Валюта</th><th class="r">Сегодня</th><th class="r">7 дней</th><th class="r">Месяц</th></tr></thead><tbody>${curs.map((c) => `<tr><td><b>${esc(c)}</b></td><td class="r">${g(f.today, c) ? money(g(f.today, c), c) : '<span class="muted">0</span>'}</td><td class="r">${g(f.week, c) ? money(g(f.week, c), c) : '<span class="muted">0</span>'}</td><td class="r">${money(g(f.month, c), c)}</td></tr>`).join('')}</tbody></table>`;
   });
   const ops = need(['finance'], () => {
-    const filtered = (f.items || []).filter((x) => !S.ui.finKind || S.ui.finKind === 'all' || movementKind(x) === S.ui.finKind);
-    const its = filtered.slice(0, S.ui.ops);
+    const its = (f.items || []).slice(0, S.ui.ops);
     if (!its.length) return emptyBox('card', 'Операций нет', 'Они появятся из писем банков и чеков');
     let lastDay = '';
     const rows = its.map((x) => {
@@ -69,14 +64,14 @@ export function renderFinance() {
       lastDay = k;
       return `${head}<div class="lrow"><span class="p-ic" style="width:30px;height:30px">${I(x.direction === 'in' ? 'up' : 'card', 13)}</span><span class="grow"><b>${txt(merchantName(x.merchant || x.note || 'Операция'))}</b><small>${esc(cap1(x.category || 'без категории'))} · ${hm(x.at)}</small></span><span class="m ${x.direction === 'in' ? 'up' : ''}">${x.direction === 'in' ? '+' : '−'}${NB}${money(x.amount, x.currency)}</span></div>`;
     }).join('');
-    return `<div class="scrollbox">${rows}</div>${filtered.length > S.ui.ops ? `<button class="btn sm gap" type="button" data-act="more-ops">Показать ещё</button>` : ''}`;
+    return `<div class="scrollbox">${rows}</div>${(f.items || []).length > S.ui.ops ? `<button class="btn sm gap" type="button" data-act="more-ops">Показать ещё</button>` : ''}`;
   });
   return `${phPlace(`${MONTHS_FULL[new Date().getMonth()]} ${new Date().getFullYear()}${rd ? ` · ${rd}` : ''}`, meetBtn('finance'))}${meetPanel('finance')}
-  <section class="tiles finance-totals" data-n="4" style="--n:4">${tiles}</section>
+  <section class="tiles" data-n="4" style="--n:4">${tiles}</section>
   <div class="fin-b">
     <section class="panel"><div class="p-h"><span class="p-ic">${I('bank', 12)}</span><div><h2>Счета и кошельки</h2><div class="sub">Последние остатки</div></div></div>${accs}</section>
-    <section class="panel"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Списания по категориям</h2></div></div>${cats}</section>
+    <section class="panel"><div class="p-h"><span class="p-ic">${I('layers', 12)}</span><div><h2>Расходы по категориям</h2></div></div>${cats}</section>
   </div>
-  <section class="panel gap"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Последние операции</h2><div class="sub">${esc(fresh)} · до 300 записей; полнота учёта не подтверждена</div></div></div><div class="filters" role="group" aria-label="Вид движения">${[['all','Все'], ['in','Поступления'], ['out','Расходы'], ['other','Другие движения']].map(([k,t]) => `<button class="fp" type="button" data-fin-kind="${k}" aria-pressed="${(S.ui.finKind || 'all') === k}">${t}</button>`).join('')}</div>${ops}</section>
-  <div class="crm-more">${foldPanel(`<section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Поступления и расходы выборки</h2><div class="sub">По месяцам, в рублях по курсу</div></div><div class="right legend"><span style="--c:#9a89ff"><i></i>Доходы</span><span style="--c:rgba(255,255,255,.5)"><i></i>Расходы</span></div></div>${chart}</section>`)}${foldPanel(`<section class="panel"><div class="p-h"><span class="p-ic">${I('coins', 12)}</span><div><h2>По валютам</h2><div class="sub">Траты сегодня, за 7 дней и за месяц</div></div></div>${perCur}</section>`)}</div>`;
+  <section class="panel gap"><div class="p-h"><span class="p-ic">${I('history', 12)}</span><div><h2>Последние операции</h2><div class="sub">По дням</div></div></div>${ops}</section>
+  <div class="crm-more">${foldPanel(`<section class="panel"><div class="p-h"><span class="p-ic">${I('chart', 12)}</span><div><h2>Доходы и расходы</h2><div class="sub">По месяцам, в рублях по курсу</div></div><div class="right legend"><span style="--c:#9a89ff"><i></i>Доходы</span><span style="--c:rgba(255,255,255,.5)"><i></i>Расходы</span></div></div>${chart}</section>`)}${foldPanel(`<section class="panel"><div class="p-h"><span class="p-ic">${I('coins', 12)}</span><div><h2>По валютам</h2><div class="sub">Траты сегодня, за 7 дней и за месяц</div></div></div>${perCur}</section>`)}</div>`;
 }

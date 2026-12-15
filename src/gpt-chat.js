@@ -5,15 +5,6 @@ import { all, get, run, now } from './db.js';
 import { bus } from './bus.js';
 import * as gpt from './gpt.js';
 
-const running = new Map();
-export function stopGptAsks() {
-  for (const [id, controller] of running) {
-    controller.abort();
-    run("UPDATE gpt_asks SET status = 'stopped', error = 'Остановлено', done_at = ? WHERE id = ? AND status = 'running'", now(), id);
-  }
-  if (running.size) bus.change('gpt');
-}
-
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 export const DEFAULT_Q = 'Что думаешь о последнем ответе? Где он ошибается или что упускает, и что бы ты сделал иначе?';
 
@@ -36,22 +27,15 @@ export function askGpt(projectId, question = '') {
   const r = run("INSERT INTO gpt_asks (project_id, prompt, status, at) VALUES (?, ?, 'running', ?)", project.id, clip(q, 8000), now());
   const id = Number(r.lastInsertRowid);
   bus.change('gpt', project.id);
-  const controller = new AbortController();
-  running.set(id, controller);
-  gpt.ask(askPrompt({ name: project.name, runs, question: q }), { signal: controller.signal })
-    .then((answer) => run("UPDATE gpt_asks SET answer = ?, status = 'done', done_at = ? WHERE id = ? AND status = 'running'", clip(answer, 20000), now(), id))
-    .catch((e) => run("UPDATE gpt_asks SET error = ?, status = 'error', done_at = ? WHERE id = ? AND status = 'running'", clip(e.message, 500), now(), id))
-    .finally(() => { running.delete(id); bus.change('gpt', project.id); });
+  gpt.ask(askPrompt({ name: project.name, runs, question: q }))
+    .then((answer) => run("UPDATE gpt_asks SET answer = ?, status = 'done', done_at = ? WHERE id = ?", clip(answer, 20000), now(), id))
+    .catch((e) => run("UPDATE gpt_asks SET error = ?, status = 'error', done_at = ? WHERE id = ?", clip(e.message, 500), now(), id))
+    .finally(() => bus.change('gpt', project.id));
   return { id };
 }
 
 // Для ленты чата: в форме прогона, чтобы пульт рисовал их тем же кодом (origin 'gpt').
-export const askAsRun = (a) => ({
-  id: `g${a.id}`, origin: 'gpt', status: a.status, prompt: a.prompt, result: a.answer || '', started_at: a.at,
-  finished_at: a.done_at, events: a.error ? [{ kind: 'error', content: a.error }] : [],
-});
-export const asksAsRuns = (projectId, since = 0) => all(
-  'SELECT * FROM gpt_asks WHERE project_id = ? AND at >= ? ORDER BY id DESC LIMIT 15', Number(projectId), since,
-).reverse().map(askAsRun);
+export const asksAsRuns = (projectId, since = 0) => all('SELECT * FROM gpt_asks WHERE project_id = ? AND at >= ? ORDER BY id DESC LIMIT 15', Number(projectId), since).reverse()
+  .map((a) => ({ id: `g${a.id}`, origin: 'gpt', status: a.status, prompt: a.prompt, result: a.answer || '', started_at: a.at, finished_at: a.done_at, events: a.error ? [{ kind: 'error', content: a.error }] : [] }));
 
 try { run("UPDATE gpt_asks SET status = 'error', error = 'Прервано перезапуском мейнфрейма' WHERE status = 'running'"); } catch { /* таблицы ещё нет */ }

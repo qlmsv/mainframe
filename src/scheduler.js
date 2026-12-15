@@ -48,7 +48,7 @@ export function fireTask(id, manual = false) {
   }
   const projectId = t.project_id && get('SELECT id FROM projects WHERE id = ?', t.project_id) ? t.project_id : defaultProject().id;
   const runId = startRun({ projectId, prompt: `[Задача по расписанию «${t.name}»]\n${t.prompt}`, origin: 'cron' });
-  run("UPDATE tasks SET last_run_at = ?, last_status = 'running', scheduled_at = CASE WHEN ? THEN scheduled_at ELSE ? END WHERE id = ?", now(), Number(manual), now(), t.id);
+  run("UPDATE tasks SET last_run_at = ?, last_status = 'running' WHERE id = ?", now(), t.id);
   run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', `task_run_${runId}`, String(t.id));
   bus.change('task', t.id);
   return runId;
@@ -66,8 +66,8 @@ export function resetInterruptedTasks() {
 // (audit 28.11.2026). An hour after its run it is removed.
 const ONE_OFF = /^\S+ \S+ \d+ \d+ \*$/;
 export function dropFiredOneOffs() {
-  const gone = all("SELECT id, name, cron, scheduled_at, last_status FROM tasks WHERE scheduled_at IS NOT NULL")
-    .filter((t) => ONE_OFF.test(String(t.cron).trim()) && t.last_status !== 'running' && Date.now() - t.scheduled_at > 3600000);
+  const gone = all("SELECT id, name, cron, last_run_at, last_status FROM tasks WHERE last_run_at IS NOT NULL")
+    .filter((t) => ONE_OFF.test(String(t.cron).trim()) && t.last_status !== 'running' && Date.now() - t.last_run_at > 3600000);
   for (const t of gone) { run('DELETE FROM tasks WHERE id = ?', t.id); addLog('system', `Разовая задача «${t.name}» вышла и удалена`); }
   if (gone.length) reloadTasks();
 }
@@ -114,9 +114,8 @@ export function createTask({ name, cron, prompt, project_id = null, enabled = 1 
 export function updateTask(id, patch) {
   const allowed = ['name', 'cron', 'prompt', 'project_id', 'enabled'];
   const keys = Object.keys(patch).filter((k) => allowed.includes(k));
-  if (keys.includes('cron')) validateCron(patch.cron);
-  const reset = keys.includes('cron') ? ', scheduled_at = CASE WHEN cron = ? THEN scheduled_at ELSE NULL END' : '';
-  if (keys.length) run(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')}${reset} WHERE id = ?`, ...keys.map((k) => (k === 'enabled' ? (patch[k] ? 1 : 0) : patch[k])), ...(reset ? [patch.cron] : []), Number(id));
+  if (patch.cron) validateCron(patch.cron);
+  if (keys.length) run(`UPDATE tasks SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, ...keys.map((k) => (k === 'enabled' ? (patch[k] ? 1 : 0) : patch[k])), Number(id));
   reloadTasks();
 }
 
